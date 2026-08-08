@@ -349,7 +349,7 @@ class HomeActivity : BaseNavActivity() {
         }
         row1.addView(gameTile("\uD83C\uDFE0", "INDOOR", "Nascondi e cerca", "#3F51B5", "#1A237E") { startActivity(Intent(this, IndoorModeSelectionActivity::class.java)) })
         row1.addView(spacerH(dp(8)))
-        row1.addView(gameTile("\uD83C\uDF0D", "OUTDOOR", "Esplora la mappa", "#43A047", "#1B5E20") { startActivity(Intent(this, OutdoorModeActivity::class.java)) })
+        row1.addView(gameTile("\uD83C\uDF0D", "OUTDOOR", "Esplora la mappa", "#43A047", "#1B5E20") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_ESPLORA) })
         grid.addView(row1)
         // Row 2
         val row2 = LinearLayout(this).apply {

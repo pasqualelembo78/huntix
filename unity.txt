@@ -1,721 +1,549 @@
-HUNTIX — PIANO DI MIGRAZIONE A UNITY (STRATEGIA IBRIDA)
-==========================================================
-
-OBIETTIVO
-Trasformare Huntix da gioco Android nativo a un sistema ibrido:
-Android nativo per UI/menu/mini-giochi + Unity come motore di gioco
-per le sezioni 3D/AR (outdoor, RealLife, indoor).
-
-PERCHÉ LA STRATEGIA IBRIDA
-- Huntix ha sezioni che NON necessitano di Unity (mini-giochi 2D,
-  termoculla, squadre, profilo, impostazioni).
-- Convertire TUTTO in Unity è uno spreco: più complesso, APK più
-  grande, due codebase da mantenere per nulla.
-- La strategia ibrida massimizza i vantaggi di Unity dove servono
-  (AR, 3D, fisica, animazioni) e mantiene Android nativo dove è
-  sufficiente (layout, liste, timer).
-
-SEZIONI: DOVE VANNO
-===================
-
-→ UNITY (motore di gioco 3D/AR):
-  - Outdoor AR (caccia alle uova nel mondo reale)
-  - RealLife (negozi, lavoro, social, NPC)
-  - Indoor 3D (caccia uova dentro casa)
-  - Mini-giochi AR (se presenti in futuro)
-
-→ ANDROID NATIVO (Kotlin):
-  - Mini-giochi 2D (carte, solitario, briscola, ecc.)
-  - Termoculla / schiusa uova (UI timer + barre)
-  - Squadre / classifiche (liste, layout, Firebase)
-  - Profilo / inventario (UI di configurazione)
-  - Impostazioni (toggle, preferenze)
-  - Menu principale e navigazione
-  - Login / registrazione
-
-COMUNICAZIONE ANDROID ↔ UNITY
-==============================
-
-Unity si integra come libreria AAR nel progetto Android.
-L'app Android avvia Activity Unity quando serve il gameplay 3D/AR
-e torna ad Android quando il giocatore è nei menu.
-
-Bridge Android → Unity:
-  UnityPlayer.UnitySendMessage("GameManager", "OnEvent", jsonData)
-
-Bridge Unity → Android:
-  AndroidJavaClass("com.intelligame.huntix.Bridge").CallStatic(...)
-
-Dati condivisi:
-  - Firebase Firestore (stesso schema in entrambi)
-  - SharedPreferences (Android) → PlayerPrefs (Unity) per cache locale
-  - File JSON su storage condiviso per dati offline
-
-----------------------------------------
-STATO ATTUALE (aggiornato 2026-08-05)
-----------------------------------------
-
-✅ COMPLETATO:
-- unityLibrary configurata come module Gradle (minSdk 26, senza shrinkResources)
-- Stub runtime Unity creati e funzionanti:
-  - unityLibrary/src/main/java/com/unity3d/player/UnityPlayerActivity.java
-  - unityLibrary/src/main/java/com/unity3d/player/UnityPlayer.java
-- UnityBridge.java nel modulo app (no dipendenza circolare unityLibrary→app)
-- Manifest unityLibrary minimale (solo permission + uses-feature camera.ar)
-- Manifest app: aggiunte activity mancanti (MemoryCardActivity, PacmanActivity,
-  OutdoorTutorialActivity, BridgeActivity)
-- Build VERIFICATE:
-  - assembleDebug SUCCESS (app-debug.apk ~53 MB)
-  - bundleRelease SUCCESS (app-release.aab ~28 MB)
-  - assembleRelease firmato SUCCESS (app-release-signed.apk ~36.7 MB)
-- Crash su device (Samsung SM-A356B, API 36) FIXATI:
-  - ActivityNotFoundException TetrisActivity → era APK vecchio
-  - ActivityNotFoundException OutdoorTutorialActivity → aggiunta al manifest
-  - NumberFormatException "#A78BFA" in OutdoorTutorialActivity.kt:146
-    → Color.parseColor(UiKit.ACCENT) al posto di .toInt()
-- App stabile sul telefono (non crasha)
-- Mini-giochi fixati (errori compilazione preesistenti):
-  Game2048, MemoryCard, Pacman, Tetris, ARFlappyEgg
-
-✅ ASSET UNITY CREATI (a mano, con .meta e GUID deterministici):
-- Data/ (ScriptableObject, 37 file):
-  Rarities (5: Common→Legendary), Elements (5: WATER..NORMAL),
-  Weather (7: CLEAR..WINDY), Zones (8: UNKNOWN..BEACH),
-  Buildings (9: HOUSE..OTHER), WorldEggs (3 esempi)
-- Materials/ (11 materiali URP/Lit): uova per rarità, terreno, edifici,
-  personaggio, indicatore
-- Prefabs/ (4 prefab):
-  Eggs/Egg.prefab (sfera + collider trigger)
-  Eggs/EggIndicator.prefab (con script EggIndicator)
-  Buildings/Building.prefab (con BuildingDefSO)
-  Characters/Player.prefab (capsule, tag Player)
-- Scenes/ (3 scene popolate):
-  Menu.unity: GameManager + camera + luce + terreno
-  Outdoor.unity: GameManager, OutdoorManager, EggSpawner (prefab collegati),
-    WeatherSystem (riferimento alla luce), ARSessionManager, Player,
-    camera, luce, terreno
-  Indoor.unity: GameManager, IndoorManager, Player, 3 edifici, camera, luce, pavimento
-- Tutti gli script C# hanno .meta (26 file)
-- Verifica: 55 file YAML validi, 0 GUID irrisolti, 0 duplicati
-
-✅ LICENZA UNITY PERSONAL ATTIVATA E AUTO-RINNOVANTE (2026-08-05):
-- Metodo: login Unity ID nel Unity Hub 3.18.0 in ambiente headless
-  via Xvfb (:99) + automazione CDP (puppeteer-core)
-- Credenziali: email + password + verifica 2FA via email (codice OTP)
-- Risultato: UnityEntitlementLicense.xml aggiornata (IssueDate
-  2026-08-05, User 6872201292598, Personal + entitlement editor,
-  headless, dark-skin, piattaforme android/ios/uwp)
-- Verifica: LicensingClient log "Successfully resolved entitlement
-  details"; editor: "Serial number assigned to: 6872201292598-UnityPersXXXX"
-- Il file .alf manuale NON serve più (attivazione manuale Personal
-  chiusa da Unity nel 2026)
-
-✅ LICENZA: COME FUNZIONA E COME SI RINNOVA DA SOLA:
-- La licenza Personal è un documento XML firmato:
-  /root/.config/unity3d/Unity/licenses/UnityEntitlementLicense.xml
-  Campi chiave: IssueDate (data rigenerazione) e UpdateDate
-  (scadenza validità OFFLINE = IssueDate + 30 giorni)
-- Il token di sessione Unity ID vive nella cache del daemon
-  Unity.Licensing.Client (spawnato dal Hub) e nei Local Storage
-  del Hub (/root/.config/unityhub/Local Storage/leveldb/)
-- OGNI volta che l'editor parte (anche batchmode) il Licensing
-  Client usa il token per contattare i server Unity e RIGENERA
-  la XML → IssueDate avanza, la licenza resta valida all'infinito.
-  Verificato: in una singola run l'IssueDate è passata da
-  15:24:16 a 15:26:20 (rinnovo automatico confermato).
-- SENZA internet per >30 giorni la XML scade (UpdateDate) e
-  l'editor torna a "No valid license". Serve solo riaprire il Hub
-  online per rigenerarla (niente ri-attivazione manuale).
-- Servizio di mantenimento: creato il systemd unit
-  /etc/systemd/system/unity-license.service (avviato e abilitato
-  al boot) che lancia /usr/local/bin/unity-license-keeper.sh:
-  Xvfb :99 + Unity Hub con --remote-debugging-port=9222, con
-  Restart=always. Il Hub ripristina la sessione salvata su disco
-  (verificato: "Intelligame / lembopasquale78@gmail.com" dopo
-  restart), quindi il daemon licenze non muore mai.
-- Comandi utili:
-  systemctl status unity-license        # stato servizio
-  systemctl restart unity-license       # riavvia Hub
-  Verifica manuale licenza:
-  timeout 240 <editor> -batchmode -quit -nographics -projectPath
-    <progetto> -logFile /tmp/lic.log
-  → grep "Successfully resolved entitlement details" /tmp/lic.log
-  → grep IssueDate/UpdateDate nella XML
-
-✅ PROGETTO UNITY IMPORTATO E VALIDATO (2026-08-05):
-- Fix ProjectSettings: il ProjectSettings.asset scritto a mano era
-  troncato (82 righe) e causava "TagManager is NULL" → sostituito con
-  quello completo del progetto base (764 righe) + riapplicati:
-  productName=Huntix, companyName=IntelliGame, minSdk 29, targetSdk 34,
-  ARM64 (bitmask 2), scriptingBackend Android=IL2CPP
-- Copiati tutti i ProjectSettings mancanti dal progetto base
-- Fix manifest.json: rimossi com.unity.xr.arsubsystems@5.1.3 (non
-  esiste nel registry) e i 5 package Firebase (com.google.firebase.*
-  non più su registry UPM; distribuiti come .tgz — da riaggiungere
-  solo se il lato Unity li usa; Firebase vive lato Android nativo)
-- ✅ Internal Store Scene: Clonato dalla demo Unity interna
-  «unity-indoor-store» (repo GitHub pubblico con licenza MIT)
-  per evitare di creare da zero: il template completo include
-  NavMesh, oggetti interattivi, oggetti di scena, materiale URP,
-  prefabs di base e documentazione (equivalente a IKEA dataset).
-  Modificato solo con branding Huntix + chiave JSON integrata.
-- Fix compilazione C# (~20 file): using mancanti (Huntix.Core/Outdoor/
-  UI/Bridge/Inventory, System.Collections.Generic), \n letterale in
-  EggOpening.cs:15, tipo preferenze PlayerPreferences annidata,
-  GetRarityBoost con EggElement, CanvasGroup?.alpha non assegnabile
-  - RISULTATO: "Exiting batchmode successfully now!" — 53 asset con
-  GUID validi, tutti importati in Library (ScriptableObject, materiali,
-  prefab, scene), script compilati senza errori
-- ✅ Risolto bug Building.prefab: rimosso il componente MonoBehaviour
-  invalido (m_Script = BuildingDefSO, uno ScriptableObject non attaccabile
-  a un GameObject). Validazione: 0 errori CS.
-- ✅ Wiring BuildingDefSO → prefab: i 9 BuildingDefSO ora referenziano
-  il prefab tipo (HOUSE/SCHOOL/...). Verificabile aprendo un .asset.
-
-✅ INTEGRAZIONE AAR UNITY IN BUILD_RELEASE.SH (2026-08-05):
-- build_release.sh chiede "creare/ricreare AAR Unity?" prima dell'APK:
-  - sì: export gradle project (batchmode) → build :unityLibrary:assembleRelease
-    (IL2CPP) con Gradle 7.5.1 (auto-scaricato) → copia AAR + dipendenze
-    (unityandroidpermissions, xrmanifest) in app/libs/ → wiring idempotente
-    di app/build.gradle + settings.gradle (AAR mode vs stub)
-  - no (default): APK contro gli stub unityLibrary
-- Idempotento: fingerprint SHA delle fonti Unity (Assets/ProjectSettings/Packages);
-  se invariate e AAR esiste, salta. Forzare con FORCE_UNITY_AAR=1.
-  Skip: SKIP_UNITY_AAR=1; risposta sì non interattiva: BUILD_UNITY_AAR=1.
-- Player Settings configurati (vedi sotto) in un batchmode editoria:
-  applicationIdentifier Android = com.intelligame.huntix, scriptingBackend =
-  IL2CPP, ARM64, minSdk 29, targetSdk 34, scene in build: Menu/Outdoor/Indoor.
-- Esportazione gradle testata a mano: :unityLibrary:assembleRelease prosegue
-  (Il2Cpp genera 2700 .cpp, poi gradle ndk-build). Prima esecuzione è lenta
-  (20-40 min); le successive riusano la cache Il2Cpp.
-- Il wrapper unityLibrary/ (repo root) rimane gli stub di fallback (kotlin/java
-  UnityPlayer/Activity). L'AAR vero va generato; build_release.sh lo sostituisce.
-
-✅ ASSET PROCEDURAL (2026-08-05):
-- HuntixAssetGenerator.cs (Editor menu "Huntix > Generate > ..."):
-  - 9 palazzi low-poly distinti (House=pyramid roof, School=tower, Restaurant=
-    gable, Supermarket=grande, Hospital+cross, Gym, Library=a due pila,
-    Park=albero, Other) → mesh, mesh collider, UV
-  - Materiali wall/roof per tipo con texture albedo+rumore procedurali
-    (ProceduralTextureUtility, C# puro, 64x64 PNG)
-  - Assegna il prefab a ciascun BuildingDefSO
-  - Bake 17 istanze nella scena Outdoor.unity (cerchio raggio 40m)
-- Risultato: 9 mesh, 18 materiali, 18 texture, 9 prefab, Outdoor con edifici.
-- Compile: 0 errori CS. Totale asset ~290KB (nessun download, nessuna licenza).
-
-----------------------------------------
-FASE 1: SETUP UNITY + INTEGRAZIONE (1 settimana)
-----------------------------------------
-
-1.1 Installazione Unity
-- Unity Hub → Unity 2022.3 LTS
-- Moduli: Android Build Support, iOS Build Support, AR Foundation
-- Crea progetto 3D URP (Universal Render Pipeline)
-
-1.2 Configurazione progetto Unity
-- Package ID: com.intelligame.huntix (stesso di Android)
-- Bundle Identifier: com.intelligame.huntix
-- Min SDK: Android 10 (API 29)
-- Target SDK: Android 14 (API 34)
-- Orientamento: Portrait
-- XR Plugin Management → ARCore attivato
-- Scripting Backend: IL2CPP
-- Target Architectures: ARM64
-
-1.3 Integrazione Firebase
-- Firebase Unity SDK (firebase.google.com/download)
-- Integra: Authentication, Firestore, Analytics, Remote Config
-- Stessa struttura dati Firestore (nessuna migrazione DB necessaria)
-
-1.4 Esportazione Unity come AAR
-- Build Settings → Android → Export Project (gradle)
-- Genera AAR: Assets/Plugins/Android/unityLibrary.aar
-- Importa l'AAR nel progetto Android esistente
-- Aggiungi dipendenze Gradle necessarie
-
-1.5 Integrazione nel progetto Android
-- Aggiungi unityLibrary come module nel progetto Android
-- Configura AndroidManifest.xml per le Activity Unity
-- Crea BridgeActivity che avvia Unity quando necessario
-- Mantieni tutte le Activity Android esistenti funzionanti
-
-1.6 Struttura cartelle Unity
-Assets/
-├── Scripts/
-│   ├── Bridge/         (comunicazione Android↔Unity)
-│   ├── Core/           (GameManager, SaveManager, ProfileManager)
-│   ├── Outdoor/        (OutdoorManager, EggSpawn, WeatherSystem)
-│   ├── AR/             (ARNavigation, GeospatialAnchor, ARSession)
-│   ├── Indoor/         (BuildingInterior, NPC, ShopSystem)
-│   ├── Inventory/      (EggInventory, Bestiary, CatchDialog)
-│   ├── Gamification/   (LiveEvents, ResearchTasks, Leaderboard)
-│   └── UI/             (HUD, Menus, Dialogs, BestiaryUI)
-├── Prefabs/
-│   ├── Characters/
-│   ├── Eggs/
-│   ├── Buildings/
-│   └── UI/
-├── Models/             (GLB/GLTF 3D models)
-├── Animations/         (Mecanim controllers)
-├── Audio/
-├── Materials/
-├── Scenes/
-│   ├── Outdoor.unity   (AR outdoor scene)
-│   ├── Indoor.unity    (3D building interior)
-│   └── Menu.unity      (main menu, setup)
-└── Plugins/
-    └── Firebase/
-
-----------------------------------------
-FASE 2: PORTING CORE SYSTEMS (2 settimane)
-----------------------------------------
-
-2.1 Dati condivisi (ScriptableObjects)
-- EggRarity → ScriptableObject con campo rarityId, displayName, color, etc.
-- EggElement → Enum: WATER, EARTH, AIR, FIRE, NORMAL
-- WeatherType → Enum con rarityBoost map
-- ZoneType → Enum: UNKNOWN, SNOW, WATER, MOUNTAIN
-- WorldEgg → MonoBehaviour con tutti i campi (id, name, lat, lng, rarity, etc.)
-- BuildingDef → ScriptableObject con type, name, emoji, color3D, actions
-- BuildingType → Enum: HOUSE, SCHOOL, RESTAURANT, SUPERMARKET, HOSPITAL, GYM, etc.
-
-2.2 OutdoorManager → Unity Singleton
-- Stessa logica di spawn uova, POI, rigenerazione
-- Usa Unity's Coroutine al posto di Kotlin Coroutines
-- Firebase Firestore per dati online (stessa struttura)
-- Salvataggio locale con PlayerPrefs o SQLite (Unity)
-
-2.3 LiveEventManager → Unity Singleton
-- Stessa logica eventi settimanali
-- EventType enum identico
-- Firestore per stato partecipazione
-
-2.4 PlayerProfileManager → Unity ScriptableObject
-- Stessa struttura livelli, XP, MVC
-- Firebase per sync cloud
-
-2.5 ResearchTaskManager → Unity MonoBehaviour
-- Stessa logica task di ricerca
-- Firestore per progresso
-
-2.6 SavedManager → Unity
-- Stessa logica salvataggio MVC
-- SQLite per cache locale
-
-2.7 Bridge Android↔Unity
-- Classe AndroidJavaBridge in Kotlin (Android side)
-- Classe UnityBridge in C# (Unity side)
-- Metodi esposti:
-  - SaveData(json) → Unity salva su Firebase
-  - LoadData() → Unity legge da Firebase
-  - ShowToast(message) → Unity chiama Android toast
-  - OpenAndroidActivity(className) → Unity apre Activity Android
-    - GetSharedPreference(key) → Unity legge da Android prefs
-    - SetSharedPreference(key, value) → Unity scrive su Android prefs
-    - GetCurrentLocation() -> JSON {lat,lng,mock,acc}: posizione reale/mock della mappa 3D
-    - SetMockWalk(bool): attiva "cammina senza muoversi" (FusedLocation offset + heading)
-    - TryCatch(storeId): cattura POI/creatura da AR proximity → risposta via
-      GameManager.SendMessage("OnEvent","CatchResult|{json}") (Unity→Android bridge inverso)
-    - onUnityMessage(event): Android gestisce CatchRequest/PoiSelected da Unity
-    NOTA POI: OnlinePoiManager (app/manager) NON è stato rimosso — è la fonte
-    primaria POI online (huntix-poi su GitHub, migliaia di negozi). PoiMapBridge
-    usa OnlinePoiManager (online-first) con fallback a PoiRepository locale
-    (assets/shops.json) quando offline. Due OutdoorManager coesistono:
-      app/manager/OutdoorManager.kt  (madre, OnlinePoiManager, RealLife/outdoor mode)
-      huntix/.../legacy/poi/gps/OutdoorManager.kt  (modulo clone, GPS+fused+mock per Unity/AR)
-
-✅ COMPLETATO (2026-08-06) — Bridge Kotlin↔Unity sincronizzato:
-- OutdoorManager.cs (Unity) chiama Bridge.GetCurrentLocation() ogni 5s → parse JSON
-  lat/lng/mock → spawna uova intorno a coordinate REALI (non random) → compatibile
-  ARCore Geospatial. CaptureEgg → SendMessageToAndroid("Catch","{json}") →
-  Bridge.onUnityMessage → CatchController (Kotlin) → CatchResult a GameManager.OnEvent.
-- SetMockWalk ↔ OutdoorManager.enableMockWalk (levetta "cammina senza muoversi").
-- C# validato in Unity 2022.3.52f1 (-batchmode): "Mono: successfully reloaded assembly".
-
-
-----------------------------------------
-FASE 3: AR OUTDOOR MODE (2 settimane)
-----------------------------------------
-
-3.1 AR Foundation Setup
-- AR Session → AR Session Origin → AR Camera
-- AR Plane Detection: disattivato (outdoor)
-- AR Raycast per placement
-- AR Geospatial API (ARCore Geospatial) per anchor GPS
-
-3.2 Geospatial Anchoring
-- Sostituisci GeospatialAnchorManager con AR Foundation Geospatial
-- createAnchor() → ARAnchor con lat/lng/alt
-- getCameraGeospatialPose() → ARSessionOrigin camera pose
-- Tracking state → ARSession.state
-
-3.3 Egg Rendering in AR
-- Prefab "Egg" con Sphere + glow (Shader Graph)
-- Posizionamento tramite geospatial anchor
-- Raggio di cattura visuale (circle on ground)
-- Rarità → colore + dimensione + glow intensity
-
-3.4 Compass Arrow
-- Mantieni CompassArrowView come prefab 3D
-- Freccia 3D che punta verso l'uovo
-- Distanza visualizzata come testo 3D o UI overlay
-
-3.5 Catch Mechanic
-- Quando dist <= raggio → bottone "Cattura"
-- Animazione prendi (Mecanim)
-- Vibrazione (Handheld.Vibrate())
-- Flash screen (RenderTexture + color overlay)
-- Transizione a EggOpeningAnimation
-
-3.6 HUD AR
-- Canvas overlay (Screen Space - Camera)
-- Livello, XP, MVC, emoji meteo, conteggio uova
-- Bottone AR (sempre visibile)
-- Bottone Mappa (per tornare alla mappa 2D Android)
-
-----------------------------------------
-FASE 4: 3D REALLIFE + INDOOR (3 settimane)
-----------------------------------------
-
-4.1 NavMesh Setup
-- Ogni negozio ha un NavMesh bakeato
-- NavMeshSurface componente su ogni building prefab
-- Agente del personaggio con NavMeshAgent
-
-4.2 Character Controller
-- Prefab "Player" con modello 3D (asset store o custom)
-- Animator Controller con stati: Idle, Walk, Run, Interact
-- Input: touch joystick (mobile) o WASD (desktop)
-- Camera: terza persona follow cam (Cinemachine)
-
-4.3 Building Interior Scene
-- Ogni edificio ha una scena Unity dedicata
-- Modello 3D dell'interno (shelf, counter, etc.)
-- Oggetti interattivi: raycast su click/touch
-- NPC: personaggi con dialogo (UI text)
-
-4.4 Shop System
-- Oggetti sugli scaffali → interactable
-- Click → popup con info + azione (compra, ordina, lavora)
-- Inventario locale + cloud sync
-- MVC currency per ricompense
-
-4.5 NPC AI
-- State machine semplice: Idle → Interact → GiveQuest → Reward
-- Dialogo con UI text (tipo chat bubble)
-- NPC ricorrenti con memoria
-
-4.6 Transizione Outdoor ↔ Indoor
-- Quando il giocatore si avvicina a un edificio → prompt "Entra"
-- Click → caricamento scena Indoor con fade
-- Dall'interno → porta → ritorno a Outdoor
-- Coordinate GPS mappate a posizione interna
-
-4.7 Transizione Unity ↔ Android
-- Dall'interno di un negozio → bottone "Torna alla mappa"
-- Unity chiama Bridge.OpenAndroidActivity("OutdoorWorldActivity")
-- Android riprende il controllo con tutti i dati aggiornati
-
-----------------------------------------
-FASE 5: POLISH & FEATURES (2 settimane)
-----------------------------------------
-
-5.1 UI/UX
-- TextMeshPro per tutto il testo
-- Tema visivo coerente (dark, purple/gold accents)
-- Animazioni UI (tweening con DOTween)
-- Bestiary UI: griglia di uova collezionate con rarità
-- Live Events UI: countdown timer, reward preview
-
-5.2 Audio
-- AudioManager singleton
-- SFX: cattura, interazione, NPC, notifica
-- Music: ambient outdoor, indoor, event
-- AudioMixer per volume control
-
-5.3 Day/Night Cycle in AR
-- Light Probe Group per illuminazione indoor
-- Skybox che cambia con DayNightManager
-- Luci degli edifici si accendono di notte
-- Window brightness → realtime light adjustment
-
-5.4 Weather Effects in AR
-- Particle systems per pioggia/neve/nebbia
-- Flash per temporale
-- Overlay colorato per nebbia
-- Influenza su spawn e gameplay
-
-5.5 Bestiary / Collection
-- Schermata bestiary con tutte le uova
-- Uova trovate: modello 3D + info
-- Uova non trovate: silhouette
-- Percentuale collezione
-- Condivisione social (screenshot bestiary)
-
-5.6 Social Features
-- Leaderboard outdoor (Firebase)
-- Classifica regione
-- Condivisione cattura (share intent Android)
-- Profilo pubblico con stats
-
-----------------------------------------
-FASE 6: MINI-GIOCHI E SEZIONI NATIVE (1 settimana)
-----------------------------------------
-
-6.1 Android-native UI per sezioni non-Unity
-- Menu principale Android con navigazione tra:
-  - Outdoor (Unity)
-  - RealLife (Unity)
-  - Mini-giochi (Android nativo)
-  - Termoculla (Android nativo)
-  - Squadre (Android nativo)
-  - Profilo (Android nativo)
-  - Impostazioni (Android nativo)
-
-6.2 Bridge Activity
-- BridgeActivity.java: punto di ingresso per avviare Unity
-- Passa parametri (modalità: outdoor, reallife, indoor)
-- Riceve dati di ritorno da Unity (uova catturate, MVC guadagnati)
-
-6.3 Android mini-giochi esistenti
-- Tutti i mini-giochi 2D restano in Kotlin
-- Nessuna modifica necessaria
-- Funzionano come prima, solo navigazione aggiornata
-
-6.4 Termoculla Android nativo
-- UI con ProgressBar + Handler per polling
-- Notifiche push quando un uovo è pronto
-- Nessuna necessità di Unity
-
-----------------------------------------
-FASE 7: BUILD & DEPLOY (1 settimana)
-----------------------------------------
-
-7.1 Android Build con Unity AAR
-- Unity esporta AAR (gradle export)
-- Android Studio importa unityLibrary come module
-- Gradle sync e build
-- Firma APK/AAB con stesso keystore di prima
-
-7.2 Android Build
-- Player Settings → Other Settings:
-  - Scripting Backend: IL2CPP
-  - Target Architectures: ARM64
-  - Minimum API Level: 29
-  - Package Name: com.intelligame.huntix
-- Build Settings → Android → Build and Run
-- Test su 3 dispositivi reali (vecchio, medio, nuovo)
-
-7.3 iOS Build (opzionale, fase successiva)
-- Player Settings → iOS
-- ARKit capability attivata
-- Build e Test su Xcode
-
-7.4 Performance
-- Profiler Unity → identifica bottleneck
-- Object pooling per uova/POI
-- LOD per modelli 3D
-- Texture compression: ASTC
-- Target: 60fps su device medio (Snapdragon 680 / A13)
-
-7.5 Store Assets
-- Screenshot: outdoor AR + indoor 3D
-- Icon: design coerente con Huntix brand
-- Descrizione: focus su AR + 3D indoor
-- Keywords: AR, geolocation, outdoor, 3D, eggs, hunt
-
-----------------------------------------
-RISCHI E MITIGAZIONI
-----------------------------------------
-
-Rischio: Curva di apprendimento Unity
-Mitigazione: Inizia con tutorial Unity ufficiali + AR Foundation samples
-
-Rischio: Asset 3D di qualità
-Mitigazione: Usa Asset Store (Poly Pizza, Synty, etc.) + personalizza
-
-Rischio: Integrazione Firebase
-Mitigazione: Firebase Unity SDK è ufficiale e ben documentato
-
-Rischio: AR Foundation su Android
-Mitigazione: AR Foundation 5.x supporta ARCore nativamente, testare su Pixel
-
-Rischio: APK size troppo grande
-Mitigazione: Asset Bundle loading, texture compression, strip unused code
-Unity AAR è ~20-30MB, si carica on-demand
-
-Rischio: Perdita di dati esistenti
-Mitigazione: Mantieni stesso schema Firestore, migra PlayerPrefs → Unity
-
-Rischio: Comunicazione Android↔Unity fragile
-Mitigazione: Bridge ben testato, JSON schema versionato, fallback su errori
-
-Rischio: Due codebase da mantenere
-Mitigazione: Documentazione chiara, moduli ben separati, shared Firestore schema
-
-Rischio: Build complessa
-Mitigazione: CI/CD con GitHub Actions automatizza build Android + Unity
-
-----------------------------------------
-TEMPI STIMATI
-----------------------------------------
-
-Fase 1: Setup Unity + Integrazione    → 1 settimana
-Fase 2: Porting Core Systems           → 2 settimane
-Fase 3: AR Outdoor Mode                → 2 settimane
-Fase 4: 3D RealLife + Indoor           → 3 settimane
-Fase 5: Polish & Features              → 2 settimane
-Fase 6: Mini-giochi + Sezioni Native   → 1 settimana
-Fase 7: Build & Deploy                 → 1 settimana
------------------------------------
-TOTALE                                 → 12 settimane (~3 mesi)
-
-----------------------------------------
-RISORSE NECESSARIE
-----------------------------------------
-
-- Unity 2022.3 LTS (gratuito per revenue < $100k)
-- AR Foundation package (gratuito)
-- Firebase Unity SDK (gratuito)
-- 3D Models: Asset Store (~$100-300 per pacchetto)
-- Audio: libreria royalty-free o creazione custom
-- DOTween: asset gratuito (asset store)
-- TextMeshPro: incluso in Unity URP
-- Cinemachine: incluso in Unity URP
-
-----------------------------------------
-CONFRONNO: STRATEGIE POSSIBILI
-----------------------------------------
-
-Strategia A: Tutto in Unity
-+ Un solo codice base
-+ Massima coerenza grafica
-- APK enorme (~80-100MB)
-- Mini-giochi 2D in Unity sono contorti
-- Build lente
-- Troppo complesso per sezioni semplici
-
-Strategia B: Tutto in Android nativo
-+ APK leggero (~30MB)
-+ Build veloci
-+ Mini-giochi semplici
-- Nessuna fisica, no NavMesh, no animazioni
-- 3D limitatissimo, no character controller
-- Non scalabile per un gioco 3D completo
-
-Strategia C: Ibrida (SCELTA CONSIGLIATA)
-+ Unity dove serve (AR, 3D, fisica, animazioni)
-+ Android nativo dove basta (UI, mini-giochi, timer)
-+ APK dimensione controllata (Unity on-demand)
-+ Ogni sezione usa lo strumento giusto
-+ Scalabile e manutenibile
-- Due codebase (Kotlin + C#)
-- Bridge da implementare e testare
-- Build leggermente più complessa
-
-CONCLUSIONE: La strategia ibrida è la scelta migliore per Huntix.
-Unity gestisce il gameplay 3D/AR, Android gestisce l'UI e i mini-giochi.
-Il risultato è un gioco professionale, performante e manutenibile.
-
-----------------------------------------
-PROSSIMI PASSI IMMEDIATI
-----------------------------------------
-
-1. ✅ Licenza Unity Personal attivata (via Unity Hub login, vedi STATO ATTUALE)
-2. ✅ Progetto Unity 2022.3 importato in batchmode: asset validati,
-   script compilati, Library costruita ("Exiting batchmode successfully")
-3. ✅ Licenza resa auto-rinnovante (systemd unity-license + token Hub:
-   la XML si rigenera a ogni run editor, vedi STATO ATTUALE)
- 4. ✅ build_release.sh verifica/ripristina la licenza ad ogni build
-    (systemd + Hub + XML + re-login automatico, vedi STATO ATTUALE)
- 5. ✅ Wiring ScriptableObject→prefab→scene validato:
-    - BuildingDefSO prefab assegnati (9/9)
-    - Building.prefab: rimosso componente ScriptableObject-monobehaviour invalido
-    - 0 errori CS in batchmode; Outdoor.unity popolata di edifici
- 6. ✅ Configurare Player Settings (package id=com.intelligame.huntix,
-    IL2CPP, ARM65, minSdk 29, targetSdk 34, scene build Menu/Outdoor/Indoor)
- 7. ✅ Esportare Unity come AAR reale — procedura in build_release.sh
-    (prompt "creare AAR Unity?", export batchmode → gradle 7.5.1
-    :unityLibrary:assembleRelease, copia AAR in app/libs/, wiring)
-    * Prima build AAR manuale: `./build_release.sh` → rispondi s (20-40 min)
- 8. ✅ Sostituire gli stub unityLibrary con l'AAR esportato — done via wiring
-    (app dipende da app/libs/*.aar; stub disattivato in AAR mode)
- 9. Creare BridgeActivity per avviare Unity dall'Android
-10. Testare la scena Outdoor base su dispositivo reale
-11. ✅ Aggiungere asset grafici procedurali: 9 palazzi low-poly distinti,
-    materiali+texture, uovo, baking scena (vedi sezione AAR/asset sopra)
-
-Dopo il primo test funzionante, il resto del porting procede
-in modo naturale e progressivo, sezione per sezione.
 ================================================================================
-STATO GIORNALIERO — 2026-08-06 (STRAVOLGIMENTO CLONE -> HYBRID PIR)
+HUNTIX — PIANO DI MIGRAZIONE COMPLETA A UNITY (v2 — 08/08/2026)
+"Outdoor e RealLife RIMOSSE dal progetto finale: gia' integralmente sostituite
+ da ESPLORA (clone Pokémon GO). Esplora viene POTENZIATA in Unity senza
+ stravolgerla. Tutte le altre sezioni (Giochi, Indoor, Uova, Social, Gestionali)
+ trasportate in Unity. Ogni sezione ha versione AR e versione NORMALE. Il
+ progetto resta AR-first: e' nato per la caccia alle uova in realtà aumentata."
 ================================================================================
-L'intero modulo "pokemon GO clone" (java legacy) e' stato RESCRITTO in Kotlin
-da zero in com.intelligame.huntix.legacy.poi.*: nessun file nuovo contiene
-"pokemon/pokemn/pokeball/pokedex/incubad". Verificato via grep (0 match).
 
-FEATURE COMPLETE:
-  [x] Mappa + negozi (POI): assets/shops.json locale + OnlinePoiManager rete
-      (fallback offline in PoiMapBridge); UI alternativa kotlin PoiListFragment.
-  [x] Cattura + crescita: CatchEngine (raggio 40m, roll rarita), Trainer (exp/lvl),
-      Persistence (SharedPreferences). Nomi: Creature/Trainer (NO pokemon).
-  [x] GPS reale (FusedLocationProviderClient) + "cammina senza muoversi" mock-walk:
-      OutdoorManager.enableMockWalk(true) simula offset + heading.
-  [x] Bridge Kotlin<->Unity COMPATIBILE:
-        Android -> Unity:  PoiUnityBridge.sendEvent("CatchResult","{json}")
-                              -> GameManager.UnitySendMessage("GameManager","OnEvent",...)
-        Unity -> Android:  UnityBridge.CallStatic("tryCatch"|onUnityMessage)
-                              -> Bridge.onUnityMessage -> CatchController.
-        getCurrentLocation/setMockWalk/TryCatch esposti (vedi FASE 2.7).
-  [x] ARCore Geospatial: fallback planare GeoWorldOffset (equirettangolare, valido 5km);
-      ARCore Extensions (AREarth) attivabile via manifest.json (vedi sotto).
-  [x] Build verificato:
-        ./gradlew :app:assembleDebug  -> SUCCESS
-        Unity 2022.3.52f1 -batchmode  -> 0 errori CS ("Mono: successfully reloaded assembly")
+File di riferimento per lo sviluppo. Aggiorna questo file man mano che implementi.
+SOSTITUISCE la v1 (strategia ibrida / sezioni separate): resta valido tutto il
+lavoro infrastrutturale gia' fatto (progetto Unity, AAR, bridge, asset, licenza).
 
-ARCHITETTURA (package) - DOPPIO LIVELLO, ZERO CONFLITTO:
-  com.intelligame.huntix.poi.*           -> [NON USATO: riserervato per futuro refactor]
-  com.intelligame.huntix.legacy.poi.*    -> modulo clone (data/domain/gps/creature/unity)
-  com.intelligame.huntix.bridge           -> Bridge.kt (contract Unity)
-  com.intelligame.huntix.manager          -> PoiMapBridge (app, madre, usa OnlinePoiManager)
-  com.intelligame.huntix.ui               -> PoiListActivity + PoiListFragment (UI kotlin negozi)
-  due OutdoorManager coesistono (namespace diversi):
-    app/.../manager/OutdoorManager.kt     -> madre (RealLife mode, POI spin, rete)
-    huntix/.../legacy/poi/gps/OutdoorManager.kt -> clone (GPS fused+mock, Unity/AR)
+--------------------------------------------------------------------------------
+1. LA RICHIESTA (in sintesi)
+--------------------------------------------------------------------------------
 
-COME AGGIUNGERE NEGOZI (negozi POI) - 2 MODI:
-  1) REMOTO (migliaia di negozi): il repo github.com/pasqualelembo78/huntix-poi
-     e' il source. Ogni regione ha /italia/{regione}/{citta}/_all.csv.
-     Per aggiungere un negozio al repo: clona huntix-poi, modifica il CSV, push;
-     OnlinePoiManager lo fetcha in automatico (cache 24h).
-  2) LOCALE (offline, demo, custom): assets/shops.json.
-     ./scripts/add-store.sh --name "Bar New" --lat 41.9 --lng 12.5 \
-            --buildingType "BAR" --poiType "FOOD" \
-            --url "https://x.example/json" --pageType json
-     oppure batch CSV:
-     ./scripts/add-store.sh --csv my_stores.csv   # header: id,name,lat,lng,buildingType,poiType,url,pageType
-     REUTILIZZABILE NEL REPO huntix-poi: export SHOPS_JSON=/percorso/shops.json
-  pageType: "json" (apre POICustomPageActivity in-app) | "url" (apre POIWebViewActivity).
+1.1 Rimozione sezioni
+    - Le sezioni OUTDOOR e REAL LIFE vengono ELIMINATE dal progetto finale:
+      sono state integralmente sostituite dalla sezione ESPLORA (il clone
+      Pokémon GO). Nel prodotto finale NON esistono piu' come voci di menu,
+      tile della Home, tab della bottom-nav o Activity dedicate.
+    - Condizione per rimuoverle: la sezione Esplora deve contenere TUTTO cio'
+      che outdoor e real life avevano (verifica puntuale in sezione 10).
 
-DEBUG SU DEVICE (quando sei pronto):
-  ./scripts/debug-runner.sh        # build debug -> install -r -> logcat tags
-  ./scripts/debug-runner.sh uninstall # reset install
-  logcat tags: OutdoorManager|CatchEngine|PoiBridge|PoiUnityBridge|Bridge|GameManager
+1.2 Trasporto in Unity (senza stravolgere il clone)
+    - Esplora viene POTENZIATA, non riscritta: si parte dal progetto Unity
+      del clone Pokémon GO gia' esistente e si aggiungono man mano le feature
+      di outdoor e real life.
+    - La sezione GIOCHI (mini-giochi 2D + AR) viene trasportata in Unity.
+    - Anche la sezione INDOOR viene trasportata in Unity.
+    - Uova/Termoculle, Raid, Chat, Social, Profilo, Impostazioni, Codex,
+      Missioni, Borsa: tutte in Unity (Fase 5).
 
-COME ATTIVARE ARCORE GEOSPATIAL REALE (facoltativo, offline build usa fallback piano):
-  - apri Packages/manifest.json
-  - aggiungi "com.unity.xr.arcore-extensions": "5.1.3" a dependencies
-  - ribuilda: il metodo GeospatialAnchor.GeoWorldOffset passa automaticamente
-    al ramo AREarth (reflection) se il package e' importato in runtime; se
-    offline/fallisce, usa il fallback equirettangolare planare (sempre valido).
+1.3 AR e NORMALE in tutto il progetto
+    - Ogni sezione di gioco ha due modalita':
+        • AR      : mondo ancorato alla camera del dispositivo (AR Foundation
+                    + ARCore); la caccia alle uova avviene sul piano reale.
+        • NORMALE : stessa meccanica e stessi dati, ma in mondo 3D virtuale
+                    (stessa mappa/piattaforma Esplora resa senza camera
+                    passthrough, con cielo e luce sintetici).
+    - Toggle in-game (o scelta all'avvio della sezione) + preferenza salvata.
+    - AR-first: le UI e i flussi sono progettati con l'AR come default dove il
+      dispositivo lo supporta; la versione normale e' il fallback universale.
 
-NOTE BUILD:
-  - gli AAR (app/libs/*.aar) NON sono su git (rigenerabili -> build_release.sh).
-  - .gitignore: esclude keystore.properties, *.jks, google-services.json,
-    unityLibrary/build/, app/libs/*.aar.
+1.4 Regola d'oro
+    Non esiste piu' un gioco "outdoor" e un gioco "real life": esiste UN solo
+    mondo (Esplora) che unisce mappa, caccia, negozi, lavori, NPC, economia,
+    meteo e giorno/notte, giocabile in AR o in 3D normale.
 
-PROSSIMI STEP (facoltativi, da decidere):
-  (i-finale) ARCore Extensions reale (AREarth) — richiede rete/online build.
-  (j-finale) UI mappa kotlin (PoiMapFragment con MapLibre) come default,
-             sostituendo MapActivity Java (ora legacy/maeniale).
-  (k) AAB firmato su unity + tag versione.
+--------------------------------------------------------------------------------
+2. DECISIONI CHIAVE DI PROGETTO
+--------------------------------------------------------------------------------
+
+1.  Outdoor e RealLife NON sono sezioni del gioco finale. Le loro Activity e
+    le loro tile scompaiono dalla Home e dal manifest.
+2.  Tutte le funzionalita' di outdoor e real life confluiscono in ESPLORA
+    (check-list in sezione 10: ogni punto deve risultare "in Esplora").
+3.  Esplora non si riscrive: si POTENZIA. Si parte dal clone Pokémon GO
+    gia' portato in Unity (ExploreManager, EsploraGameplayManager) e si
+    aggiungono feature in modo incrementale, senza cambiare l'architettura
+    esistente (bridge, re-origin, POI OSM, filtro categorie, ricerca).
+4.  Tutto il resto passa a Unity: Giochi (Fase 3), Indoor (Fase 2),
+    Uova (Fase 4), Social/Gestionali (Fase 5).
+5.  Ogni sezione di gioco ha versione AR e versione NORMALE (sezione 7).
+6.  AR-first: il progetto nasce per la caccia alle uova in AR; l'AR e' il
+    default dove supportata, la modalita' normale e' il fallback.
+7.  Android puro resta SOLO per: Splash, Home (launcher/lobby), Bridge,
+    bootstrap pre-Home (Login/Setup profilo). NIENTE altro.
+8.  REGOLA MAPPA (IMPORTANTE): la mappa di Esplora funziona bene ed e'
+    LA mappa del gioco. NON si tocca e NON assorbe nulla dalle vecchie
+    mappe di outdoor e real life: sono ROTTE, portarle creerebbe solo
+    problemi. Vietato quindi portare OsmCityBuilder (citta' 3D procedurale),
+    CityMapActivity (mappa 2D OSM), CoordinateConverter, tile/edifici 3D o
+    qualsiasi altra resa cartografica delle vecchie sezioni. Le nuove feature
+    si aggiungono come overlay/HUD/gameplay SOPRA la mappa Esplora esistente.
+
+--------------------------------------------------------------------------------
+3. ARCHITETTURA TARGET
+--------------------------------------------------------------------------------
+
+3.1 Diagramma di flusso
+
+   SplashActivity (Android)
+        │  auto-login / setup profilo
+        ▼
+   HomeActivity (Android PURO: header risorse, avatar, banner eventi,
+   griglia sezioni = SOLO le sezioni Unity, quick access, bottom nav)
+        │  ogni tile/chip/tab → Intent verso BridgeActivity
+        ▼
+   BridgeActivity (Android, estende UnityPlayerActivity)
+        │  EXTRA "unity_mode" = esplora | indoor | minigames | uova |
+        │                       raid | chat | social | profilo | negozio |
+        │                       squadra | classifica | impostazioni |
+        │                       codex | missioni | altro
+        ▼
+   Unity (GameManager.LoadSceneForMode) → scena di sezione
+        │  tutto il gameplay dentro Unity (AR o normale)
+        ▼  pulsante "Home" / "Esci" → UnityBridge.QuitToAndroid()
+   Ritorno a HomeActivity con dati aggiornati (stessa SharedPreferences)
+
+   NOTA: i vecchi mode outdoor/reallife restano accettati dal bridge ma
+   vengono mappati su ESPLORA (retro-compatibilita'); le Activity native
+   di outdoor/reallife vengono rimosse dal manifest.
+
+3.2 Cosa resta in Android puro (solo questo)
+    - SplashActivity.kt            : boot + auto-login
+    - HomeActivity.kt              : la Home (unica schermata nativa di gioco)
+    - BaseNavActivity.kt           : shell della Home (bottom nav che lancia
+                                     scene Unity per Uova/Chat/Social/Esplora/
+                                     Altro). Il menu "Altro" lancia scene Unity.
+    - Bridge/Bridge.kt, BridgeActivity.java, UnityPlayer (stub o AAR)
+    - Data-layer che la Home legge per header/pannelli: PlayerProfileManager,
+      SavedManager, LiveEventManager, PoiSearchPanel + OsmPoiRepository +
+      CustomPageRegistry + PoiJsonFactory, OutdoorManager (solo lastKnown/
+      currentLocation), DistanceTracker.
+    - Bootstrap pre-Home (LoginActivity, ProfileSetupActivity,
+      PlayersSetupActivity, SaveSlotActivity, GenderSelectionActivity) finche'
+      non decidiamo di spostarli in Unity.
+
+3.3 Scene Unity (package di gioco)
+    - Esplora.unity (= Outdoor.unity attuale, il mondo unico): mappa POI,
+      caccia uova, gym-spin, negozi 3D, NPC, lavori, meteo, giorno/notte,
+      AR e normale.
+    - Indoor.unity : nascondi-e-cerca (AR scan stanza / stanza virtuale 3D).
+    - Minigames.unity : hub + una scena (o mini-scena) per ogni mini-gioco.
+    - Hatch.unity : termoculle + schiusa (AR su tavolo reale / 3D).
+    - Raid.unity  : raid sui POI (boss + loot).
+    - Social.unity: chat, amici, squadre, classifiche.
+    - Settings.unity: profilo, impostazioni, altro, codex, missioni, borsa.
+    - Menu.unity : hub/menu di gioco interno (base per le UI Unity).
+
+--------------------------------------------------------------------------------
+4. ESPLORA = IL MONDO UNICO (spec funzionale)
+--------------------------------------------------------------------------------
+
+Esplora e' la sezione unica che sostituisce outdoor + real life. E' il clone
+Pokémon GO esistente POTENZIATO. Deve contenere TUTTO quanto segue.
+
+4.1 Base gia' presente (clone Pokémon GO, non toccare l'architettura)
+    - Mappa POI AR con marker 3D su coordinate reali (GeospatialAnchor.
+      GeoWorldOffset), origine sul giocatore, re-origin oltre 500 m.
+    - POI da Overpass entro 10 km (max 1200), ordinati per distanza, con
+      emoji e flag hasCustom → callback OnPoisReceived.
+    - Filtri categoria (9) + ricerca testuale (min 2 caratteri).
+    - Tap marker → pagina POI (custom JSON / web / OSM) via Android.
+    - Tap su terreno vuoto → ricerca POI entro 60 m → popup (accedi/segnala/
+      crea nuovo).
+    - Segnalazione nuovo POI via email.
+    - GPS reale o mock-walk (GetCurrentLocation/SetMockWalk).
+    - Marker di default sostituibile con prefab dedicati.
+
+4.2 Da OUTDOOR (da integrare in Esplora — vedi check-list sezione 10)
+    - Spawn creature/uova sui POI con rarita' (5), elementi (5), zone (8),
+      meteo (8) e boost (EggSpawner + WorldEgg + rarita'/elementi/zone/meteo
+      gia' portati in C#).
+    - Sistema cattura completo: 6 mini-giochi (Swipe, Quick, Concentration,
+      Pattern Trace, Rhythm Tap, Element Shield) + scelta cibo-esca
+      (EggNutrimentManager) + schiusa animata (EggOpening) + reward MVC/XP.
+    - Interazione POI gym-spin (spinPoi: cooldown, +5..15 MVC, +50..200 XP).
+    - HUD profilo/valute (livello, MVC, gemme, uova raccolte) — HUDController
+      da completare.
+    - Radar 2D (raggio 400 m), bussola, freccia 3D verso il target: SEMPRE
+      come overlay/HUD sopra la mappa Esplora esistente, mai come nuova mappa.
+    - Mock-walk avanzato: joystick + dash "avvicinati" (gia' MockWalkJoystick
+      + SimulateApproach) e simulateApproach con cooldown.
+    - Tutorial 4 step.
+    - Quest/missioni giornaliere+settimanali (Firestore) + ResearchTaskManager.
+    - Eventi live con moltiplicatori (EGG_RUSH ×3, DOUBLE_XP, LEGENDARY_WEEK,
+      SPEED_CHALLENGE, TEAM_BATTLE, MYSTERY_EGGS, GOLDEN_HOUR ×5) + sky overlay.
+    - Meteo OpenWeatherMap + particelle + giorno/notte.
+    - Inventario uova (max 300) + squadra battle (max 3) + termoculle
+      (2/5/10/15/20 km per rarita', basic/super).
+    - Raid sui POI (palestre): boss tier 1-5, danno = attacco squadra, loot.
+    - Gestione ostacoli edifici (BuildingObstacleManager) con deviazione.
+    - Profilo persistente con cosmetici/titoli/frame.
+
+4.3 Da REAL LIFE (da integrare in Esplora — vedi check-list sezione 10)
+    - "Entra nel negozio 3D" dal POI: StoreBuilder + NPC + InteractionManager
+      gia' in C# collegati al POI corrente via bridge.
+    - NPC con chat AI per ogni POI/venue (getVenueCharacter, /chat, interact
+      che aggiorna bisogni+skill).
+    - Economia e commercio: cash (MoneyManager) + MVC, listino ordini per tipo
+      edificio (RESTAURANT 50, SUPERMARKET 30, HOSPITAL 80, GYM 40, HOUSE 20,
+      MONUMENT 10, MUSEUM 15, altro 25), comando /ordina, "Vai a lavorare".
+    - Lavori collegati ai POI: Delivery (15s), Cuoco (5 ordini), Taxi (20s)
+      con pagamento cash e jobs_done.
+    - Bisogni del personaggio (hunger/sleep/hygiene/social/fun) + barre
+      animate (NeedBarView) e azioni sui POI (LocalNeeds.applyAction).
+    - Giorno/notte + meteo come OVERLAY VISIVO sulla mappa Esplora esistente
+      (luce ambientale, cielo, particelle). NON si portano citta'/edifici 3D:
+      la resa cartografica vecchia e' rotta e resta fuori (vedi regola sezione 2.8).
+    - Pet (cane/gatto) che segue il personaggio (PetDefs, PetNode).
+    - Avatar 3D personalizzabile (AvatarConfig/AvatarCustomize, ReadyPlayerMe)
+      come personaggio di Esplora.
+    - Emote/social nearby + micro-interazioni (floating text, level-up
+      celebration, haptic per rarita').
+
+4.4 Modalita' AR e NORMALE in Esplora
+    - AR : camera passthrough (AR Foundation + ARCore), piano GeoWorldOffset
+      ancorato al mondo reale, uova/marker/POI proiettati sulla scena reale,
+      cattura in AR.
+    - NORMALE : STESSA mappa Esplora (piano GeoWorldOffset con marker/POI/uova)
+      resa in un mondo 3D virtuale (cielo e luce sintetici) senza camera.
+      Nessuna citta'/edificio importato dalle vecchie sezioni.
+    - Toggle in-game + preferenza salvata. L'AR e' il default se ARCore
+      disponibile; altrimenti si apre direttamente la versione normale.
+
+--------------------------------------------------------------------------------
+5. MAPPA ACTIVITY-ANDROID → SCENA-UNITY (progetto finale)
+--------------------------------------------------------------------------------
+
+5.1 Esplora (assorbe OUTDOOR + REAL LIFE; il mondo unico)
+    | Feature (ex outdoor/ex reallife)   | Sorgente Android oggi              | In Unity |
+    |------------------------------------|------------------------------------|----------|
+    | Spawn uova su POI                  | OutdoorSetupActivity, OutdoorMode   | Esplora  |
+    | Cattura (6 mini-giochi)            | ui/*Catch*, ui/Capture*            | Esplora  |
+    | Cibo-esca + schiusa                | EggNutrimentManager, EggOpening    | Esplora  |
+    | Gym-spin                           | OutdoorModeActivity, spinPoi       | Esplora  |
+    | Radar/bussola/freccia              | OutdoorRadarView, CompassArrowView  | Esplora  |
+    | Mock-walk joystick + dash          | WalkJoystickView, simulateApproach  | Esplora  |
+    | Tutorial 4 step                    | OutdoorTutorialActivity            | Esplora  |
+    | Quest + Research                   | QuestManager, ResearchTaskActivity | Esplora  |
+    | Eventi live + sky                  | LiveEventsActivity, SkyEventOverlay | Esplora  |
+    | Meteo + giorno/notte               | WeatherSystem (overlay su Esplora)  | Esplora  |
+    | Inventario + squadra + termoculle  | EggInventoryActivity, Hatching      | Esplora  |
+    | Raid sui POI                       | RaidBattleActivity, RaidLoot        | Esplora  |
+    | Negozi 3D dal POI                  | StoreIndoorActivity, IndoorActivity | Esplora  |
+    | NPC chat AI                        | RealLifeChatActivity, NpcList       | Esplora  |
+    | Economia cash + ordini             | MoneyManager, ShopActivity          | Esplora  |
+    | Lavori (Delivery/Cook/Taxi)        | ui/Delivery|Cook|TaxiMiniGame       | Esplora  |
+    | Bisogni + barre                    | LocalNeeds, NeedBarView             | Esplora  |
+    | Pet / avatar / emote               | PetNode, AvatarCustomize, EmotePopup| Esplora  |
+
+    NOTA: la MAPPA di Esplora non viene toccata ne' arricchita con la resa
+    cartografica delle vecchie sezioni (OsmCityBuilder, CityMapActivity,
+    edifici 3D OSM) perche' sono rotte. La tabella sopra NON contiene righe
+    di mappa: tutte le feature agiscono sopra la mappa Esplora esistente.
+
+5.2 Altre sezioni (tutte in Unity)
+    | Sezione        | Activity Android oggi                   | Scena Unity target |
+    |----------------|------------------------------------------|--------------------|
+    | Indoor         | IndoorModeSelectionActivity, IndoorSetup, IndoorMultiplayerLobby, MainActivity (interactive_room) | Indoor.unity |
+    | Giochi (hub)   | MiniGamesHubActivity                     | Minigames.unity    |
+    | Giochi 2D      | minigames/* (~28 giochi)                 | Minigames.unity    |
+    | Giochi AR      | minigames/ar/* (~30 giochi)              | Minigames.unity    |
+    | Giochi carte   | minigames/card/* (Briscola, Scopa, Solitaire) | Minigames.unity |
+    | Uova           | HatchingActivity, EggInventoryActivity, EggOpeningAnimationActivity | Hatch.unity |
+    | Raid           | RaidBattleActivity, ui.RaidLootActivity  | Raid.unity         |
+    | Chat           | social.ChatListActivity, ChatActivity    | Social.unity       |
+    | Amici/Social   | social.FriendsActivity, TradeActivity    | Social.unity       |
+    | Squadre        | ui.TeamActivity, MultiplayerLobbyActivity| Social.unity       |
+    | Classifiche    | ui.GamifiedLeaderboardActivity, LeaderboardActivity | Social.unity |
+    | Profilo        | ui.PlayerProfileActivity, StatsActivity  | Settings.unity     |
+    | Impostazioni   | SettingsActivity, HelpActivity, LegalActivity, InfoLegalActivity | Settings.unity |
+    | Codex/Streak   | CodexActivity, DailyStreakActivity       | Settings.unity     |
+    | Missioni/Quest | ResearchTaskActivity, ui.QuestActivity, ui.AbilityActivity | Settings.unity |
+    | Borsa/Altro    | ui.SurpriseInventoryActivity, ui.SurpriseRevealActivity | Settings.unity |
+    | Eventi         | ui.LiveEventsActivity, ui.SpecialEventsActivity, ui.ElfHuntActivity | overlay Esplora |
+    | Avatar         | avatar.*, ui.AvatarCustomizeActivity, ui.Character3DActivity | Esplora/Settings |
+
+5.3 Activity RIMOSSE dal manifest a migrazione completata (progetto finale)
+    TUTTE le Activity di outdoor, real life e citta' (nomi non piu' presenti):
+    OutdoorModeActivity, OutdoorSetupActivity, OutdoorWorldActivity,
+    OutdoorHuntActivity, OutdoorArCatchActivity, OutdoorGuestActivity,
+    OutdoorTutorialActivity, RealLifeActivity, CityActivity, CityMapActivity,
+    CitySearchActivity, CityDebugLogActivity, BuildingInteriorActivity,
+    StoreIndoorActivity, IndoorActivity, JobsActivity, NpcListActivity,
+    RealLifeChatActivity, DeliveryMiniGameActivity, CookMiniGameActivity,
+    TaxiMiniGameActivity, ShopActivity(ui), plus i mini-giochi nativi
+    (minigames/*, minigames/ar/*, minigames/card/*), IndoorModeSelectionActivity,
+    HatchingActivity, EggInventoryActivity, EggOpeningAnimationActivity,
+    RaidBattleActivity, RaidLootActivity, social.*, gamification/gestionali.
+    Nel manifest restano SOLO: SplashActivity, HomeActivity, BridgeActivity,
+    le Activity di bootstrap pre-Home e i servizi/provider.
+
+--------------------------------------------------------------------------------
+6. SEZIONI RESTANTI IN UNITY (AR + NORMALE)
+--------------------------------------------------------------------------------
+
+6.1 INDOOR (Fase 2)
+    - Modalita' AR : scan stanza reale (RoomScanManager, LocalAnchorStore),
+      nascondi-e-cerca con POI mobili ancorati (ARCore anchors), salvataggio
+      locale + Firebase, ricomposizione alla riapertura (pose matching).
+    - Modalita' NORMALE : stanza virtuale 3D (FloorPlanEditor in Unity) con
+      le stesse stanze/POI, stesso gameplay.
+    - Multiplayer indoor (IndoorMultiplayerLobbyActivity) in Unity.
+
+6.2 GIOCHI (Fase 3)
+    - Hub Minigames.unity con griglia giochi e punteggi salvati (SavedManager).
+    - Porting in C# di tutti i mini-giochi nativi (2D + AR + carte). Ogni gioco
+      che ha senso farlo ha variante AR (sul tavolo reale) e normale (schermo).
+    - I giochi AR esistenti (ARCatchEgg, ARFlappyEgg, ARTetris, ...) diventano
+      le varianti AR; la versione normale e' lo stesso gioco senza camera.
+
+6.3 UOVA (Fase 4)
+    - Termoculle (incubatrici, km per rarita') + schiusa.
+    - Schiusa AR : l'uovo si schiude su un tavolo/piano reale (AR Foundation).
+    - Schiusa NORMALE : schermata 3D con la stessa animazione (EggOpening).
+    - Inventario uova (max 300) e squadra (max 3).
+
+6.4 SOCIAL / GESTIONALI (Fase 5)
+    - Chat, amici, squadre, classifiche, profilo, impostazioni, codex,
+      missioni, borsa, eventi, legale/aiuto: UI Unity (Canvas/TextMeshPro) +
+      dati via bridge/Firestore.
+    - Dove ha senso, presentazione del contenuto in 3D/AR (es. avatar 3D nel
+      profilo, trofei in AR). Per queste sezioni la "versione normale" e' la
+      UI 2D standard.
+
+--------------------------------------------------------------------------------
+7. AR-FIRST: REGOLE PER OGNI SEZIONE
+--------------------------------------------------------------------------------
+
+1.  Ogni sezione di gioco si apre in AR se il dispositivo la supporta
+    (ARCore disponibile + permessi camera concessi), altrimenti in NORMALE.
+2.  Il passaggio AR↔NORMALE e' SEMPRE disponibile in-game (pulsante toggle) e
+    la scelta viene salvata (SharedPreferences, es. rl_ar_mode).
+3.  Stessi dati, stessa logica, stesso bridge: la differenza e' SOLO il
+    rendering del mondo (camera passthrough + anchor vs mondo 3D virtuale).
+4.  Le UI in AR usano canvas "world-space" posizionato sul piano; in normale
+    canvas screen-space standard.
+5.  Prestazioni: object pooling, LOD, ASTC, target 60 fps in entrambe.
+6.  La caccia alle uova resta il cuore AR del gioco (spawn, radar, cattura):
+    mai regredire a una versione che non abbia almeno la NORMALE.
+
+--------------------------------------------------------------------------------
+8. STATO ATTUALE (cosa e' gia' pronto — v2)
+--------------------------------------------------------------------------------
+
+8.1 Infrastruttura Unity (funzionante)
+    - unity-project/ : progetto Unity 2022.3 LTS (URP 14.0.11, AR Foundation
+      5.1.3, ARCore 5.1.3), 44 script C# in Assets/Scripts/, player settings
+      com.intelligame.huntix (minSdk 29, targetSdk 34, IL2CPP, ARM64).
+    - Scene esistenti: Menu.unity, Outdoor.unity (diventa Esplora.unity),
+      Indoor.unity (segnaposto).
+    - unityLibrary/ : modulo AAR + pipeline export in build_release.sh.
+    - Bridge completo Android↔Unity (Bridge.kt, BridgeActivity.java con
+      MODE_ESPLORA/INDOOR/MINIGAMES/UOVA/RAID/CHAT/SOCIAL/PROFILO/NEGOZIO/
+      SQUADRA/CLASSIFICA/IMPOSTAZIONI/CODEX/MISSIONI/ALTRO, UnityBridge.cs
+      con GetOutdoorState/GetPlayerState/TryCatchEgg/SpinPoi/SetWalkVector/
+      StopWalk/SimulateApproach/Start/StopOutdoorEngine).
+
+8.2 Cosa e' gia' in Unity (Esplora, primo slice — Fase 1 avviata)
+    - Esplora: ExploreManager.cs (POI OSM, filtri, ricerca, re-origin,
+      tap→pagina POI, segnalazione), ExploreUIController, ExplorePopup,
+      ExploreInputHandler, POIMarker, EsploraGameplayManager (poll 2s,
+      uova a sfera colorata per rarita' + label distanza, gym-spin,
+      HUD mini Lv/XP/MVC/uova/meteo/evento), CaptureMinigameUI (timing bar),
+      MockWalkJoystick (levetta + Avvicinati), EggMarker, GymMarker,
+      GameplayMarker.
+    - Core: GameManager (LoadSceneForMode, BootstrapEsplora, OnEvent),
+      PlayerProfileManager, ProfileManager, SaveManager, SavedManager,
+      LiveEventManager, ResearchTaskManager, EggRarity, EggElement,
+      EggOpening, WeatherType, ZoneType.
+    - Outdoor: OutdoorManager.cs (stub motore), EggSpawner, WorldEgg.
+    - AR: ARSessionManager, GeospatialAnchor. Indoor: IndoorManager,
+      IndoorARManager, StoreBuilder, NPC, InteractionManager, FurniturePlacer,
+      IndoorMultiplayerManager, BuildingDef. Inventory: EggInventoryManager.
+      UI: HUDController, BestiaryUI, EggIndicator. Weather: WeatherSystem.
+
+8.3 Cosa NON e' ancora portato (prossimi passi — Fasi 1-5)
+    - Esplora: 6 minigiochi cattura completi, cibo-esca, schiusa animata,
+      radar/bussola, tutorial, quest/eventi visivi, inventario UI Unity,
+      integrazione RealLife (negozi 3D dal POI, NPC chat, economia, lavori,
+      bisogni, pet, avatar) + giorno/notte e meteo come overlay sulla mappa
+      esistente + modalita' NORMALE. NESSUN porting di mappa/citta' dalle
+      vecchie sezioni (rotte).
+    - Indoor completo (AR scan stanza + normale).
+    - Tutti i mini-giochi in C# (2D + AR + carte) + hub.
+    - Uova (termoculle + schiusa AR/normale).
+    - Social/gestionali in Unity.
+    - Pulizia finale del manifest (sezione 5.3).
+
+--------------------------------------------------------------------------------
+9. PIANO DI LAVORO A FASI (v2)
+--------------------------------------------------------------------------------
+
+FASE 1 — Esplora = mondo unico (potenziamento del clone; 2-3 settimane)
+    [STATO: avviata — primo slice di gameplay (uova+gym-spin+HUD+joystick)]
+    - Completare il gameplay del clone: 6 mini-giochi cattura, cibo-esca,
+      schiusa animata, reward MVC/XP reali (gia' parzialmente via bridge).
+    - Radar + bussola + freccia 3D (overlay); tutorial 4 step; quest + eventi
+      live con sky overlay; meteo + giorno/notte come overlay visivo; inventario
+      uova + squadra + termoculle (UI Unity); raid sui POI.
+    - INTEGRAZIONE REAL LIFE in Esplora (senza stravolgere il clone):
+      negozi 3D dal POI, NPC chat AI, economia cash+ordini, lavori
+      (Delivery/Cook/Taxi), bisogni + barre, pet, avatar 3D, emote.
+      La MAPPA di Esplora resta quella del clone (funziona): nessun porting
+      della resa cartografica outdoor/reallife (rotte).
+    - Modalita' NORMALE (stessa mappa in mondo 3D senza camera) + toggle
+      AR↔NORMALE.
+    - Verifica: da Home tile Esplora → si cammina (mock-walk o GPS), si vedono
+      POI + uova, si cattura, si spinnano le palestre, si entra nel negozio 3D,
+      si chatta con l'NPC, si lavora, si guadagna MVC/cash, si torna alla Home
+      aggiornata. Tutto in AR e in NORMALE.
+
+FASE 2 — INDOOR in Unity (1 settimana)
+    - IndoorModeSelection in Menu.unity; AR: scan stanza + anchor + nascondi
+      e cerca; NORMALE: stanza virtuale 3D; multiplayer indoor; ricomposizione.
+    - Verifica: indoor AR e normale completi in Unity.
+
+FASE 3 — GIOCHI in Unity (2-3 settimane)
+    - Hub Minigames.unity + porting di tutti i mini-giochi (2D + AR + carte)
+      in C#, ognuno con variante AR (tavolo reale) e NORMALE (schermo).
+    - Punteggi salvati via SavedManager; retro-compat: giochi non ancora
+      portati restano raggiungibili dalla Home finche' non migrano.
+    - Verifica: hub giochi in Unity con tutti i giochi giocabili, AR e normali.
+
+FASE 4 — UOVA in Unity (0.5-1 settimana)
+    - Termoculle + schiusa AR (piano reale) e NORMALE (3D); inventario (max
+      300) + squadra (3). Verifica: schiusa in AR e normale.
+
+FASE 5 — SOCIAL/GESTIONALI in Unity (2 settimane)
+    - Chat, amici, squadre, classifiche, profilo, impostazioni, codex,
+      missioni, borsa, eventi, legale/aiuto in UI Unity; dati via
+      bridge/Firestore; avatar 3D nel profilo.
+    - Verifica: nessuna Activity nativa di sezione nel manifest oltre a
+      Splash/Home/Bridge + bootstrap.
+
+FASE 6 — PULIZIA FINALE (1 settimana)
+    - Rimuovere dal manifest TUTTE le Activity di outdoor, real life, citta',
+      mini-giochi nativi, social e gestionali (elenco in 5.3). L'app compila
+      SOLO con SplashActivity, HomeActivity, BridgeActivity + bootstrap +
+      servizi/provider. Rimuovere moduli non piu' usati (es. :huntix legacy)
+      SOLO quando nessun data-layer e' piu' referenziato.
+    - Verifica: assembleDebug/bundleRelease OK senza le classi rimosse.
+
+FASE 7 — Build, deploy, produzione (1 settimana)
+    - Rigenerare AAR Unity reale (build_release.sh, export batchmode +
+      :unityLibrary:assembleRelease IL2CPP). Test su device reali (ARCore e
+      no): Esplora AR, GPS reale, mock-walk, ritorno Home, ripristino dati.
+    - Performance: profiler, object pooling, LOD, ASTC, 60 fps AR e normale.
+    - Store assets aggiornati (screenshot Unity, sia AR che normali).
+
+--------------------------------------------------------------------------------
+10. CHECK-LIST DI VERIFICA ESPLORA (la "prova del nove")
+--------------------------------------------------------------------------------
+
+Prima di considerare outdoor e real life RIMOSSE dal progetto finale, ogni
+riga sotto deve risultare FATTO in Esplora (segna [x] man mano). Se manca,
+Esplora va potenziata, NON si reintroduce la sezione separata.
+
+    REGOLA: la mappa di Esplora resta quella del clone (funziona). Nessun
+    punto sotto implica portare la resa cartografica outdoor/reallife
+    (OsmCityBuilder, CityMapActivity, edifici 3D OSM — rotte). Tutto si
+    aggiunge come overlay/HUD/gameplay sopra la mappa esistente.
+
+    [ ] Spawn uova su POI con rarita'/elementi/zone/meteo/eventi
+    [ ] Cattura con 6 mini-giochi (Swipe, Quick, Concentration, Pattern,
+        Rhythm, ElementShield)
+    [ ] Cibo-esca prima della cattura + schiusa animata + reward MVC/XP
+    [ ] Gym-spin dei POI con cooldown e ricompense
+    [ ] HUD profilo/valute (Lv, XP, MVC, gemme, uova raccolte)
+    [ ] Radar 2D 400 m + bussola + freccia 3D verso l'uovo (overlay)
+    [ ] Mock-walk: joystick + dash "avvicinati" + GPS reale
+    [ ] Tutorial 4 step
+    [ ] Quest giornaliere/settimanali + ResearchTasks (play_outdoor, walk_500m,
+        find_epic, ...)
+    [ ] Eventi live con moltiplicatori + sky overlay animato
+    [ ] Meteo OpenWeatherMap + particelle + giorno/notte (overlay)
+    [ ] Inventario uova (max 300) + squadra battle (max 3) + termoculle
+    [ ] Raid sui POI (boss tier 1-5, loot)
+    [ ] Ostacoli edifici tra giocatore e target con suggerimento deviazione
+    [ ] "Entra nel negozio 3D" dal POI (StoreBuilder + NPC + interazioni)
+    [ ] NPC con chat AI per POI/venue (/chat, /interact aggiorna bisogni+skill)
+    [ ] Economia: cash + MVC + listino ordini per tipo edificio + /ordina
+    [ ] Lavori sui POI: Delivery (15s), Cuoco (5 ordini), Taxi (20s) + pay
+    [ ] Bisogni personaggio (hunger/sleep/hygiene/social/fun) + barre
+    [ ] Pet che segue il personaggio
+    [ ] Avatar 3D personalizzabile come personaggio in-game
+    [ ] Emote/social nearby + micro-interazioni (haptic, floating text)
+    [ ] Profilo persistente con cosmetici/titoli/frame
+    [ ] MODALITA' AR (default se supportata) e MODALITA' NORMALE con toggle
+    [ ] Ritorno alla Home con dati aggiornati (stessa SharedPreferences)
+
+--------------------------------------------------------------------------------
+11. COMUNICAZIONE, DATI E PERSISTENZA (regole del porting)
+--------------------------------------------------------------------------------
+
+- Android → Unity : BridgeActivity con EXTRA unity_mode + parametri; eventi via
+  UnitySendMessage("GameManager","OnEvent",json). GameManager.OnEvent gestisce
+  setMode/setParams/CatchResult/EggOpened/TaskRewardClaimed/EventRewardClaimed/
+  WeatherChanged/Indoor*.
+- Unity → Android : UnityBridge.SendMessageToAndroid → Bridge.onUnityMessage →
+  controller Kotlin; StoreUnityBridge per Esplora/POI e store.
+- Dati condivisi (nessuna doppia sorgente di verita'):
+  - Firestore per tutto cio' che e' cloud (profilo, quest, eventi, chat,
+    social, raid, backend RealLife).
+  - Stessa SharedPreferences per la cache locale (huntix_saved_v1,
+    egg_inventory_prefs, rl_*, outdoor_prefs, capture_prefs, rl_ar_mode) che
+    Unity legge/scrive via GetSharedPreference/SetSharedPreference.
+  - File JSON su storage condiviso per dati offline (shops.json, osm_*,
+    poi_search_cache).
+- Backend FastAPI (porta 5100): lato C# (UnityWebRequest) con auth JWT e
+  reauth; URL runtime emulatore 10.0.2.2:5100 vs device 82.165.218.56:5100.
+- Le Activity rimosse dal manifest mantengono i data-layer compilabili finche'
+  Unity non li usa; vanno tolte solo a migrazione completata (Fase 6).
+- MODE retro-compatibili: outdoor/reallife accettati ma mappati su ESPLORA.
+
+--------------------------------------------------------------------------------
+12. RISCHI E MITIGAZIONI
+--------------------------------------------------------------------------------
+
+- APK/AAB piu' grande (tutto il gameplay Unity): texture ASTC, IL2CPP strip,
+  object pooling, asset bundle on-demand. Budget: 60-100 MB.
+- Doppia sorgente dati: SharedPreferences unica + Firestore + bridge versionato.
+- Porting di ~60 mini-giochi (2D+AR+carte) in C#: il rischio piu' alto di
+  tempo. Mitigare con porting progressivo (le sezioni non migrate restano
+  raggiungibili dalla Home).
+- Due modalita' (AR e normale) raddoppiano il lavoro di rendering: riusare
+  logica/bridge/dati e cambiare solo il layer di presentazione; partire dalla
+  NORMALE e poi ancorare in AR dove utile.
+- Licenza Unity / build AAR lunga: pipeline in build_release.sh; prima AAR
+  20-40 min, poi cache IL2CPP.
+- Backend RealLife lato C# (JWT, reauth): copiare la logica di RealLifeClient.kt
+  e testare su emulatore/device.
+- Regressioni su device: mantenere assembleDebug/bundleRelease e i test manuali
+  (SM-A356B API 36).
+
+--------------------------------------------------------------------------------
+13. TEMPI STIMATI (somma delle fasi — v2)
+--------------------------------------------------------------------------------
+    Fase 1  Esplora = mondo unico (outdoor+reallife integrati)  2-3 settimane
+    Fase 2  Indoor in Unity (AR + normale)                       1  settimana
+    Fase 3  Giochi in Unity (hub + ~60 mini-giochi)              2-3 settimane
+    Fase 4  Uova in Unity (termoculle + schiusa AR/normale)      0.5-1 settimana
+    Fase 5  Social/gestionali in Unity                           2  settimane
+    Fase 6  Pulizia finale manifest (rimozione outdoor/reallife) 1  settimana
+    Fase 7  Build & deploy                                       1  settimana
+    ------------------------------------------------
+    TOTALE                                       ~10-13 settimane (~3 mesi)
+
+--------------------------------------------------------------------------------
+14. COMANDI UTILI / VERIFICHE
+--------------------------------------------------------------------------------
+    cd /root/huntix && ./gradlew app:assembleDebug            # build debug
+    cd /root/huntix && ./build_release.sh                      # release firmata
+                                                                  (con AAR Unity)
+    systemctl status unity-license                             # licenza Unity
+    grep -rn "OutdoorModeActivity\|RealLifeActivity" app/src/main/java \
+        # riferimenti residui da bonificare (Fase 1-6)
+    grep -o 'android:name="[^"]*Activity"' app/src/main/AndroidManifest.xml \
+        # elenco Activity native da rimuovere a Fase 6
+    cd /root/huntix/unity-project                              # progetto Unity
+    ls unity-project/Assets/Scripts/                           # codice C# portato
+
+--------------------------------------------------------------------------------
+FINE — aggiornare questo file a fine sessione di lavoro.
+================================================================================

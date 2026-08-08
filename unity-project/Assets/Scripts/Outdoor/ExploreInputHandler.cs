@@ -18,6 +18,9 @@ namespace Huntix.Outdoor
             // Popup modale aperto: nessun input al mondo.
             if (ExplorePopup.IsOpen) return;
 
+            // Mini-game cattura attivo: nessun input al mondo.
+            if (CaptureMinigameUI.Instance != null && CaptureMinigameUI.Instance.IsActive) return;
+
             // Tap su UI (ricerca, categorie, bottoni): lascia gestire all'EventSystem.
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
                 return;
@@ -27,9 +30,20 @@ namespace Huntix.Outdoor
 
             var ray = cam.ScreenPointToRay(Input.mousePosition);
 
-            // 1) Marker POI: raggio lungo (fino a 20 km) così i POI lontani
-            //    restano tappabili anche a 10 km di raggio di ricerca.
+            // 1) Marker di gameplay (uova/palestre): raggio lungo (fino a 20 km).
             if (Physics.Raycast(ray, out var hit, 20000f))
+            {
+                var gm = hit.collider.GetComponentInParent<GameplayMarker>();
+                if (gm != null)
+                {
+                    gm.OnTap();
+                    return;
+                }
+            }
+
+            // 1bis) Marker POI: raggio lungo (fino a 20 km) così i POI lontani
+            //    restano tappabili anche a 10 km di raggio di ricerca.
+            if (Physics.Raycast(ray, out hit, 20000f))
             {
                 var pm = hit.collider.GetComponentInParent<POIMarker>();
                 if (pm != null && pm.Poi != null && ExploreManager.Instance != null)

@@ -749,6 +749,14 @@ class OutdoorManager private constructor() : SensorEventListener {
 
     fun getEgg(id: String): WorldEgg? = eggs.firstOrNull { it.id == id }
 
+    fun mvcRewardFor(rarity: EggRarity): Double = when (rarity) {
+        EggRarity.COMMON -> 5.0
+        EggRarity.UNCOMMON -> 15.0
+        EggRarity.RARE -> 40.0
+        EggRarity.EPIC -> 100.0
+        EggRarity.LEGENDARY -> 250.0
+    }
+
     fun tryCatch(ctx: Context, eggId: String, foodBonus: Float = 1f): CatchResult {
         val egg = synchronized(lock) { eggs.firstOrNull { it.id == eggId } }
             ?: return CatchResult(false, "Uovo non trovato")
@@ -766,13 +774,7 @@ class OutdoorManager private constructor() : SensorEventListener {
         val added = EggInventoryManager.addEgg(ctx, EggInventoryItem.fromWorldEgg(caught))
         PlayerProfileManager.recordEggCatch(caught.rarity) { }
         PlayerProfileManager.markHasPlayedOutdoor()
-        val mvcReward = when (caught.rarity) {
-            EggRarity.COMMON -> 5.0
-            EggRarity.UNCOMMON -> 15.0
-            EggRarity.RARE -> 40.0
-            EggRarity.EPIC -> 100.0
-            EggRarity.LEGENDARY -> 250.0
-        }
+        val mvcReward = mvcRewardFor(caught.rarity)
         com.intelligame.huntix.managers.SavedManager.addMvc(ctx, mvcReward)
         com.intelligame.huntix.managers.ResearchTaskManager.trackProgress(ctx, "catch_3")
         com.intelligame.huntix.managers.ResearchTaskManager.trackProgress(ctx, "catch_20")
@@ -790,12 +792,31 @@ class OutdoorManager private constructor() : SensorEventListener {
 
     fun spinPoi(ctx: Context, poiId: String): String {
         val poi = pois.firstOrNull { it.id == poiId } ?: return "POI non trovato"
+        return performSpin(ctx, poi).message
+    }
+
+    fun spinPoiJson(ctx: Context, poiId: String): String {
+        val poi = pois.firstOrNull { it.id == poiId }
+            ?: return """{"success":false,"message":"POI non trovato","gems":0,"xp":0,"cooldownMs":0}"""
+        val r = performSpin(ctx, poi)
+        return """{"success":${r.success},"message":"${r.message}","gems":${r.gems},"xp":${r.xp},"cooldownMs":${r.cooldownMs}}"""
+    }
+
+    private data class SpinResult(
+        val success: Boolean,
+        val message: String,
+        val gems: Int = 0,
+        val xp: Int = 0,
+        val cooldownMs: Long = 0L
+    )
+
+    private fun performSpin(ctx: Context, poi: Poi): SpinResult {
         val now = System.currentTimeMillis()
         if (poi.spun && (now - poi.spunAt) < POI_COOLDOWN_MS) {
             val remaining = POI_COOLDOWN_MS - (now - poi.spunAt)
             val mins = (remaining / 60000).toInt()
             val secs = ((remaining % 60000) / 1000).toInt()
-            return "Gia visitato: torna tra ${mins}m ${secs}s"
+            return SpinResult(false, "Gia visitato: torna tra ${mins}m ${secs}s", cooldownMs = remaining)
         }
         poi.spun = true
         poi.spunAt = now
@@ -803,7 +824,7 @@ class OutdoorManager private constructor() : SensorEventListener {
         val xpReward = 50 + (Math.random() * 150).toInt()
         SavedManager.addMvc(ctx, gemReward.toDouble())
         PlayerProfileManager.recordTraining(0, xpReward.toLong()) { }
-        return "Palestra spinnata! +$gemReward +${xpReward} XP"
+        return SpinResult(true, "Palestra spinnata! +$gemReward +${xpReward} XP", gemReward, xpReward)
     }
 
     fun isPoiOnCooldown(poi: Poi): Boolean {

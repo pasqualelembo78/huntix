@@ -121,9 +121,7 @@ open class BaseNavActivity : AppCompatActivity() {
         if (tab == "Esplora") {
             // Alimenta la mappa con i POI reali Huntix (negozi OSM) prima di aprirla
             com.intelligame.huntix.manager.PoiMapBridge.feed(this)
-            startActivity(Intent(this, com.intelligame.huntix.legacy.Controller.SplashActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            })
+            com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_ESPLORA)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
             return

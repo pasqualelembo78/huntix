@@ -48,10 +48,27 @@ namespace Huntix.Core
             {
                 "outdoor" or "esplora" or "reallife" => "Outdoor",
                 "indoor" => "Indoor",
+                // Scene placeholder in attesa del porting delle sezioni:
+                "minigames" or "uova" or "raid" or "chat" or "social"
+                    or "profilo" or "negozio" or "squadra" or "classifica"
+                    or "impostazioni" or "codex" or "missioni" or "altro" => "Menu",
                 _ => null
             };
             if (scene != null && SceneManager.GetActiveScene().name != scene)
                 SceneManager.LoadScene(scene);
+
+            if (mode == "outdoor" || mode == "esplora" || mode == "reallife")
+                BootstrapEsplora();
+        }
+
+        // Crea il gameplay Esplora (uova/palestre + HUD + joystick) se assente.
+        private void BootstrapEsplora()
+        {
+            if (EsploraGameplayManager.Instance == null)
+            {
+                var go = new GameObject("EsploraGameplayManager");
+                go.AddComponent<EsploraGameplayManager>();
+            }
         }
 
         // Crea il modulo Esplora (marker POI AR) e la sua UI se assenti in scena.
@@ -86,14 +103,29 @@ namespace Huntix.Core
             SceneManager.LoadScene(sceneName);
         }
 
+        public string CurrentParams { get; private set; } = "";
+
         public void OnEvent(string eventName, string jsonData)
         {
             Debug.Log($"[GameManager] Event received: {eventName} - {jsonData}");
 
-            // BridgeActivity invia {"action":"setMode","mode":"..."} come eventName.
+            // BridgeActivity invia {"action":"setMode","mode":"..."} / {"action":"setParams","params":"..."}
             if (!string.IsNullOrEmpty(eventName) && eventName.Contains("\"setMode\"", StringComparison.Ordinal))
             {
                 HandleSetMode(eventName);
+                return;
+            }
+            if (!string.IsNullOrEmpty(eventName) && eventName.Contains("\"setParams\"", StringComparison.Ordinal))
+            {
+                HandleSetParams(eventName);
+                return;
+            }
+
+            // Formato legacy messenger (EggHuntApplication): "Evento|{json}"
+            if (!string.IsNullOrEmpty(eventName) && eventName.IndexOf('|') > 0)
+            {
+                int idx = eventName.IndexOf('|');
+                HandleGameEvent(eventName.Substring(0, idx), eventName.Substring(idx + 1));
                 return;
             }
 
@@ -107,6 +139,9 @@ namespace Huntix.Core
                     break;
                 case "ReturnToMenu":
                     ReturnToAndroid();
+                    break;
+                default:
+                    HandleGameEvent(eventName, jsonData);
                     break;
             }
         }
@@ -122,6 +157,41 @@ namespace Huntix.Core
             catch (System.Exception e)
             {
                 Debug.LogWarning($"[GameManager] HandleSetMode: {e.Message}");
+            }
+        }
+
+        private void HandleSetParams(string json)
+        {
+            try
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(json, "\"params\"\\s*:\\s*\"([^\"]*)\"");
+                if (match.Success)
+                    CurrentParams = match.Groups[1].Value;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"[GameManager] HandleSetParams: {e.Message}");
+            }
+        }
+
+        private void HandleGameEvent(string ev, string data)
+        {
+            switch (ev)
+            {
+                case "CatchResult":
+                case "EggOpened":
+                case "EggCaptured":
+                case "TaskRewardClaimed":
+                case "EventRewardClaimed":
+                case "WeatherChanged":
+                case "IndoorNPCNearby":
+                case "IndoorNPCDialogue":
+                case "IndoorNPCFar":
+                    Debug.Log($"[GameManager] Game event {ev}: {data}");
+                    break;
+                default:
+                    Debug.Log($"[GameManager] Event not handled: {ev}");
+                    break;
             }
         }
 
