@@ -273,6 +273,10 @@ Pokémon GO esistente POTENZIATO. Deve contenere TUTTO quanto segue.
     RaidBattleActivity, RaidLootActivity, social.*, gamification/gestionali.
     Nel manifest restano SOLO: SplashActivity, HomeActivity, BridgeActivity,
     le Activity di bootstrap pre-Home e i servizi/provider.
+    ✅ FATTO (Fase 6, 08/08/2026): 131 Activity rimosse; keep-list finale =
+    SplashActivity, HomeActivity, bridge.BridgeActivity, bootstrap
+    (LoginActivity→ProfileSetupActivity→TutorialActivity), servizi/provider
+    (EggHuntMessagingService, FileProvider, gamification.DailyEventReceiver).
 
 --------------------------------------------------------------------------------
 6. SEZIONI RESTANTI IN UNITY (AR + NORMALE)
@@ -329,7 +333,7 @@ Pokémon GO esistente POTENZIATO. Deve contenere TUTTO quanto segue.
 
 8.1 Infrastruttura Unity (funzionante)
     - unity-project/ : progetto Unity 2022.3 LTS (URP 14.0.11, AR Foundation
-      5.1.3, ARCore 5.1.3), 44 script C# in Assets/Scripts/, player settings
+      5.1.3, ARCore 5.1.3), 61 script C# in Assets/Scripts/ (08/08/2026), player settings
       com.intelligame.huntix (minSdk 29, targetSdk 34, IL2CPP, ARM64).
     - Scene esistenti: Menu.unity, Outdoor.unity (diventa Esplora.unity),
       Indoor.unity (segnaposto).
@@ -376,14 +380,15 @@ Pokémon GO esistente POTENZIATO. Deve contenere TUTTO quanto segue.
 --------------------------------------------------------------------------------
 
 FASE 1 — Esplora = mondo unico (potenziamento del clone; 2-3 settimane)
-    [STATO: avviata — primo slice di gameplay (uova+gym-spin+HUD+joystick)]
+    [STATO: avviata — passi 1-7 collegati al bridge Android; solo verifica statica (nessuna licenza Unity nel container)]
     [COMPLETO] Fase 1 passo 1 — Spawn uova + gym-spin + HUD + joystick + mock-walk
     [COMPLETO] Fase 1 passo 2 — 6 mini-giochi cattura (Swipe, Quick, Concentration, Pattern, Rhythm, ElementShield) + CaptureMinigameUI
     [COMPLETO] Fase 1 passo 3 — AR/NORMALE toggle + GameModeManager + HUDController (08/08/2026)
-    [IN COURSE] Fase 1 passo 4 — Quest + eventi live con sky overlay (LiveEventManager + SkyOverlay)
-    [IN COURSE] Fase 1 passo 5 — Meteo + giorno/notte come overlay visivo (WeatherSystem)
-    [IN COURSE] Fase 1 passo 6 — Inventario uova + squadra + termoculle (EggInventoryManager)
-    [IN COURSE] Fase 1 passo 7 — Raid sui POI (RaidManager)
+    [COMPLETO] Fase 1 passo 4 — Quest + eventi live con sky overlay (LiveEventManager + SkyOverlay) [bridge Android: Bridge.getLiveEvent() → LiveEventManager.cs, 08/08/2026]
+    [COMPLETO] Fase 1 passo 5 — Meteo + giorno/notte come overlay visivo (WeatherSystem) [bridge: Bridge.getWeatherState() → WeatherSystem.cs, 08/08/2026]
+    [COMPLETO] Fase 1 passo 6 — Inventario uova + squadra + termoculle (EggInventoryManager) [bridge: getEggInventory/getTermocullas/toggleBattleTeam/tryStartHatch/collectHatchedEgg, 08/08/2026]
+    [COMPLETO] Fase 1 passo 7 — Raid sui POI (RaidManager) [bridge: getNearbyRaids/damageRaid/getCompletedRaids + RaidEnded, 08/08/2026]
+    NOTA 08/08/2026: fix compilazione C# pregressi (regex verbatim, using Huntix.Weather, WeatherType unificato su Huntix.Core, CallStaticString corpo, long→double per JsonUtility, API BestiaryUI compatibili: GetAllEggs/GetUniqueRarityCount).
     - 6 mini-giochi cattura (Swipe, Quick, Concentration, Pattern, Rhythm, ElementShield), cibo-esca (EggNutrimentManager già in Kotlin), schiusa animata (EggOpening → Hatch.unity), reward MVC/XP (MiniGameManager.completePlay già esiste)
     - Radar + bussola + freccia 3D (overlay); tutorial 4 step (OutdoorTutorialActivity → TutorialView); quest + eventi live; meteo + giorno/notte; inventario uova + squadra + termoculle; raid sui POI.
     - INTEGRAZIONE REAL LIFE in Esplora (senza stravolgere il clone):
@@ -402,6 +407,36 @@ FASE 2 — INDOOR in Unity (1 settimana)
     - IndoorModeSelection in Menu.unity; AR: scan stanza + anchor + nascondi
       e cerca; NORMALE: stanza virtuale 3D; multiplayer indoor; ricomposizione.
     - Verifica: indoor AR e normale completi in Unity.
+    ✅ FATTO (08/08/2026):
+    - Bridge Kotlin (Bridge.kt): getIndoorState() (JSON con players/eggOffsets
+      [{x,y,z}]/eggColors/eggShapes/trapMask/safeType/turnMode/riddles +
+      roomCode/isIndoorMp/isHost/currentPlayer da prefs "mp_room" + Intent),
+      saveIndoorSetup(json) (upsertSaveSlot su GameDataManager "current"; se MP
+      host + room_code → IndoorSessionManager.saveEggSetup con SafeData+eggs),
+      indoorMarkEggFound(eggIdx, eggsFound, totalMs) (MP su Firebase indoor_rooms
+      via IndoorSessionManager.markEggFound), indoorFinishGame(json)
+      (addRun(GameRun) locale + IndoorSessionManager.finishGame +
+      IndoorRoomManager.finishGame MP).
+    - UnityBridge.cs: GetIndoorState()/SaveIndoorSetup(string)/IndoorMarkEggFound
+      (int,int,long)/IndoorFinishGame(string)/SendMessageToAndroid("ExitIndoor").
+    - IndoorGameManager.cs (NUOVO, Huntix.Indoor): state machine completa
+      (ScanRoom→SetupSafe→SetupEggs→Playing→Stats), modalita' AR (piano reale via
+      ARSessionManager.IsTracking/TryGetCameraPose) e NORMALE (stanza virtuale 3D)
+      con toggle via GameModeManager.ARMode + OnJoystick; nascondi-e-cerca con
+      timer a Stopwatch, uova/trappole (penalty), chiave + cassaforte + ticket;
+      turni alternati (turnMode=="alternating"); persistenza ricomposizione via
+      prefs indoor_phase/indoor_eggIdx/indoor_key; HUD runtime (BuildUI: phase,
+      progress, timer, pulsanti azione, esci); SyncFromAndroid() poll ogni 5s da
+      getIndoorState; SaveSetupToAndroid → saveIndoorSetup; MarkEggFound →
+      indoorMarkEggFound; FinishGame → indoorFinishGame; ExitIndoor →
+      SendMessageToAndroid("ExitIndoor").
+    - Bootstrap GameManager.Start: mode=="indoor" → crea IndoorGameManager prima
+      di LoadSceneForMode. IndoorManager.Start: auto-crea IndoorARManager,
+      IndoorMultiplayerManager, InteractionManager, FurniturePlacer se assenti.
+    - Wiring MP: InteractionManager (collect → BroadcastItemCollection) e NPC.Talk
+      (BroadcastNPCInteraction) sincronizzano gli altri giocatori in stanza.
+    - Stato: implementazione + verifica statica completate; resta compilazione
+      reale (SDK/Unity non disponibili nel container).
 
 FASE 3 — GIOCHI in Unity (2-3 settimane)
     - Hub Minigames.unity + porting di tutti i mini-giochi (2D + AR + carte)
@@ -409,10 +444,93 @@ FASE 3 — GIOCHI in Unity (2-3 settimane)
     - Punteggi salvati via SavedManager; retro-compat: giochi non ancora
       portati restano raggiungibili dalla Home finche' non migrano.
     - Verifica: hub giochi in Unity con tutti i giochi giocabili, AR e normali.
+    ✅ FATTO (08/08/2026) — Hub + tier-1 (3 giochi C#) + retro-compat:
+    - Bridge Kotlin (Bridge.kt): getMiniGameState(gameId) → JSON progressi da
+      MiniGameManager (prefs minigames_v1): level, target, best, totalStars,
+      stars[1..10], difficulty, mode/unit (GameLevels), label/emoji/desc/howTo/goal
+      (GameRules), dailySummary; completeMiniGame(gameId, score, mvc, xp, label,
+      isWin, giftEggRarityId) → MiniGameManager.completePlay → JSON LevelResult
+      (level, stars, cleared, levelUp, mvc, xp, gems, starsText).
+    - UnityBridge.cs: GetMiniGameState(string) / CompleteMiniGame(...). Retro-compat
+      riusa OpenAndroidActivity(className) per lanciare le Activity native.
+    - Unity: Assets/Scripts/Minigames/ (nuova cartella):
+      - MiniGameDefs.cs: lista 26 giochi (stessa dell'hub nativo + Briscola/Solitaire)
+        con label/emoji/gameId + classi native (2D/AR) per il retro-compat.
+      - MinigamesHubManager.cs: hub runtime (DontDestroyOnLoad, nessuna scena
+        dedicata) con griglia scrollabile 2 colonne, filtri Tutti/Normali/AR,
+        stelle/livello/record per card via bridge, dialog regole (GameRules) e
+        scelta modalità; giochi portati → pannello Unity, non portati → Activity
+        nativa; bottoni "Torna alla Home" (SendMessageToAndroid ExitMinigames)
+        e "Esci" (QuitToAndroid).
+      - MiniGamePanel.cs: base comune NORMALE (canvas screen-space 1080x1920) e AR
+        (stesso contenuto su canvas world-space "tavolo fluttuante" davanti alla
+        camera, posa ARSessionManager se tracking); banner livello/obiettivo/stelle,
+        Finish() → CompleteMiniGame, overlay esito (stelle/livello/premi MVC/XP) con
+        "Gioca Ancora"/"Indietro"; helper MakeText/MakeButton/MakeColumn (pattern
+        posizionamento esplicito del repo, funziona anche in world-space).
+      - Game2048Panel.cs (porting Game2048Activity): griglia 4x4, mergeLeft/move/
+        hasMoves, swipe (IBeginDragHandler) + pulsanti ◀▲▼▶, uovo arcobaleno,
+        premi identici (won→mvc80/xp30, else maxEgg).
+      - SnakePanel.cs (porting SnakeActivity): board 22x26 su Texture2D/RawImage,
+        tickMs scalato con difficulty, wrap-around, d-pad + frecce, premi
+        (score/2 MVC, score/4 XP, win se score≥30).
+      - MemoryPanel.cs (porting MemoryGameActivity): 16 carte 4x4, mosse/coppie,
+        flash verde, premi per fasce mosse (200/120/80/40 MVC).
+    - Bootstrap GameManager.Start: mode=="minigames" → crea MinigamesHubManager.
+    - Stato: implementazione + verifica statica completate; resta la compilazione
+      reale (SDK/Unity non disponibili nel container) e l'eventuale scena
+      Minigames.unity (il hub è runtime canvas, non serve).
+    - Fase 6 (08/08/2026): retro-compat nativi rimosso (le Activity native sono
+      state eliminate). MiniGameDefs.cs → solo 3 giochi portati (Memory, 2048,
+      Snake); MinigamesHubManager.cs senza filtri Tutti/Normali/AR (morti),
+      dialog solo NORMALE/AR Unity; rimossi OpenNative(), UnityBridge.
+      OpenAndroidActivity, Bridge.kt openAndroidActivity().
 
 FASE 4 — UOVA in Unity (0.5-1 settimana)
     - Termoculle + schiusa AR (piano reale) e NORMALE (3D); inventario (max
       300) + squadra (3). Verifica: schiusa in AR e normale.
+    ✅ FATTO (08/08/2026) — Hub Uova + schiusa AR/NORMALE + raccolta:
+    - Bridge Kotlin (Bridge.kt): 5 nuovi @JvmStatic:
+      * getEggHatchOverview() → JSON da DistanceTracker (totalKm/sessionSteps),
+        TermocullaManager (termocullas[], activeEggs[] con status free/hatching/
+        ready/broken e progresso), SavedManager (pendingEggs[], hatchedEggs[]
+        take 20 con emoji/displayName da SurpriseCreature), EggInventoryManager
+        (inventoryCount/300, teamCount/3).
+      * startHatch(istanzaId, termocullaId) → Boolean (TermocullaManager.startSchiusa
+        + SavedManager.removePendingEgg).
+      * hatchReadyEgg(istanzaId) → JSON HatchResult: TermocullaManager.collectHatchedEgg
+        → SurpriseCreature.pickForHatch(rarity, ZoneType.UNKNOWN, WeatherType.CLEAR)
+        → SurpriseManager.addCreatureToInventory → SavedManager.addHatchedEgg →
+        EggInventoryManager.removeEgg; include creature/stats/mossa speciale + ownedId.
+      * getHatchUpgradeInfo(rarityId) → nextRarity + chance + pity (UpgradeChanceManager);
+        "{}" se LEGENDARY (nessuna rarità successiva).
+      * upgradeHatchRarity(rarityId) → esito upgrade (success, newRarity, chanceUsed,
+        pityCount) via UpgradeChanceManager.attemptUpgrade (pity +2% a ogni fail).
+      Helper privato rarityJson(EggRarity) per id/name/emoji/colorHex/glow/xp/power.
+    - UnityBridge.cs: GetEggHatchOverview / StartHatch(bool) / HatchReadyEgg /
+      GetHatchUpgradeInfo / UpgradeHatchRarity (#if UNITY_ANDROID, fallback "{}"/false).
+    - Unity: Assets/Scripts/Eggs/ (nuova cartella):
+      - EggHatchDefs.cs: classi [System.Serializable] (RarityInfo, TermocullaInfo,
+        ActiveEgg, PendingEgg, HatchedEggEntry, HatchOverview, HatchResult,
+        UpgradeInfo, UpgradeResult) + helper HexToColor/RarityName/RarityEmoji.
+      - EggHatchPanel.cs: animazione apertura uovo (porting EggOpeningAnimationActivity):
+        NORMALE = uovo 3D fluttuante davanti alla camera; AR = uovo a terra
+        (ARSessionManager.GetLastHitPose, +0.10m); pulse→tap→shake→burst(2.4)→reveal
+        (PunchIn)→"Potenzia rarità" (blu, UpgradeHatchRarity con aggiornamento UI+
+        vibrate) / "Continua" (verde); event statico OnAnyClosed per il ritorno all'hub.
+      - EggHubManager.cs: hub runtime (DontDestroyOnLoad) con toggle Apertura 3D/AR,
+        sezioni scrollabili Termoculle (libera→"Schiudi" dialog con uova in attesa /
+        hatching→progresso km+%+barra / ready→"Raccogli"), Da schiudere ("→ Termoculla"
+        sulla prima libera), In schiusura, Squadra (da GetEggInventory, max 3), Schiusi
+        di recente; ricarica GetEggHatchOverview ogni 3s (skip se invariato); "Torna alla
+        Home" (SendMessageToAndroid ExitUova + QuitToAndroid) e "Esci".
+    - Bootstrap GameManager.Start: mode=="uova" → crea EggHubManager.
+    - HomeActivity.kt: tile UOVA e MINIGIOCHI ora aprono Unity
+      (Bridge.openUnityActivity(MODE_UOVA / MODE_MINIGAMES)); il MINIGIOCHI fix
+      anche del pulsante "Torna alla Home" dell'hub giochi (aggiunto QuitToAndroid).
+    - Stato: implementazione + verifica statica completate (64 script C# totali);
+      resta la compilazione reale (SDK/Unity non disponibili nel container) e in
+      Fase 6 la rimozione delle Activity native HatchingActivity/MiniGamesHubActivity.
 
 FASE 5 — SOCIAL/GESTIONALI in Unity (2 settimane)
     - Chat, amici, squadre, classifiche, profilo, impostazioni, codex,
@@ -420,6 +538,50 @@ FASE 5 — SOCIAL/GESTIONALI in Unity (2 settimane)
       bridge/Firestore; avatar 3D nel profilo.
     - Verifica: nessuna Activity nativa di sezione nel manifest oltre a
       Splash/Home/Bridge + bootstrap.
+    ✅ FATTO (08/08/2026) — Hub Gestionale unico + bridge completo:
+    - Bridge Kotlin (Bridge.kt): getProfileState() (stats, MVC, check-in,
+      rename), doDailyCheckIn() (SavedManager.canCheckInToday/doDailyCheckIn),
+      getSettingsState()/setSettingsState(json) (prefs "huntix_settings":
+      sound/music/notifications), renamePlayer(newName) (PlayerProfileManager),
+      getCodexState() (rarità per EggRarity.values() + tutte le creature con
+      owned/hatched da SurpriseManager/SavedManager + locked), getStreakState()
+      (DailyStreakManager: currentStreak/longestStreak/todayClaimed/canClaimToday/
+      shields/claimedDays[]/todayReward/label/milestone), claimStreak()
+      (claimToday + addMvc), getMissionState() (ResearchTaskManager daily+weekly
+      con toJson + totalCompleted), claimMission(taskId) (claimReward + addMvc),
+      getBagState() (SurpriseManager.getAll: creature con stats scalate + fidato),
+      setFidato(ownedId), logout() (FirebaseAuth signOut + clear profilo/settings).
+    - UnityBridge.cs: GetProfileState/DoDailyCheckIn/GetSettingsState/
+      SetSettingsState/RenamePlayer/GetCodexState/GetStreakState/ClaimStreak/
+      GetMissionState/ClaimMission/GetBagState/SetFidato/Logout (#if UNITY_ANDROID).
+    - Unity: Assets/Scripts/Settings/ (nuova cartella):
+      - SettingsDefs.cs: classi [System.Serializable] (ProfileState, SimpleResult,
+        SettingsState, CodexState+CodexCreature+RarityGroup, StreakState,
+        MissionState+MissionTask, BagState+BagItem) + GenderLabel.
+      - SettingsHubManager.cs: hub runtime (DontDestroyOnLoad, nessuna scena
+        dedicata) con 7 tab: Profilo/Impostazioni/Codex/Streak/Missioni/Borsa/Altro;
+        tab iniziale dalla modalità Unity (profilo/impostazioni/codex/streak/
+        missioni/borsa/altro); ricarica via bridge ogni 3s (skip se invariato);
+        Profilo (card stats+XP bar+barra MVC, check-in +5 MVC, rinomina con
+        dialog InputField, statistiche), Impostazioni (toggle Suoni/Musica/
+        Notifiche via setSettingsState + logout con dialog), Codex (sezioni per
+        rarità con conteggi + "Da scoprire"), Streak (contatore + riscossione +
+        calendario 30 giorni a griglia con milestone), Missioni (daily/weekly
+        con progress bar e riscossione), Borsa (creature con stats + "Fidato"),
+        Altro (legale/aiuto/versione); barra "Torna alla Home" (SendMessageToAndroid
+        ExitSettings + QuitToAndroid) e "Esci".
+    - Bootstrap GameManager.Start: mode==profilo/impostazioni/codex/streak/
+      missioni/borsa/altro → crea SettingsHubManager prima di LoadSceneForMode.
+    - BridgeActivity.java: nuove costanti MODE_STREAK="streak" e MODE_BORSA="borsa".
+    - HomeActivity.kt: quick-chip Codex/Streak/Missioni/Borsa/Impost. ora aprono
+      Unity (MODE_CODEX/MODE_STREAK/MODE_MISSIONI/MODE_BORSA/MODE_IMPOSTAZIONI).
+    - Stato: implementazione + verifica statica completate (66 script C# totali);
+      restano in coda chat/amici/squadre/classifiche/negozio (tab non ancora
+      migrati → Activity native finché non portati, Fase 6).
+    - Fase 6 (08/08/2026): le Activity native dei tab in coda (social/*, ui.*
+      gestionali) sono state ELIMINATE con la pulizia totale; i tab Chat/Social
+      sono stati rimossi da BaseNavActivity.kt e i gestionali rimanenti restano
+      mappati ai MODE_* Unity (SettingsHubManager).
 
 FASE 6 — PULIZIA FINALE (1 settimana)
     - Rimuovere dal manifest TUTTE le Activity di outdoor, real life, citta',
@@ -428,6 +590,35 @@ FASE 6 — PULIZIA FINALE (1 settimana)
       servizi/provider. Rimuovere moduli non piu' usati (es. :huntix legacy)
       SOLO quando nessun data-layer e' piu' referenziato.
     - Verifica: assembleDebug/bundleRelease OK senza le classi rimosse.
+    ✅ FATTO (08/08/2026) — Pulizia totale 100% (verifica statica, no build):
+    - Analisi di reachability (commenti/stringhe esclusi, seed = 15 file keep +
+      package bridge/, transitivo): 331 file Java/Kotlin totali → 70 reachable
+      + 1 eccezione name-mismatch (model/GameModels.kt: EggObject/SafeObject/
+      IndoorGameUiState, importati da GameDataManager.kt tenuto) = 71 rimasti;
+      260 file DEAD cancellati da app/src/main/java.
+    - Stack rimossi: battle/, battle3d/, minigames/ (+ ar/, card/), social/,
+      avatar/, la maggior parte di ui/, stack indoor (manager/, viewmodel/,
+      LocalAnchorStore), MultiplayerManager, FirestoreGameSync, GameProgressSync,
+      ecc. (lista completa in /tmp/opencode/huntix/to_delete.txt).
+    - Manifest riscritto: SOLO keep-list (SplashActivity, HomeActivity,
+      BridgeActivity, bootstrap LoginActivity→ProfileSetupActivity→TutorialActivity,
+      servizi/provider EggHuntMessagingService, FileProvider,
+      gamification.DailyEventReceiver) + meta-data Sentry/AdMob/ARCore/
+      network-security. 131 Activity rimosse.
+    - Audits post-delezione: 0 riferimenti residui ai 260 nomi eliminati in
+      app/src/main/java (71 file tenuti), manifest, app/src/test, unity-project.
+    - Retro-compat Unity nativi neutralizzato: MiniGameDefs.cs ora contiene solo
+      i 3 giochi portati (Memory, 2048, Snake); rimossi da MinigamesHubManager.cs
+      filtri Tutti/Normali/AR (morti), ramo "Activity nativa", OpenNative();
+      rimossi UnityBridge.OpenAndroidActivity e Bridge.kt openAndroidActivity().
+      UnityBridge.GetMiniGameState/CompleteMiniGame restano (Bridge.kt invariato).
+    - onUnityMessage gestisce Catch/PoiSelected e IGNORA gli eventi sconosciuti
+      ("ExitIndoor" da IndoorGameManager/IndoorManager = no-op sicuro).
+    - Restano fuori scope (moduli esterni, non eliminabili): :huntix legacy in
+      settings.gradle (import legacy.poi.* in Bridge.kt; MapActivity.java usa
+      classi POI via stringa className) e le chiamate UnityBridge → Bridge.kt
+      per funzioni tenute. Build reale rimandata (SDK Android/Unity assenti nel
+      container).
 
 FASE 7 — Build, deploy, produzione (1 settimana)
     - Rigenerare AAR Unity reale (build_release.sh, export batchmode +

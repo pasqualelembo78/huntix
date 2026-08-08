@@ -1,6 +1,6 @@
 # HUNTIX — STATO MIGRAZIONE UNITY
 
-> Riepilogo del lavoro svolto e prossimi passi. Aggiornato: 05/08/2026.
+> Riepilogo del lavoro svolto e prossimi passi. Aggiornato: 08/08/2026.
 
 ## OBIETTIVO
 Strategia **ibrida**: Android nativo (UI/menu/mini-giochi) + **Unity 2022.3 LTS**
@@ -87,6 +87,28 @@ come **libreria AAR** nel progetto Android (piano: `unity.txt`).
 **Build finale verificata (05/08/2026)**:
 - `app:assembleDebug` → SUCCESS (APK 53 MB in `app/build/outputs/apk/debug/app-debug.apk`)
 - `app:bundleRelease` → SUCCESS (`app/build/outputs/bundle/release/app-release.aab`, 28 MB)
+
+## FASE 6 — PULIZIA TOTALE (08/08/2026, verifica statica)
+- **260 file Java/Kotlin DEAD eliminati** da `app/src/main/java` (analisi di
+  reachability da seed = 15 file keep + package `bridge/`): battle, battle3d,
+  minigames (+ ar/card), social, avatar, la maggior parte di ui/, stack indoor,
+  MultiplayerManager, FirestoreGameSync, GameProgressSync. Rimasti **71 file**
+  (70 reachable + `model/GameModels.kt` come eccezione name-mismatch).
+- **Manifest riscritto**: keep-list sola = SplashActivity, HomeActivity,
+  BridgeActivity, bootstrap (Login→ProfileSetup→Tutorial), servizi/provider.
+  131 Activity rimosse.
+- **HomeActivity.kt / BaseNavActivity.kt / StoreUnityBridge.kt /
+  DailyEventRegistry.kt** rewired (POI→browser, tab Chat/Social rimossi,
+  metodi indoor del bridge rimossi).
+- **Retro-compat Unity nativi neutralizzato**: MiniGameDefs.cs = solo 3 giochi
+  portati (Memory, 2048, Snake); MinigamesHubManager senza filtri/dialog nativi;
+  rimossi OpenNative(), `UnityBridge.OpenAndroidActivity`,
+  `Bridge.kt openAndroidActivity()`. `onUnityMessage` ignora eventi sconosciuti
+  (es. "ExitIndoor") → no-op sicuro.
+- **Audit finale**: 0 riferimenti residui ai 260 nomi eliminati nei file tenuti
+  (app/src/main/java, manifest, app/src/test, unity-project).
+- **Build reale rimandata**: SDK Android/Unity e compilatore C# non disponibili
+  nel container — solo verifica statica (grep/Python).
 
 ## FILE CHIAVE
 ```

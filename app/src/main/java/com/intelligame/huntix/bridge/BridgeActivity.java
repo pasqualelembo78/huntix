@@ -25,7 +25,9 @@ public class BridgeActivity extends UnityPlayerActivity {
     public static final String MODE_CLASSIFICA = "classifica";
     public static final String MODE_IMPOSTAZIONI = "impostazioni";
     public static final String MODE_CODEX = "codex";
+    public static final String MODE_STREAK = "streak";
     public static final String MODE_MISSIONI = "missioni";
+    public static final String MODE_BORSA = "borsa";
     public static final String MODE_ALTRO = "altro";
 
     @Override

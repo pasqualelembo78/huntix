@@ -12,12 +12,6 @@ import android.view.Gravity
 import android.widget.*
 import android.widget.FrameLayout
 import androidx.cardview.widget.CardView
-import com.intelligame.huntix.avatar.ReadyPlayerMeActivity
-import com.intelligame.huntix.avatar.AvatarManager
-import com.intelligame.huntix.avatar.AvatarPersistenceManager
-import com.intelligame.huntix.avatar.AvatarSyncManager
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import com.intelligame.huntix.gamification.LiveEventManager
 import com.intelligame.huntix.gamification.SpecialEventManager
 import com.intelligame.huntix.gamification.DailyEventManager
@@ -52,7 +46,6 @@ class HomeActivity : BaseNavActivity() {
     private lateinit var homeSearchPanel: PoiSearchPanel
 
     override fun activeTab() = "Home"
-    private val RC_RPM_AVATAR = 900
 
     override fun onResume() {
         super.onResume()
@@ -94,28 +87,18 @@ class HomeActivity : BaseNavActivity() {
         }
     }
 
-    /** Apertura locale: pagina personalizzata / web / OSM (stesso comportamento di Esplora). */
+    /** Apertura locale: pagina web / OSM nel browser (pagine native rimosse in Fase 6). */
     private fun openPoiPage(r: PoiSearchManager.SearchResult) {
         val res = CustomPageRegistry.resolve(r.id)
         val url = res?.url
-        when (res?.pageType) {
-            "custom" -> startActivity(Intent(this, POICustomPageActivity::class.java).apply {
-                putExtra(POICustomPageActivity.EXTRA_JSON_URL, url)
-                putExtra(POICustomPageActivity.EXTRA_POI_NAME, r.name)
-                putExtra(POICustomPageActivity.EXTRA_POI_TYPE, r.category)
-            })
-            "web" -> startActivity(Intent(this, POIWebViewActivity::class.java).apply {
-                putExtra(POIWebViewActivity.EXTRA_URL, url)
-                putExtra(POIWebViewActivity.EXTRA_TITLE, r.name)
-            })
-            else -> {
-                val osmUrl = "https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lng}#map=18/${r.lat}/${r.lng}"
-                startActivity(Intent(this, POIWebViewActivity::class.java).apply {
-                    putExtra(POIWebViewActivity.EXTRA_URL, osmUrl)
-                    putExtra(POIWebViewActivity.EXTRA_TITLE, r.name)
-                })
-            }
+        val target = if (res?.pageType == "web" && !url.isNullOrBlank()) {
+            url
+        } else {
+            "https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lng}#map=18/${r.lat}/${r.lng}"
         }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)))
+        } catch (e: Exception) { Sentry.captureException(e) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -168,7 +151,7 @@ class HomeActivity : BaseNavActivity() {
             ).apply { cornerRadius = dp(16).toFloat() }
             layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW).also { it.bottomMargin = dp(12) }
             isClickable = true; isFocusable = true
-            setOnClickListener { startActivity(Intent(this@HomeActivity, PlayerProfileActivity::class.java)) }
+            setOnClickListener { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this@HomeActivity, com.intelligame.huntix.bridge.BridgeActivity.MODE_PROFILO) }
         }
         // Avatar emoji (fallback, RPM thumbnail if available)
         avatarCard.addView(TextView(this).apply {
@@ -220,7 +203,7 @@ class HomeActivity : BaseNavActivity() {
                 ).apply { cornerRadius = dp(8).toFloat() }
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW).also { it.bottomMargin = dp(12) }
-                if (activeEvents.isNotEmpty()) setOnClickListener { startActivity(Intent(this@HomeActivity, LiveEventsActivity::class.java)) }
+                if (activeEvents.isNotEmpty()) setOnClickListener { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this@HomeActivity, com.intelligame.huntix.bridge.BridgeActivity.MODE_ESPLORA) }
             })
         } catch (e: Exception) { Sentry.captureException(e) }
 
@@ -241,7 +224,7 @@ class HomeActivity : BaseNavActivity() {
                         }
                         isClickable = true; isFocusable = true
                         setOnClickListener {
-                            startActivity(Intent(this@HomeActivity, SpecialEventsActivity::class.java))
+                            com.intelligame.huntix.bridge.Bridge.openUnityActivity(this@HomeActivity, com.intelligame.huntix.bridge.BridgeActivity.MODE_ESPLORA)
                         }
                     }
 
@@ -303,7 +286,7 @@ class HomeActivity : BaseNavActivity() {
                         }
                         isClickable = true; isFocusable = true
                         setOnClickListener {
-                            startActivity(Intent(this@HomeActivity, SpecialEventsActivity::class.java))
+                            com.intelligame.huntix.bridge.Bridge.openUnityActivity(this@HomeActivity, com.intelligame.huntix.bridge.BridgeActivity.MODE_ESPLORA)
                         }
                     }
 
@@ -347,7 +330,7 @@ class HomeActivity : BaseNavActivity() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW).also { it.bottomMargin = dp(8) }
         }
-        row1.addView(gameTile("\uD83C\uDFE0", "INDOOR", "Nascondi e cerca", "#3F51B5", "#1A237E") { startActivity(Intent(this, IndoorModeSelectionActivity::class.java)) })
+        row1.addView(gameTile("\uD83C\uDFE0", "INDOOR", "Nascondi e cerca", "#3F51B5", "#1A237E") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_INDOOR) })
         row1.addView(spacerH(dp(8)))
         row1.addView(gameTile("\uD83C\uDF0D", "OUTDOOR", "Esplora la mappa", "#43A047", "#1B5E20") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_ESPLORA) })
         grid.addView(row1)
@@ -356,18 +339,18 @@ class HomeActivity : BaseNavActivity() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW)
         }
-        row2.addView(gameTile("\uD83C\uDFAE", "MINIGIOCHI", "9 + 13 AR", "#FF6F00", "#E65100") { startActivity(Intent(this, MiniGamesHubActivity::class.java)) })
+        row2.addView(gameTile("\uD83C\uDFAE", "MINIGIOCHI", "9 + 13 AR", "#FF6F00", "#E65100") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_MINIGAMES) })
         row2.addView(spacerH(dp(8)))
-        row2.addView(gameTile("\uD83D\uDC65", "REAL LIFE", "Persone vere", "#00897B", "#004D40") { startActivity(Intent(this, RealLifeActivity::class.java)) })
+        row2.addView(gameTile("\uD83D\uDC65", "REAL LIFE", "Persone vere", "#00897B", "#004D40") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_ESPLORA) })
         grid.addView(row2)
         // Row 3
         val row3 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW)
         }
-        row3.addView(gameTile("\uD83E\uDD5A", "UOVA", "Termoculle e schiusa", "#9C27B0", "#4A148C") { startActivity(Intent(this, HatchingActivity::class.java)) })
+        row3.addView(gameTile("\uD83E\uDD5A", "UOVA", "Termoculle e schiusa", "#9C27B0", "#4A148C") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_UOVA) })
         row3.addView(spacerH(dp(8)))
-        row3.addView(gameTile("\uD83C\uDFDF\uFE0F", "RAID", "Boss battles", "#D32F2F", "#B71C1C") { startActivity(Intent(this, RaidBattleActivity::class.java)) })
+        row3.addView(gameTile("\uD83C\uDFDF\uFE0F", "RAID", "Boss battles", "#D32F2F", "#B71C1C") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_RAID) })
         grid.addView(row3)
         root.addView(grid)
 
@@ -376,26 +359,20 @@ class HomeActivity : BaseNavActivity() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW).also { it.bottomMargin = dp(8) }
         }
-        quickRow.addView(quickChip("\uD83D\uDCD3", "Codex", "#00E5FF") { startActivity(Intent(this, CodexActivity::class.java)) })
+        quickRow.addView(quickChip("\uD83D\uDCD3", "Codex", "#00E5FF") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_CODEX) })
         quickRow.addView(spacerH(dp(6)))
-        quickRow.addView(quickChip("\uD83D\uDDD3\uFE0F", "Streak", "#FFD700") { startActivity(Intent(this, DailyStreakActivity::class.java)) })
+        quickRow.addView(quickChip("\uD83D\uDDD3\uFE0F", "Streak", "#FFD700") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_STREAK) })
         quickRow.addView(spacerH(dp(6)))
-        quickRow.addView(quickChip("\uD83D\uDCCB", "Missioni", "#00E5FF") { startActivity(Intent(this, ResearchTaskActivity::class.java)) })
+        quickRow.addView(quickChip("\uD83D\uDCCB", "Missioni", "#00E5FF") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_MISSIONI) })
         quickRow.addView(spacerH(dp(6)))
-        quickRow.addView(quickChip("\uD83C\uDFDF\uFE0F", "Raid", "#FF3366") { startActivity(Intent(this, RaidBattleActivity::class.java)) })
+        quickRow.addView(quickChip("\uD83C\uDF92", "Borsa", "#00E5FF") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_BORSA) })
         root.addView(quickRow)
 
         val quickRow2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW).also { it.bottomMargin = dp(8) }
         }
-        quickRow2.addView(quickChip("\uD83C\uDFEA", "Negozio", "#E65100") { startActivity(Intent(this, ShopActivity::class.java)) })
-        quickRow2.addView(spacerH(dp(6)))
-        quickRow2.addView(quickChip("\uD83D\uDC65", "Squadra", "#6A1B9A") { startActivity(Intent(this, TeamActivity::class.java)) })
-        quickRow2.addView(spacerH(dp(6)))
-        quickRow2.addView(quickChip("\uD83C\uDFC6", "Classifica", "#FF3366") { startActivity(Intent(this, GamifiedLeaderboardActivity::class.java)) })
-        quickRow2.addView(spacerH(dp(6)))
-        quickRow2.addView(quickChip("\u2699\uFE0F", "Impost.", "#666666") { startActivity(Intent(this, SettingsActivity::class.java)) })
+        quickRow2.addView(quickChip("\u2699\uFE0F", "Impost.", "#666666") { com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_IMPOSTAZIONI) })
         root.addView(quickRow2)
 
         // ═══ RICERCA LOCALI VICINI AL GPS (Overpass) ═══
@@ -412,16 +389,6 @@ class HomeActivity : BaseNavActivity() {
             onOpenPoi = { r -> openPoiPage(r) }
         }
         root.addView(homeSearchPanel)
-
-        // Debug log (hidden but accessible)
-        root.addView(TextView(this).apply {
-            text = "\uD83D\uDD27 Debug Log"
-            textSize = 11f
-            setTextColor(Color.parseColor("#444444"))
-            setPadding(dp(4), dp(8), dp(4), dp(4))
-            isClickable = true; isFocusable = true
-            setOnClickListener { startActivity(Intent(this@HomeActivity, com.intelligame.huntix.ui.CityDebugLogActivity::class.java)) }
-        })
 
         setContentView(scroll)
 
@@ -511,26 +478,5 @@ class HomeActivity : BaseNavActivity() {
     companion object {
         private const val LP_MW = LinearLayout.LayoutParams.MATCH_PARENT
         private const val LP_WW = LinearLayout.LayoutParams.WRAP_CONTENT
-    }
-
-    // ── Ready Player Me Avatar ────────────────────────────────
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == RC_RPM_AVATAR && resultCode == android.app.Activity.RESULT_OK) {
-            val avatarUrl = data?.getStringExtra(ReadyPlayerMeActivity.EXTRA_AVATAR_URL) ?: return
-            val avatarId = data.getStringExtra(ReadyPlayerMeActivity.EXTRA_AVATAR_ID) ?: ""
-            AvatarPersistenceManager.saveAvatarId(this, avatarId)
-            lifecycleScope.launch {
-                val success = AvatarManager.ensureAvatarDownloaded(this@HomeActivity, avatarUrl)
-                if (success) {
-                    AvatarManager.downloadAvatarThumbnail(this@HomeActivity, avatarId)
-                    AvatarSyncManager.pushLocalToCloud(this@HomeActivity)
-                    Toast.makeText(this@HomeActivity, "\u2705 Avatar salvato!", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this@HomeActivity, "\u274C Errore download avatar", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
     }
 }

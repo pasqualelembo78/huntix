@@ -97,6 +97,29 @@ namespace Huntix.Indoor
             {
                 Debug.Log($"[IndoorManager] No POI_DATA in intent: {e.Message}");
             }
+
+            // Auto-crea i moduli indoor che non sono in scena (Fase 2): sono
+            // singleton che distruggono i duplicati, quindi è sicuro istanziarli.
+            if (IndoorARManager.Instance == null)
+            {
+                var go = new GameObject("IndoorARManager");
+                go.AddComponent<IndoorARManager>();
+            }
+            if (IndoorMultiplayerManager.Instance == null)
+            {
+                var go = new GameObject("IndoorMultiplayerManager");
+                go.AddComponent<IndoorMultiplayerManager>();
+            }
+            if (InteractionManager.Instance == null)
+            {
+                var go = new GameObject("InteractionManager");
+                go.AddComponent<InteractionManager>();
+            }
+            if (FurniturePlacer.Instance == null)
+            {
+                var go = new GameObject("FurniturePlacer");
+                go.AddComponent<FurniturePlacer>();
+            }
         }
 
         /// <summary>

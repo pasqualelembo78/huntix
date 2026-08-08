@@ -3,6 +3,7 @@ using UnityEngine.SceneManagement;
 using System;
 using Huntix.Bridge;
 using Huntix.Outdoor;
+using Huntix.Weather;
 using Huntix.UI;
 
 namespace Huntix.Core
@@ -92,6 +93,45 @@ namespace Huntix.Core
             // Se l'Activity Unity è stata lanciata con una modalità (es. Esplora),
             // carica subito la scena giusta (Esplora con personaggio + POI).
             string mode = UnityBridge.GetMode();
+            // Inizializza il modulo Indoor (nascondi-e-cerca, Fase 2) se la modalità è indoor.
+            if (mode == "indoor")
+            {
+                if (Huntix.Indoor.IndoorGameManager.Instance == null)
+                {
+                    var igGo = new GameObject("IndoorGameManager");
+                    igGo.AddComponent<Huntix.Indoor.IndoorGameManager>();
+                }
+            }
+            // Inizializza l'hub dei mini-giochi (Fase 3) se la modalità è minigames.
+            if (mode == "minigames")
+            {
+                if (Huntix.Minigames.MinigamesHubManager.Instance == null)
+                {
+                    var mgGo = new GameObject("MinigamesHubManager");
+                    mgGo.AddComponent<Huntix.Minigames.MinigamesHubManager>();
+                }
+            }
+            // Inizializza l'hub delle uova (termoculle + schiusa, Fase 4) se la modalità è uova.
+            if (mode == "uova")
+            {
+                if (Huntix.Eggs.EggHubManager.Instance == null)
+                {
+                    var eggGo = new GameObject("EggHubManager");
+                    eggGo.AddComponent<Huntix.Eggs.EggHubManager>();
+                }
+            }
+            // Inizializza l'hub gestionale (profilo/impostazioni/codex/streak/missioni/
+            // borsa/altro, Fase 5) se la modalità è una delle sezioni gestionali.
+            if (mode == "profilo" || mode == "impostazioni" || mode == "codex" ||
+                mode == "streak" || mode == "missioni" || mode == "borsa" ||
+                mode == "altro")
+            {
+                if (Huntix.Settings.SettingsHubManager.Instance == null)
+                {
+                    var hubGo = new GameObject("SettingsHubManager");
+                    hubGo.AddComponent<Huntix.Settings.SettingsHubManager>();
+                }
+            }
             if (!string.IsNullOrEmpty(mode))
             {
                 LoadSceneForMode(mode);
@@ -109,7 +149,8 @@ namespace Huntix.Core
                 // Scene placeholder in attesa del porting delle sezioni:
                 "minigames" or "uova" or "raid" or "chat" or "social"
                     or "profilo" or "negozio" or "squadra" or "classifica"
-                    or "impostazioni" or "codex" or "missioni" or "altro" => "Menu",
+                    or "impostazioni" or "codex" or "streak" or "missioni"
+                    or "borsa" or "altro" => "Menu",
                 _ => null
             };
             if (scene != null && SceneManager.GetActiveScene().name != scene)
@@ -276,7 +317,7 @@ namespace Huntix.Core
         {
             try
             {
-                var m = System.Text.RegularExpressions.Regex.Match(jsonData, "\"weather\"\s*:\s*\"([^"]+)\"");
+                var m = System.Text.RegularExpressions.Regex.Match(jsonData, @"""weather""\s*:\s*""([^""]+)""");
                 if (m.Success)
                 {
                     string weather = m.Groups[1].Value;
@@ -284,7 +325,7 @@ namespace Huntix.Core
                     {
                         WeatherType wt = WeatherType.CLEAR;
                         if (System.Enum.TryParse(weather, out WeatherType parsed)) wt = parsed;
-                        WeatherSystem.Instance.CurrentWeather = wt;
+                        WeatherSystem.Instance.SetWeatherFromEvent(wt);
                     }
                 }
             }
@@ -305,10 +346,10 @@ namespace Huntix.Core
             }
             try
             {
-                var titleM = System.Text.RegularExpressions.Regex.Match(jsonData, "\"title\"\s*:\s*\"([^"]*)\"");
-                var emojiM = System.Text.RegularExpressions.Regex.Match(jsonData, "\"emoji\"\s*:\s*\"([^"]*)\"");
-                var colorM = System.Text.RegularExpressions.Regex.Match(jsonData, "\"colorHex\"\s*:\s*\"([^"]*)\"");
-                var durationM = System.Text.RegularExpressions.Regex.Match(jsonData, "\"duration\"\s*:\s*([0-9.]+)");
+                var titleM = System.Text.RegularExpressions.Regex.Match(jsonData, @"""title""\s*:\s*""([^""]*)""");
+                var emojiM = System.Text.RegularExpressions.Regex.Match(jsonData, @"""emoji""\s*:\s*""([^""]*)""");
+                var colorM = System.Text.RegularExpressions.Regex.Match(jsonData, @"""colorHex""\s*:\s*""([^""]*)""");
+                var durationM = System.Text.RegularExpressions.Regex.Match(jsonData, @"""duration""\s*:\s*([0-9.]+)");
                 string title = titleM.Success ? titleM.Groups[1].Value : "Evento Live";
                 string emoji = emojiM.Success ? emojiM.Groups[1].Value : "⚔️";
                 Color color = colorM.Success ? HexToColor(colorM.Groups[1].Value) : new Color(0.2f, 0.1f, 0.5f, 0.8f);

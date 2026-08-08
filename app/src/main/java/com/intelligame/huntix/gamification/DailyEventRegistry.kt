@@ -1,14 +1,12 @@
 package com.intelligame.huntix.gamification
 
-import com.intelligame.huntix.minigames.MemoryCardActivity
-import com.intelligame.huntix.minigames.card.BriscolaActivity
 import java.util.Calendar
 
 /**
  * DailyEventRegistry — maps days-of-week to daily events.
  *
  * Adding a new event is trivial:
- * 1. Create the Activity
+ * 1. Create the Unity mode / native handler
  * 2. Add a DailyEvent(...) below with the correct dayOfWeek
  *
  * The system uses this registry to:
@@ -17,6 +15,8 @@ import java.util.Calendar
  * - Decide whether to show the daily event or a monthly event
  *
  * === v9: Rimossa Tombola Rapida (attività d'azzardo) ===
+ * === Fase 6: rimossi i mini-giochi nativi (Briscola/Memory) →
+ *     activityClass = null (il banner apre Unity Esplora) ===
  */
 object DailyEventRegistry {
 
@@ -28,21 +28,10 @@ object DailyEventRegistry {
             emoji = "\uD83C\uDCDC",
             colorHex = "#4CAF50",
             dayOfWeek = Calendar.TUESDAY,
-            activityClass = BriscolaActivity::class.java
+            activityClass = null
         ),
         // ── Placeholder per i giorni rimanenti ──
         // Aggiungi qui nuovi eventi seguendo lo stesso pattern
-        /*
-        DailyEvent(
-            id = "memory",
-            title = "Sfida Memoria",
-            description = "Trova le coppie!",
-            emoji = "\uD83E\uDDE0",
-            colorHex = "#9C27B0",
-            dayOfWeek = Calendar.WEDNESDAY,
-            activityClass = MemoryCardActivity::class.java
-        ),
-        */
     )
 
     fun getEventForDayOfWeek(dayOfWeek: Int): DailyEvent? {

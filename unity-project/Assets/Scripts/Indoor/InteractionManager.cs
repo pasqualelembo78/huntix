@@ -119,6 +119,14 @@ namespace Huntix.Indoor
             // Send result to Android
             UnityBridge.SendMessageToAndroid("IndoorInteractionResult", _currentTarget.ToJson());
 
+            // Sync multiplayer indoor (Fase 2): gli oggetti raccolti vengono
+            // rimossi anche per gli altri giocatori nella stanza condivisa.
+            if (_currentTarget.action == "collect" && !string.IsNullOrEmpty(_currentTarget.itemId))
+            {
+                if (IndoorMultiplayerManager.Instance != null)
+                    IndoorMultiplayerManager.Instance.BroadcastItemCollection(_currentTarget.itemId);
+            }
+
             // Handle game effects
             if (!string.IsNullOrEmpty(_currentTarget.need) && _currentTarget.gain > 0)
             {

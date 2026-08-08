@@ -2,8 +2,6 @@ package com.intelligame.huntix.bridge
 
 import android.content.Intent
 import android.net.Uri
-import com.intelligame.huntix.ui.IndoorActivity
-import com.intelligame.huntix.ui.POICustomPageActivity
 import com.intelligame.huntix.managers.CustomPageRegistry
 import com.intelligame.huntix.reallife.OsmClient
 import com.intelligame.huntix.reallife.OsmPoiRepository
@@ -21,58 +19,13 @@ import kotlin.math.sqrt
  *
  * I metodi sono statici (@JvmStatic) così il codice C# può invocarli
  * via `AndroidJavaClass("com.intelligame.huntix.bridge.StoreUnityBridge")`.
+ *
+ * Fase 6: rimossi i metodi verso IndoorActivity (attività nativa eliminata);
+ * openPoiPage apre ora la pagina nel browser (pagine native rimosse).
  */
 object StoreUnityBridge {
 
     private const val MAX_POIS = 1200
-
-    /** Chiamato da Unity quando la scena del negozio è pronta. */
-    @JvmStatic
-    fun onIndoorSceneReady(poiId: String) {
-        IndoorActivity.instance?.onIndoorSceneReady(poiId)
-    }
-
-    /** Chiamato da Unity per uscire dal negozio. */
-    @JvmStatic
-    fun exitIndoor() {
-        IndoorActivity.instance?.runOnUiThread {
-            IndoorActivity.instance?.finish()
-        }
-    }
-
-    /** Restituisce il JSON del POI corrente. */
-    @JvmStatic
-    fun getPoiData(): String = IndoorActivity.instance?.poiJson ?: "{}"
-
-    /** Chiamato da Unity quando un oggetto interactable è in range. */
-    @JvmStatic
-    fun onInteractableFound(json: String) {
-        IndoorActivity.instance?.onInteractableFound(json)
-    }
-
-    /** Chiamato da Unity quando l'interazione è completata. */
-    @JvmStatic
-    fun onInteractionResult(json: String) {
-        IndoorActivity.instance?.onInteractionResult(json)
-    }
-
-    /** Chiamato da Unity quando un NPC è vicino. */
-    @JvmStatic
-    fun onNPCNearby(json: String) {
-        IndoorActivity.instance?.onNPCNearby(json)
-    }
-
-    /** Chiamato da Unity quando un NPC parla. */
-    @JvmStatic
-    fun onNPCDialogue(json: String) {
-        IndoorActivity.instance?.onNPCDialogue(json)
-    }
-
-    /** Chiamato da Unity quando il giocatore si allontana da un NPC. */
-    @JvmStatic
-    fun onNPCFar(json: String) {
-        IndoorActivity.instance?.onNPCFar(json)
-    }
 
     // ── Esplora (Unity) ─────────────────────────────────────────────
     /** Posizione corrente reale/mock, JSON {"lat":..,"lng":..,"mock":bool}. */
@@ -128,31 +81,18 @@ object StoreUnityBridge {
         }.start()
     }
 
-    /** Apre la pagina del POI da Unity (custom JSON / web / JSON sintetico OSM). */
+    /** Apre la pagina del POI da Unity (web / JSON sintetico OSM) nel browser.
+     *  Fase 6: pagine native (POICustomPageActivity/POIWebViewActivity) rimosse. */
     @JvmStatic
     fun openPoiPage(osmId: String, name: String, buildingType: String, poiType: String,
                     url: String, pageType: String, lat: Double, lng: Double, category: String) {
         val activity = UnityPlayer.currentActivity ?: return
         try {
-            val custom = CustomPageRegistry.resolve(osmId)
-            val intent = if (custom != null) {
-                Intent(activity, POICustomPageActivity::class.java).apply {
-                    putExtra(POICustomPageActivity.EXTRA_JSON_URL, custom.url)
-                    putExtra(POICustomPageActivity.EXTRA_POI_NAME, name)
-                    putExtra(POICustomPageActivity.EXTRA_POI_TYPE, poiType)
-                }
-            } else if (url.isNotBlank() && !url.startsWith("osm:")) {
-                Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            } else {
-                Intent(activity, POICustomPageActivity::class.java).apply {
-                    putExtra(POICustomPageActivity.EXTRA_JSON_INLINE, PoiJsonFactory.build(osmId, name, buildingType, poiType, lat, lng).toString())
-                    putExtra(POICustomPageActivity.EXTRA_POI_NAME, name)
-                    putExtra(POICustomPageActivity.EXTRA_POI_TYPE, poiType)
-                    putExtra(POICustomPageActivity.EXTRA_POI_LAT, lat)
-                    putExtra(POICustomPageActivity.EXTRA_POI_LNG, lng)
-                }
+            val target = when {
+                !url.isNullOrBlank() && !url.startsWith("osm:") -> url
+                else -> "https://www.openstreetmap.org/?mlat=$lat&mlon=$lng#map=18/$lat/$lng"
             }
-            activity.startActivity(intent)
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
         } catch (e: Exception) {
             val osmType = osmId.removePrefix("osm:").substringBefore(":")
             val ref = osmId.removePrefix("osm:").substringAfter(":", "")

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using Huntix.Core;
+using Huntix.Weather;
 
 namespace Huntix.Outdoor
 {
@@ -27,6 +28,7 @@ namespace Huntix.Outdoor
         private float _eventTimer;
         private float _eventDuration;
         private Color _eventColor;
+        private Text _bannerLabel;
 
         private void Awake()
         {
@@ -71,7 +73,7 @@ namespace Huntix.Outdoor
             }
         }
 
-        public void SetWeather(float hourOfDay, WeatherSystem.WeatherType weather)
+        public void SetWeather(float hourOfDay, Huntix.Core.WeatherType weather)
         {
             if (sun != null)
             {
@@ -83,7 +85,7 @@ namespace Huntix.Outdoor
 
             if (rainParticles != null)
             {
-                if (weather == WeatherSystem.WeatherType.RAIN || weather == WeatherSystem.WeatherType.STORM)
+                if (weather == Huntix.Core.WeatherType.RAIN || weather == Huntix.Core.WeatherType.STORM)
                     rainParticles.Play();
                 else
                     rainParticles.Stop();
@@ -91,7 +93,7 @@ namespace Huntix.Outdoor
 
             if (snowParticles != null)
             {
-                if (weather == WeatherSystem.WeatherType.SNOW)
+                if (weather == Huntix.Core.WeatherType.SNOW)
                     snowParticles.Play();
                 else
                     snowParticles.Stop();
@@ -99,7 +101,7 @@ namespace Huntix.Outdoor
 
             if (cloudParticles != null)
             {
-                if (weather == WeatherSystem.WeatherType.CLOUDY || weather == WeatherSystem.WeatherType.FOG)
+                if (weather == Huntix.Core.WeatherType.CLOUDY || weather == Huntix.Core.WeatherType.FOG)
                     cloudParticles.Play();
                 else
                     cloudParticles.Stop();
@@ -117,6 +119,19 @@ namespace Huntix.Outdoor
             {
                 eventBanner.gameObject.SetActive(true);
                 eventBanner.color = color;
+                if (_bannerLabel != null)
+                    _bannerLabel.text = $"{emoji} {title}";
+            }
+
+            if (eventMultiplierText != null)
+            {
+                string mult = "";
+                if (GameManager.Instance != null && GameManager.Instance.IsInUnity)
+                {
+                    var lem = Huntix.Core.LiveEventManager.Instance;
+                    if (lem != null && lem.XpMultiplier > 1f) mult = $"×{lem.XpMultiplier} XP";
+                }
+                eventMultiplierText.text = mult;
             }
 
             if (skyboxNormal != null && skyboxEvent != null)
@@ -196,6 +211,7 @@ namespace Huntix.Outdoor
                 label.rectTransform.anchorMax = Vector2.one;
                 label.rectTransform.offsetMin = Vector2.zero;
                 label.rectTransform.offsetMax = Vector2.zero;
+                _bannerLabel = label;
             }
 
             if (eventTimerText == null && eventBanner != null)

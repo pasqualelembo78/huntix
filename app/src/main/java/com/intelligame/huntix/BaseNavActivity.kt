@@ -16,9 +16,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import com.intelligame.huntix.social.ChatListActivity
-import com.intelligame.huntix.social.FriendsActivity
-import com.intelligame.huntix.ui.*
 
 /**
  * BaseNavActivity — Bottom navigation fisso stile "iframe" su TUTTE le Activity.
@@ -78,8 +75,6 @@ open class BaseNavActivity : AppCompatActivity() {
 
             addView(navItem("Home",   "\uD83C\uDFE0", active == "Home")   { navigateTo("Home") })
             addView(navItem("Uova",   "\uD83E\uDD5A", active == "Uova")   { navigateTo("Uova") })
-            addView(navItem("Chat",   "\uD83D\uDCAC", active == "Chat")   { navigateTo("Chat") })
-            addView(navItem("Social", "\uD83D\uDC65", active == "Social") { navigateTo("Social") })
             addView(navItem("Esplora", "\uD83C\uDF0D", active == "Esplora") { navigateTo("Esplora") })
             addView(navItem("Altro",  "\u2699\uFE0F", active == "Altro")  { showAltroMenu() })
         }
@@ -126,12 +121,15 @@ open class BaseNavActivity : AppCompatActivity() {
             overridePendingTransition(0, 0)
             return
         }
+        if (tab == "Uova") {
+            com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, com.intelligame.huntix.bridge.BridgeActivity.MODE_UOVA)
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+            return
+        }
         val targetClass = when (tab) {
-            "Home"   -> HomeActivity::class.java
-            "Uova"   -> HatchingActivity::class.java
-            "Chat"   -> ChatListActivity::class.java
-            "Social" -> FriendsActivity::class.java
-            else     -> return
+            "Home" -> HomeActivity::class.java
+            else   -> return
         }
         startActivity(Intent(this, targetClass).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -141,18 +139,18 @@ open class BaseNavActivity : AppCompatActivity() {
     }
 
     private fun showAltroMenu() {
-        val items = arrayOf("Profilo", "Personaggio", "Mappa POI", "Impostazioni", "Abilità", "Eventi Live", "Eventi Speciali", "Borsa", "Invita Amico", "Info e Legale")
+        val items = arrayOf("Profilo", "Personaggio", "Mappa POI", "Impostazioni", "Missioni", "Eventi", "Borsa", "Invita Amico", "Info e Legale")
+        val unity = com.intelligame.huntix.bridge.BridgeActivity
         AlertDialog.Builder(this).setTitle("Altro").setItems(items) { _, i -> when (i) {
-            0 -> startActivity(Intent(this, PlayerProfileActivity::class.java))
-            1 -> startActivity(Intent(this, GenderChangeActivity::class.java))
-            2 -> startActivity(Intent(this, PoiListActivity::class.java))
-            3 -> startActivity(Intent(this, SettingsActivity::class.java))
-            4 -> startActivity(Intent(this, AbilityActivity::class.java))
-            5 -> startActivity(Intent(this, LiveEventsActivity::class.java))
-            6 -> startActivity(Intent(this, SpecialEventsActivity::class.java))
-            7 -> startActivity(Intent(this, SurpriseInventoryActivity::class.java))
-            8 -> com.intelligame.huntix.social.ReferralManager.getMyCode(this) { code -> runOnUiThread { if (code.isNotBlank()) com.intelligame.huntix.social.ReferralManager.shareCode(this, code) } }
-            9 -> startActivity(Intent(this, InfoLegalActivity::class.java))
+            0 -> com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, unity.MODE_PROFILO)
+            1 -> com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, unity.MODE_PROFILO)
+            2 -> com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, unity.MODE_ESPLORA)
+            3 -> com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, unity.MODE_IMPOSTAZIONI)
+            4 -> com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, unity.MODE_MISSIONI)
+            5 -> com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, unity.MODE_ESPLORA)
+            6 -> com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, unity.MODE_BORSA)
+            7 -> com.intelligame.huntix.social.ReferralManager.getMyCode(this) { code -> runOnUiThread { if (code.isNotBlank()) com.intelligame.huntix.social.ReferralManager.shareCode(this, code) } }
+            8 -> com.intelligame.huntix.bridge.Bridge.openUnityActivity(this, unity.MODE_ALTRO)
         }}.show()
     }
 

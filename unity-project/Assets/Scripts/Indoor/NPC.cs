@@ -180,6 +180,12 @@ namespace Huntix.Indoor
                           $"\"questNeed\":\"{questRewardNeed}\",\"questGain\":{questRewardGain}}}";
 
             UnityBridge.SendMessageToAndroid("IndoorNPCDialogue", json);
+
+            // Sync multiplayer indoor (Fase 2): segnala l'interazione con l'NPC
+            // agli altri giocatori nella stanza condivisa.
+            if (IndoorMultiplayerManager.Instance != null)
+                IndoorMultiplayerManager.Instance.BroadcastNPCInteraction(npcId);
+
             Debug.Log($"[NPC] {npcName} says: {line}");
         }
 
