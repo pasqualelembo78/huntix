@@ -14,6 +14,12 @@ namespace Huntix.Core
         public string CurrentMode { get; private set; }
         public bool IsInUnity { get; private set; }
 
+        /// <summary>True se la sezione corrente è in modalità AR (GameModeManager).</summary>
+        public bool IsARMode
+        {
+            get { return GameModeManager.ARMode; }
+        }
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -24,15 +30,67 @@ namespace Huntix.Core
             Instance = this;
             DontDestroyOnLoad(gameObject);
             IsInUnity = true;
+
+            // Modalità AR/NORMALE (AR-first): creato per primo così tutti i moduli
+            // possono leggere GameModeManager.ARMode già all'avvio.
+            if (GameModeManager.Instance == null)
+            {
+                var go = new GameObject("GameModeManager");
+                go.AddComponent<GameModeManager>();
+            }
         }
 
         private void Start()
         {
             UnityBridge.Init();
             BootstrapExplore();
-
+            // Inizializza il GameModeManager (AR/NORMALE) se necessario.
+            if (GameModeManager.Instance == null)
+            {
+                var gmGo = new GameObject("GameModeManager");
+                gmGo.AddComponent<GameModeManager>();
+            }
+            // Inizializza il LiveEventManager per eventi live con sky overlay.
+            if (Huntix.Core.LiveEventManager.Instance == null)
+            {
+                var lemGo = new GameObject("LiveEventManager");
+                lemGo.AddComponent<Huntix.Core.LiveEventManager>();
+            }
+            // Inizializza il WeatherSystem per meteo + giorno/notte overlay.
+            if (Huntix.Weather.WeatherSystem.Instance == null)
+            {
+                var wsGo = new GameObject("WeatherSystem");
+                wsGo.AddComponent<Huntix.Weather.WeatherSystem>();
+            }
+            // Inizializza l'ARSessionManager se in modalità AR.
+            if (GameModeManager.ARMode)
+            {
+                if (Huntix.AR.ARSessionManager.Instance == null)
+                {
+                    var arGo = new GameObject("ARSessionManager");
+                    arGo.AddComponent<Huntix.AR.ARSessionManager>();
+                }
+            }
+            // Inizializza l'EggInventoryManager per inventario + squadra + termoculle.
+            if (Huntix.Inventory.EggInventoryManager.Instance == null)
+            {
+                var eimGo = new GameObject("EggInventoryManager");
+                eimGo.AddComponent<Huntix.Inventory.EggInventoryManager>();
+            }
+            // Inizializza il RaidManager per raid sui POI.
+            if (RaidManager.Instance == null)
+            {
+                var raidGo = new GameObject("RaidManager");
+                raidGo.AddComponent<RaidManager>();
+            }
+            // Inizializza il SkyOverlay per eventi live + meteo/giorno-notte.
+            if (Huntix.Outdoor.SkyOverlay.Instance == null)
+            {
+                var skyGo = new GameObject("SkyOverlay");
+                skyGo.AddComponent<Huntix.Outdoor.SkyOverlay>();
+            }
             // Se l'Activity Unity è stata lanciata con una modalità (es. Esplora),
-            // carica subito la scena giusta (Esplora → Outdoor con personaggio + POI).
+            // carica subito la scena giusta (Esplora con personaggio + POI).
             string mode = UnityBridge.GetMode();
             if (!string.IsNullOrEmpty(mode))
             {
@@ -46,7 +104,7 @@ namespace Huntix.Core
             Debug.Log($"[GameManager] Mode set to: {mode}");
             string scene = mode switch
             {
-                "outdoor" or "esplora" or "reallife" => "Outdoor",
+                "outdoor" or "esplora" or "reallife" => "Esplora",
                 "indoor" => "Indoor",
                 // Scene placeholder in attesa del porting delle sezioni:
                 "minigames" or "uova" or "raid" or "chat" or "social"
@@ -184,10 +242,24 @@ namespace Huntix.Core
                 case "TaskRewardClaimed":
                 case "EventRewardClaimed":
                 case "WeatherChanged":
+                case "RaidStarted":
+                case "RaidEnded":
+                case "LiveEventStarted":
+                case "LiveEventEnded":
+                case "QuestUpdated":
                 case "IndoorNPCNearby":
                 case "IndoorNPCDialogue":
                 case "IndoorNPCFar":
                     Debug.Log($"[GameManager] Game event {ev}: {data}");
+                    if (ev == "WeatherChanged" && SkyOverlay.Instance != null)
+                    {
+                        // WeatherSystem handles weather state changes.
+                        ApplyWeatherEvent(data);
+                    }
+                    if ((ev == "LiveEventStarted" || ev == "LiveEventEnded") && SkyOverlay.Instance != null)
+                    {
+                        ApplyEventOverlay(ev, data);
+                    }
                     break;
                 default:
                     Debug.Log($"[GameManager] Event not handled: {ev}");
@@ -198,6 +270,68 @@ namespace Huntix.Core
         private void HandleEggCaptured(string jsonData)
         {
             Debug.Log($"[GameManager] Egg captured: {jsonData}");
+        }
+
+        private void ApplyWeatherEvent(string jsonData)
+        {
+            try
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(jsonData, "\"weather\"\s*:\s*\"([^"]+)\"");
+                if (m.Success)
+                {
+                    string weather = m.Groups[1].Value;
+                    if (WeatherSystem.Instance != null)
+                    {
+                        WeatherType wt = WeatherType.CLEAR;
+                        if (System.Enum.TryParse(weather, out WeatherType parsed)) wt = parsed;
+                        WeatherSystem.Instance.CurrentWeather = wt;
+                    }
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"[GameManager] ApplyWeatherEvent: {e.Message}");
+            }
+        }
+
+        private void ApplyEventOverlay(string ev, string jsonData)
+        {
+            if (SkyOverlay.Instance == null) return;
+            bool active = ev == "LiveEventStarted";
+            if (!active)
+            {
+                SkyOverlay.Instance.EndEventOverlay();
+                return;
+            }
+            try
+            {
+                var titleM = System.Text.RegularExpressions.Regex.Match(jsonData, "\"title\"\s*:\s*\"([^"]*)\"");
+                var emojiM = System.Text.RegularExpressions.Regex.Match(jsonData, "\"emoji\"\s*:\s*\"([^"]*)\"");
+                var colorM = System.Text.RegularExpressions.Regex.Match(jsonData, "\"colorHex\"\s*:\s*\"([^"]*)\"");
+                var durationM = System.Text.RegularExpressions.Regex.Match(jsonData, "\"duration\"\s*:\s*([0-9.]+)");
+                string title = titleM.Success ? titleM.Groups[1].Value : "Evento Live";
+                string emoji = emojiM.Success ? emojiM.Groups[1].Value : "⚔️";
+                Color color = colorM.Success ? HexToColor(colorM.Groups[1].Value) : new Color(0.2f, 0.1f, 0.5f, 0.8f);
+                float duration = durationM.Success ? float.Parse(durationM.Groups[1].Value) : 3600f;
+                SkyOverlay.Instance.StartEventOverlay(title, emoji, color, duration);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"[GameManager] ApplyEventOverlay: {e.Message}");
+            }
+        }
+
+        private static Color HexToColor(string hex)
+        {
+            if (hex.StartsWith("#")) hex = hex.Substring(1);
+            if (hex.Length == 6)
+            {
+                byte r = byte.Parse(hex.Substring(0, 2), System.Globalization.NumberStyles.HexNumber);
+                byte g = byte.Parse(hex.Substring(2, 2), System.Globalization.NumberStyles.HexNumber);
+                byte b = byte.Parse(hex.Substring(4, 2), System.Globalization.NumberStyles.HexNumber);
+                return new Color32(r, g, b, 204);
+            }
+            return new Color(0.2f, 0.1f, 0.5f, 0.8f);
         }
 
         private void HandleMVCUpdated(string jsonData)

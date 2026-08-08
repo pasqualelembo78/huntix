@@ -2,6 +2,7 @@ using UnityEngine;
 using TMPro;
 using UnityEngine.UI;
 using Huntix.Bridge;
+using Huntix.Core;
 
 namespace Huntix.UI
 {
@@ -84,6 +85,9 @@ namespace Huntix.UI
         {
             Debug.Log("[HUD] AR button clicked");
             UnityBridge.SendMessageToAndroid("ARButtonClicked", "{}");
+            // Toggle AR ↔ NORMALE in-game (AR-first).
+            if (GameModeManager.Instance != null)
+                GameModeManager.Instance.ToggleMode();
         }
 
         private void OnMapButtonClicked()

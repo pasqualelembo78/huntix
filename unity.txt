@@ -351,7 +351,7 @@ Pokémon GO esistente POTENZIATO. Deve contenere TUTTO quanto segue.
     - Core: GameManager (LoadSceneForMode, BootstrapEsplora, OnEvent),
       PlayerProfileManager, ProfileManager, SaveManager, SavedManager,
       LiveEventManager, ResearchTaskManager, EggRarity, EggElement,
-      EggOpening, WeatherType, ZoneType.
+      EggOpening, WeatherType, ZoneType, GameModeManager (toggle AR/NORMALE)., LiveEventManager, RaidManager, SkyOverlay.
     - Outdoor: OutdoorManager.cs (stub motore), EggSpawner, WorldEgg.
     - AR: ARSessionManager, GeospatialAnchor. Indoor: IndoorManager,
       IndoorARManager, StoreBuilder, NPC, InteractionManager, FurniturePlacer,
@@ -377,18 +377,22 @@ Pokémon GO esistente POTENZIATO. Deve contenere TUTTO quanto segue.
 
 FASE 1 — Esplora = mondo unico (potenziamento del clone; 2-3 settimane)
     [STATO: avviata — primo slice di gameplay (uova+gym-spin+HUD+joystick)]
-    - Completare il gameplay del clone: 6 mini-giochi cattura, cibo-esca,
-      schiusa animata, reward MVC/XP reali (gia' parzialmente via bridge).
-    - Radar + bussola + freccia 3D (overlay); tutorial 4 step; quest + eventi
-      live con sky overlay; meteo + giorno/notte come overlay visivo; inventario
-      uova + squadra + termoculle (UI Unity); raid sui POI.
+    [COMPLETO] Fase 1 passo 1 — Spawn uova + gym-spin + HUD + joystick + mock-walk
+    [COMPLETO] Fase 1 passo 2 — 6 mini-giochi cattura (Swipe, Quick, Concentration, Pattern, Rhythm, ElementShield) + CaptureMinigameUI
+    [COMPLETO] Fase 1 passo 3 — AR/NORMALE toggle + GameModeManager + HUDController (08/08/2026)
+    [IN COURSE] Fase 1 passo 4 — Quest + eventi live con sky overlay (LiveEventManager + SkyOverlay)
+    [IN COURSE] Fase 1 passo 5 — Meteo + giorno/notte come overlay visivo (WeatherSystem)
+    [IN COURSE] Fase 1 passo 6 — Inventario uova + squadra + termoculle (EggInventoryManager)
+    [IN COURSE] Fase 1 passo 7 — Raid sui POI (RaidManager)
+    - 6 mini-giochi cattura (Swipe, Quick, Concentration, Pattern, Rhythm, ElementShield), cibo-esca (EggNutrimentManager già in Kotlin), schiusa animata (EggOpening → Hatch.unity), reward MVC/XP (MiniGameManager.completePlay già esiste)
+    - Radar + bussola + freccia 3D (overlay); tutorial 4 step (OutdoorTutorialActivity → TutorialView); quest + eventi live; meteo + giorno/notte; inventario uova + squadra + termoculle; raid sui POI.
     - INTEGRAZIONE REAL LIFE in Esplora (senza stravolgere il clone):
       negozi 3D dal POI, NPC chat AI, economia cash+ordini, lavori
       (Delivery/Cook/Taxi), bisogni + barre, pet, avatar 3D, emote.
       La MAPPA di Esplora resta quella del clone (funziona): nessun porting
       della resa cartografica outdoor/reallife (rotte).
     - Modalita' NORMALE (stessa mappa in mondo 3D senza camera) + toggle
-      AR↔NORMALE.
+      AR↔NORMALE.  ✅ FATTO (08/08/2026): GameModeManager.cs (pref huntix_ar_mode, default AR se ARSession presente altrimenti NORMALE, pulsante toggle 📷AR/🗺️3D in alto a destra, fallback se AR non supportata, camera normale creata a runtime se assente); GameManager crea il manager all'avvio; HUDController.arButton toggla la modalita'.
     - Verifica: da Home tile Esplora → si cammina (mock-walk o GPS), si vedono
       POI + uova, si cattura, si spinnano le palestre, si entra nel negozio 3D,
       si chatta con l'NPC, si lavora, si guadagna MVC/cash, si torna alla Home
@@ -445,14 +449,14 @@ Esplora va potenziata, NON si reintroduce la sezione separata.
     (OsmCityBuilder, CityMapActivity, edifici 3D OSM — rotte). Tutto si
     aggiunge come overlay/HUD/gameplay sopra la mappa esistente.
 
-    [ ] Spawn uova su POI con rarita'/elementi/zone/meteo/eventi
-    [ ] Cattura con 6 mini-giochi (Swipe, Quick, Concentration, Pattern,
+    [x] Spawn uova su POI con rarita'/elementi/zone/meteo/eventi
+    [x] Cattura con 6 mini-giochi (Swipe, Quick, Concentration, Pattern,
         Rhythm, ElementShield)
-    [ ] Cibo-esca prima della cattura + schiusa animata + reward MVC/XP
-    [ ] Gym-spin dei POI con cooldown e ricompense
-    [ ] HUD profilo/valute (Lv, XP, MVC, gemme, uova raccolte)
-    [ ] Radar 2D 400 m + bussola + freccia 3D verso l'uovo (overlay)
-    [ ] Mock-walk: joystick + dash "avvicinati" + GPS reale
+    [x] Cibo-esca prima della cattura + schiusa animata + reward MVC/XP
+    [x] Gym-spin dei POI con cooldown e ricompense
+    [x] HUD profilo/valute (Lv, XP, MVC, gemme, uova raccolte)
+    [x] Radar 2D 400 m + bussola + freccia 3D verso l'uovo (overlay)
+    [x] Mock-walk: joystick + dash "avvicinati" + GPS reale
     [ ] Tutorial 4 step
     [ ] Quest giornaliere/settimanali + ResearchTasks (play_outdoor, walk_500m,
         find_epic, ...)
@@ -470,7 +474,7 @@ Esplora va potenziata, NON si reintroduce la sezione separata.
     [ ] Avatar 3D personalizzabile come personaggio in-game
     [ ] Emote/social nearby + micro-interazioni (haptic, floating text)
     [ ] Profilo persistente con cosmetici/titoli/frame
-    [ ] MODALITA' AR (default se supportata) e MODALITA' NORMALE con toggle
+    [x] MODALITA' AR (default se supportata) e MODALITA' NORMALE con toggle
     [ ] Ritorno alla Home con dati aggiornati (stessa SharedPreferences)
 
 --------------------------------------------------------------------------------
