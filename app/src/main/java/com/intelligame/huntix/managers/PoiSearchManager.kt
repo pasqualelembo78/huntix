@@ -126,6 +126,19 @@ class PoiSearchManager {
                 "sports","outdoors","negozio","shop","barber","shoemaker","cleaner",
                 "photographer","electronics_repair","jewellery_repair"
             )),
+            StoreCategory("Farmacie & Salute", "💊", setOf(
+                "pharmacy","chemist","farmacia","pharmacies"
+            )),
+            StoreCategory("Alloggi &Hotel", "🏨", setOf(
+                "hotel","lodging","resort","bed_and_breakfast","guest_house","hostel","inn",
+                "motel","apart_hotel","hotel_room"
+            )),
+            StoreCategory("Servizi & Auto", "⛽", setOf(
+                "gas_station","fuel","benzinaio","gas","ev_charging_station",
+                "automotive","auto_repair","car_repair","car","motorcycle","parking",
+                "car_wash","charging_station","repair","travel_agency","viaggi","travel",
+                "laundry","dry_cleaning","lavanderia"
+            )),
             StoreCategory("Gym & Fitness", "💪", setOf(
                 "gym","palestra","palestre","fitness_centre","fitness","yoga","sports_centre"
             )),

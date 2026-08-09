@@ -71,12 +71,26 @@ object PoiJsonFactory {
             t.contains("fountain") || t.contains("fontana") || t.contains("spring") -> "⛲"
             t.contains("park") || t.contains("parco") || t.contains("garden") || t.contains("playground") -> "🌳"
             t.contains("school") || t.contains("scuola") || t.contains("kindergarten") || t.contains("university") -> "🎓"
-            t.contains("supermarket") || t.contains("supermercato") || t.contains("hyper") || t.contains("mall") -> "🛒"
-            t.contains("tobacco") || t.contains("tabacchi") || t.contains("kiosk") || t.contains("edicola") -> "🛍️"
-            t.contains("restaurant") || t.contains("ristorante") || t.contains("pizzeria") || t.contains("fast_food") -> "🍝"
-            t.contains("cafe") || t.contains("bar") || t.contains("coffee") || t.contains("pub") -> "☕"
+            t.contains("hospital") || t.contains("ospedale") || t.contains("pharmacy") || t.contains("farmacia") -> "💊"
+            t.contains("hotel") || t.contains("resort") || t.contains("lodging") || t.contains("bed_and_breakfast") -> "🏨"
             t.contains("gym") || t.contains("palestra") || t.contains("fitness") -> "💪"
             t.contains("museum") || t.contains("museo") || t.contains("church") || t.contains("library") -> "🏛️"
+            t.contains("supermarket") || t.contains("supermercato") || t.contains("hyper") || t.contains("mall") -> "🛒"
+            t.contains("tobacco") || t.contains("tabacchi") || t.contains("kiosk") || t.contains("edicola") -> "🛍️"
+            t.contains("butcher") || t.contains("macelleria") || t.contains("wholesale") || t.contains("ingrosso") -> "🏪"
+            t.contains("clothing") || t.contains("apparel") || t.contains("fashion") || t.contains("shoes") -> "👕"
+            t.contains("beauty") || t.contains("bellezza") || t.contains("hairdresser") || t.contains("cosmetics") -> "💇"
+            t.contains("electronics") || t.contains("elettronica") -> "💻"
+            t.contains("hardware") || t.contains("ferramenta") || t.contains("bookstore") || t.contains("libreria") -> "📕"
+            t.contains("gas_station") || t.contains("fuel") || t.contains("benzinaio") || t.contains("gas") -> "⛽"
+            t.contains("automotive") || t.contains("autofficina") || t.contains("car_repair") || t.contains("car") -> "🚗"
+            t.contains("sport") || t.contains("sports_centre") -> "⚽"
+            t.contains("cinema") || t.contains("theatre") || t.contains("nightclub") || t.contains("entertainment") -> "🎬"
+            t.contains("pet") || t.contains("animali") -> "🐾"
+            t.contains("laundry") || t.contains("lavanderia") -> "🧺"
+            t.contains("travel") || t.contains("viaggi") || t.contains("travel_agency") -> "✈️"
+            t.contains("restaurant") || t.contains("ristorante") || t.contains("pizzeria") || t.contains("fast_food") -> "🍝"
+            t.contains("cafe") || t.contains("bar") || t.contains("coffee") || t.contains("pub") -> "☕"
             else -> "📍"
         }
     }
@@ -90,6 +104,9 @@ object PoiJsonFactory {
         "Musei & Cultura" -> "#6A1B9A"
         "Parchi & Natura" -> "#33691E"
         "Scuole & Istruzione" -> "#1565C0"
+        "Farmacie & Salute" -> "#00838F"
+        "Alloggi" -> "#6A1B9A"
+        "Servizi & Auto" -> "#455A64"
         else -> "#37474F"
     }
 
@@ -98,8 +115,14 @@ object PoiJsonFactory {
         return buildingType == "shop" || listOf(
             "restaurant", "cafe", "bar", "fast_food", "pizzeria", "trattoria", "osteria",
             "supermarket", "supermercato", "hypermarket", "mall", "kiosk", "tobacco",
-            "tabacchi", "edicola", "newsagent", "bakery", "pharmacy", "convenience",
-            "grocery", "pub", "bistro", "gelateria", "clothing", "books", "shoes", "optician"
+            "tabacchi", "edicola", "newsagent", "bakery", "pharmacy", "chemist", "farmacia",
+            "convenience", "grocery", "pub", "bistro", "gelateria", "clothing", "apparel",
+            "books", "bookstore", "shoes", "optician", "electronics", "elettronica",
+            "hardware", "ferramenta", "beauty", "bellezza", "cosmetics", "pet", "animali",
+            "hotel", "lodging", "resort", "bed_and_breakfast", "gas_station", "fuel",
+            "benzinaio", "gas", "automotive", "autofficina", "car_repair", "car",
+            "laundry", "lavanderia", "travel", "viaggi", "travel_agency",
+            "butcher", "macelleria", "wholesale", "ingrosso"
         ).any { t.contains(it) }
     }
 }
