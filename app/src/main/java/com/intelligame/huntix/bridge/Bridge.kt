@@ -229,6 +229,9 @@ object Bridge {
             // ── Città Gioco (mondo Reale / Città Gioco): preferenza
             //    persistente, rispedita a Unity all'apertura successiva. ──
             "WorldModeChanged" -> handleWorldModeChanged(jsonData)
+            // ── Lotti ibridi (strade OSM reali + case grandi): opzione
+            //    indipendente dal mondo, persistita e rispedita a Unity. ──
+            "HybridLotsChanged" -> handleHybridLotsChanged(jsonData)
             // ── Posto a bordo scelto guidando in MiCittà: preferenza
             //    persistente, rispedita a Unity all'apertura successiva. ──
             "VehicleMountChanged" -> handleVehicleMountChanged(jsonData)
@@ -632,6 +635,20 @@ object Bridge {
         com.intelligame.huntix.AppLog.i(
             "HuntixSync",
             "Mondo MiCittà: $mode (ricetta=${j.optString("recipe", "-")})"
+        )
+    }
+
+    /** Lotti ibridi scelti in MiCittà: Android ne diventa proprietario e li
+     *  rimanda a Unity in openUnityActivity. Nessun nuovo file di preferenze. */
+    private fun handleHybridLotsChanged(jsonData: String) {
+        val j: JSONObject = try { JSONObject(jsonData) } catch (_: Exception) { return }
+        val on = j.optBoolean("enabled", false)
+        val ctx = UnityAppContext.context ?: return
+        ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("hybrid_lots", on).apply()
+        com.intelligame.huntix.AppLog.i(
+            "HuntixSync",
+            "Lotti ibridi MiCittà: $on (luogo=${j.optString("place", "-")})"
         )
     }
 

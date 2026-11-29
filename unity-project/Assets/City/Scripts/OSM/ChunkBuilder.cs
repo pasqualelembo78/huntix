@@ -353,6 +353,37 @@ namespace City.OSM
                 poiSpots = null;
             }
 
+            // MODALITÀ IBRIDA (opzione, default OFF): genera i lotti grandi
+            // lungo le strade reali prima di piazzare gli edifici OSM, così
+            // possiamo sopprimere SOLO i gusci piccoli che cadono dentro un
+            // lotto. Strade, civici, POI, DEM e le case configurate restano.
+            List<HybridRoadEdgeLots.Lot> hybridLots = null;
+            int ibridoSoppressi = 0;
+            if (HybridRoadEdgeLots.Enabled && ChunkAlive(chunk))
+            {
+                try
+                {
+                    var protectedSpots = new List<Vector3>();
+                    if (mergedBuildings != null)
+                        foreach (var cb in mergedBuildings)
+                        {
+                            if (cb == null || cb.c == null || cb.c.Length < 2) continue;
+                            if (!City.Interior.Visit.VisitInteriorRegistry.IsConfigured(cb.id))
+                                continue;
+                            protectedSpots.Add(ToLocal(new GeoLL { a = cb.c[0], o = cb.c[1] }));
+                        }
+                    hybridLots = HybridRoadEdgeLots.Build(geo, ToLocal,
+                        chunk.root.transform.position, bounds, poiSpots,
+                        protectedSpots, chunk.key, heights);
+                }
+                catch (System.Exception e)
+                {
+                    UnityEngine.Debug.LogWarning("[ChunkBuilder] " + chunk.key +
+                        " lotti ibridi non generati: " + e.Message);
+                    hybridLots = null;
+                }
+            }
+
             // yield before heavy building placement
             if (clock.ElapsedMilliseconds > budgetMs) { clock.Reset(); clock.Start(); yield return null; }
             if (!ChunkAlive(chunk) || chunk.buildingsGo == null) yield break;
@@ -383,6 +414,13 @@ namespace City.OSM
                         // una zona POI: è un edificio reale scelto a mano.
                         bool priority =
                             City.Interior.Visit.VisitInteriorRegistry.IsConfigured(b.id);
+                        // In modalità ibrida il guscio OSM che cade dentro un
+                        // lotto grande viene solo SOSPESO (il record resta nel
+                        // tile e torna spegnendo l'opzione). Le case configurate
+                        // e i POI speciali non vengono mai toccati.
+                        if (!priority && hybridLots != null &&
+                            HybridRoadEdgeLots.CoversPoint(hybridLots, p))
+                        { ibridoSoppressi++; continue; }
                         if (!priority && poiSpots != null && poiSpots.Count > 0 &&
                             IsNearPoi(poiSpots, p)) continue;
                         candidates.Add(new BuildingCandidate
@@ -445,10 +483,56 @@ namespace City.OSM
                     " limitati=" + (candidates.Count - limit) +
                     " falliti=" + skipped +
                     " degeneri=" + skipDegenerate +
+                    " ibridoSoppressi=" + ibridoSoppressi +
                     " erroriPerRecord=" + skipped);
                 if (skipped > 3)
                     UnityEngine.Debug.LogWarning("[ChunkBuilder] " + chunk.key +
                         " edifici saltati totali: " + skipped);
+            }
+
+            // ── lotti ibridi: case grandi sopra le strade reali (opzione) ──
+            // Blocco separato: non entra nel cap degli edifici OSM e non
+            // sottrae slot alle case configurate. Nessun yield qui: al massimo
+            // 40 prefab, come il normale placement; le guardie ChunkAlive
+            // restano quelle della sezione edifici qui sopra.
+            if (hybridLots != null && hybridLots.Count > 0 &&
+                ChunkAlive(chunk) && chunk.buildingsGo != null)
+            {
+                using (City.Diagnostics.PerfProbe.Measure("hybrid"))
+                {
+                    var rootIbrido = new GameObject("LottiIbridi");
+                    rootIbrido.transform.SetParent(chunk.buildingsGo.transform, false);
+                    int placedIbrido = 0, fallitiIbrido = 0;
+                    for (int i = 0; i < hybridLots.Count; i++)
+                    {
+                        var lot = hybridLots[i];
+                        if (lot == null || lot.rec == null) continue;
+                        try
+                        {
+                            if (BuildingPlacer.Place(mgr.Registry, rootIbrido.transform,
+                                    lot.rec, lot.pos, heights,
+                                    i < HybridRoadEdgeLots.MaxEnterablePerChunk))
+                                placedIbrido++;
+                            else fallitiIbrido++;
+                        }
+                        catch (System.Exception e)
+                        {
+                            fallitiIbrido++;
+                            if (fallitiIbrido <= 2)
+                                UnityEngine.Debug.LogWarning("[ChunkBuilder] " + chunk.key +
+                                    " lotto ibrido saltato id=" + lot.rec.id + ": " + e.Message);
+                        }
+                    }
+                    if (placedIbrido > 0)
+                        HybridRoadEdgeLots.GrantLotEgg(hybridLots[0],
+                            chunk.root.transform.position);
+                    OsmDiag.Log("[Builder] " + chunk.key +
+                        " lottiIbridi=" + hybridLots.Count +
+                        " posizionati=" + placedIbrido +
+                        " visitabili=" + Mathf.Min(placedIbrido,
+                            HybridRoadEdgeLots.MaxEnterablePerChunk) +
+                        " falliti=" + fallitiIbrido);
+                }
             }
 
             // ── aeroporti: piste + velivoli (dati OSM aeroway=aerodrome) ──

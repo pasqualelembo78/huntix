@@ -116,7 +116,7 @@ class TestCameraAdattiva(unittest.TestCase):
         # Nessun roll statico: solo il bob laterale, gia' presente.
         self.assertIn("Quaternion.Euler(_viewPitch, _viewYaw, -bobRoll)", self.rig)
         self.assertNotIn("float viewPitch = Mathf.Lerp(p, 0f, _fpBlend)", self.rig)
-        self.assertIn("float viewPitch = Mathf.Lerp(lookPitch, 0f, _fpBlend)",
+        self.assertIn("Mathf.Lerp(lookPitch, 0f, _fpBlend) + pitchOffset",
                       self.rig)
 
     def test_distanza_aumenta_in_corsa_e_scene_aggiornata(self):

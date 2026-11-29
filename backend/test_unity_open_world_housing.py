@@ -85,8 +85,8 @@ class TestIngressoNaturale(unittest.TestCase):
     def test_porta_raggiungibile_oltre_il_collider(self):
         # Il BoxCollider pieno copre l'impronta: il trigger va esteso fuori
         # dal muro, altrimenti la capsula del player non lo raggiunge.
-        self.assertIn("float doorT = naturalHouse ? 2.0f : 0.4f;", PLACER)
-        self.assertIn("float protr = naturalHouse ? 0.9f : 0.15f;", PLACER)
+        self.assertIn("float doorT = prefabFrontDoor ? 1.2f : (naturalHouse ? 2.0f : 0.4f);", PLACER)
+        self.assertIn("float protr = prefabFrontDoor ? 0.25f : (naturalHouse ? 0.9f : 0.15f);", PLACER)
         self.assertIn("if (naturalEntry && HouseAccess.IsResidential(this))", ENTRANCE)
         self.assertIn("soglia raggiunta: ingresso naturale", ENTRANCE)
 
@@ -95,7 +95,8 @@ class TestIngressoNaturale(unittest.TestCase):
         self.assertIn("public bool NaturalEntryGraceActive", ENTRANCE)
         self.assertIn("mgr.CurrentEntrance.NaturalEntryGraceActive", EXIT)
         self.assertIn("mgr.CurrentEntrance.NaturalEntryGraceActive", VICTORIAN)
-        self.assertIn("Vector3.Dot(away, transform.forward) > 0f", VICTORIAN)
+        self.assertIn("float dot = Vector3.Dot(away, transform.forward);", VICTORIAN)
+        self.assertIn("if (dot > 0f)", VICTORIAN)
         # Uscita a piedi anche quando il player e' gia' dentro il trigger al
         # momento del teleporto (OnTriggerEnter e' stato ignorato dalla grazia).
         self.assertIn("Vector3.Dot(away, transform.forward) > 0f", EXIT)
@@ -186,7 +187,7 @@ class TestQA2IngressoECaduta(unittest.TestCase):
     fa cadere nel vuoto, rescue che rimbalza sul tetto, NaN da SmoothDamp."""
 
     def test_fasciata_naturale_copre_la_facciata(self):
-        self.assertIn("float frontage = naturalHouse ? Mathf.Min(w, 24f) : doorW;", PLACER)
+        self.assertIn("float frontage = prefabFrontDoor ? 2.8f", PLACER)
         self.assertIn("tc.size = new Vector3(frontage / sx", PLACER)
         self.assertIn("tc.size = new Vector3(doorT / sx", PLACER)
 
@@ -202,7 +203,7 @@ class TestQA2IngressoECaduta(unittest.TestCase):
         self.assertIn("public bool NaturalExitGraceActive", ENTRANCE)
         self.assertIn("public void MarkNaturalExitTime()", ENTRANCE)
         self.assertIn("if (e != null) e.MarkNaturalExitTime();", MANAGER)
-        self.assertIn("if (NaturalExitGraceActive) return;", ENTRANCE)
+        self.assertIn("if (NaturalExitGraceActive)", ENTRANCE)
 
     def test_long_press_non_teletrasporta_dentro_case(self):
         self.assertIn("interior.IsInside", TOUCH)
@@ -236,9 +237,9 @@ class TestEsternoStabileERescueTasca(unittest.TestCase):
     def test_esterno_dedicato_non_sostituito_dalla_visita(self):
         self.assertIn("private bool _preserveExteriorDuringVisit;", GENERATOR)
         self.assertIn("public void SetPreserveExteriorDuringVisit(bool preserve)", GENERATOR)
-        self.assertIn("if (!show && _preserveExteriorDuringVisit) return;", GENERATOR)
-        self.assertIn("gen.SetPreserveExteriorDuringVisit(customExterior && dedicatedInterior);",
-                      PLACER)
+        self.assertIn("if (!show && _preserveExteriorDuringVisit)", GENERATOR)
+        self.assertIn("bool preserve = customExterior && dedicatedInterior;", PLACER)
+        self.assertIn("gen.SetPreserveExteriorDuringVisit(preserve);", PLACER)
         self.assertIn("TryGetInteriorPrefab(", PLACER)
         # Il percorso storico degli altri prefab resta intatto.
         self.assertIn("gen.SetPrefabExteriorVisible(false);", ENTRANCE)

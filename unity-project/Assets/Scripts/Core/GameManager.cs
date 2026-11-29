@@ -568,6 +568,17 @@ namespace Huntix.Core
                     Debug.Log("[GameManager] mondo ripristinato da Android: " +
                         (fictional ? "Città Gioco" : "Reale"));
                 }
+                // LOTTI IBRIDI: opzione indipendente dal mondo Reale/Città
+                // Gioco. Android è proprietario della preferenza, Unity la
+                // applica in modo passivo (nessun evento, nessun uovo).
+                var hybridLots = System.Text.RegularExpressions.Regex.Match(
+                    json, "\"hybridLots\"\\s*:\\s*(true|false)");
+                if (hybridLots.Success)
+                {
+                    bool on = hybridLots.Groups[1].Value == "true";
+                    City.OSM.HybridRoadEdgeLots.RestoreFromAndroid(on);
+                    Debug.Log("[GameManager] lotti ibridi ripristinati da Android: " + on);
+                }
 
                 var match = System.Text.RegularExpressions.Regex.Match(json, "\"mode\"\\s*:\\s*\"([^\"]+)\"");
                 if (match.Success)

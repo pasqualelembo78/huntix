@@ -35,6 +35,7 @@ namespace City.UI
         private Text _perfLabel;
         private Text _touchLabel;
         private Text _worldLabel;
+        private Text _hybridLabel;
         private Text _menuAnimLabel;
         private Text _qaConsoleLabel;
         private Text _openSourceLabel;
@@ -277,6 +278,7 @@ namespace City.UI
             if (idx == 6) _qualityLabel = lbl;
             if (idx == 8) _touchLabel = lbl;
             if (idx == 9) _worldLabel = lbl;
+            if (idx == 24) _hybridLabel = lbl;
             if (idx == 10) _menuAnimLabel = lbl;
             if (idx == 11) _qaConsoleLabel = lbl;
             if (idx == 12) _openSourceLabel = lbl;
@@ -443,6 +445,7 @@ namespace City.UI
                 }),
                 new MenuEntry("Input touch: Huntix", 8, () => ToggleTouch()),
                 new MenuEntry("Mondo: Reale", 9, () => ToggleWorldMode()),
+                new MenuEntry("Lotti ibridi: Off", 24, () => ToggleHybridLots()),
                 new MenuEntry("Animazione menu: Huntix", 10, () => ToggleMenuAnimation()),
                 new MenuEntry("Console QA: Off", 11, () => ToggleQaConsole()),
                 new MenuEntry("Opzioni audit open source: Off", 12, () => ToggleOpenSourceAll()),
@@ -545,6 +548,7 @@ namespace City.UI
             RefreshAdaptiveLabel();
             RefreshTouchLabel();
             RefreshWorldLabel();
+            RefreshHybridLabel();
             RefreshMenuAnimLabel();
             RefreshQaConsoleLabel();
             RefreshOpenSourceLabel();
@@ -634,6 +638,23 @@ namespace City.UI
             City.Fictional.FictionalCityWorld.SetMode(
                 !City.Fictional.FictionalCityWorld.Enabled, true);
             RefreshWorldLabel();
+        }
+
+        // ---- lotti ibridi: strade OSM reali + case grandi (opzione) ----
+
+        private void RefreshHybridLabel()
+        {
+            if (_hybridLabel == null) return;
+            _hybridLabel.text = "Lotti ibridi: " +
+                (City.OSM.HybridRoadEdgeLots.Enabled ? "On" : "Off");
+        }
+
+        private void ToggleHybridLots()
+        {
+            if (UIManager.Instance == null) return;
+            City.OSM.HybridRoadEdgeLots.SetEnabled(
+                !City.OSM.HybridRoadEdgeLots.Enabled, true);
+            RefreshHybridLabel();
         }
 
         // ---- animazione ingresso menu (Zone Zero, MIT) ----

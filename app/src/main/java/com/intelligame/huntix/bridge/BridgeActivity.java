@@ -127,6 +127,11 @@ public class BridgeActivity extends UnityPlayerActivity {
                     String worldMode = getSharedPreferences("huntix_prefs", MODE_PRIVATE)
                             .getString("world_mode", "real");
                     if ("fictional".equals(worldMode)) j.put("worldMode", "fictional");
+                    // LOTTI IBRIDI: opzione additiva salvata da Android e
+                    // rispedita a Unity prima della costruzione dei chunk.
+                    boolean hybridLots = getSharedPreferences("huntix_prefs", MODE_PRIVATE)
+                            .getBoolean("hybrid_lots", false);
+                    j.put("hybridLots", hybridLots);
                     // Ultimo mezzo guidato salvato da Android -> Unity (posto
                     // a bordo e tipo). Non fa salire il player in auto.
                     String vehicleMount = getSharedPreferences("huntix_prefs", MODE_PRIVATE)

@@ -42,7 +42,7 @@ object UnityIpc {
         // Prestazioni adattive: tier calcolato in Unity, specchiato in Android
         // (preferenza + telemetria) e ripristinato in setMode.
         "CityPerfTierChanged",
-        "AltTouchChanged", "WorldModeChanged", "VehicleMountChanged",
+        "AltTouchChanged", "WorldModeChanged", "HybridLotsChanged", "VehicleMountChanged",
         "MenuAnimationChanged", "QaConsoleChanged",
         "NpcCompanionChanged", "CompanionRecruited", "CompanionEggSpotted",
         "ActivityLogEvent",

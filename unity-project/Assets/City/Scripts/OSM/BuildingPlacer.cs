@@ -566,6 +566,10 @@ namespace City.OSM
         private static float SuggestQuaterniusHeight(string t, float w, float d, float fallback)
         {
             if (IsCivicBig(t)) return Mathf.Max(fallback, 14f);
+            // Lotti ibridi: volume grande (~500 mq) ma interno "house" invariato.
+            // 4 piani (~15 m) senza toccare le case OSM ordinarie.
+            if (ContainsAny(t, "hybrid-house"))
+                return Mathf.Max(fallback, 13f + Mathf.Min(w, d) * 0.12f);
             if (IsCommercial(t)) return Mathf.Max(fallback, 10f + Mathf.Min(w, d) * 0.2f);
             return Mathf.Max(fallback, 6f);
         }
@@ -601,7 +605,7 @@ namespace City.OSM
         /// Se fornito, l'edificio viene sollevato di tale altezza sul terreno.</param>
         public static bool Place(Huntix.Core.CityKitAssetRegistry registry,
             Transform parent, TileBuildingRec b, Vector3 centerLocal,
-            TerrainHeightField heights = null)
+            TerrainHeightField heights = null, bool forceEntrance = false)
         {
             if (b.c == null || b.c.Length < 2 || b.d == null || b.d.Length < 2)
                 return false;
@@ -613,7 +617,7 @@ namespace City.OSM
             // la logica di scelta del lato della porta).
             if (RemoveBuildingsWithoutEntrance && !_showBuildingsWithoutEntrance &&
                 !City.Interior.Visit.VisitInteriorRegistry.IsConfigured(b.id) &&
-                enterableBudget <= 0)
+                !forceEntrance && enterableBudget <= 0)
             {
                 OsmDiag.LogDebug("[Building][Skip] id=" + b.id +
                     " senza porta/entrata: non istanziato (case non visitabili rimosse)");
@@ -632,16 +636,19 @@ namespace City.OSM
             // l'impronta (stesso macchinario degli in-place, v. BuildingPlacer
             // ridotto: BuildingEntrance.Enter con fade). Mai edifici assenti o
             // parziali: il prefab completo resta il vero corpo dell'edificio.
-            return PlaceLegacy(registry, parent, b, centerLocal, w, d, heights);
+            return PlaceLegacy(registry, parent, b, centerLocal, w, d, heights,
+                forceEntrance);
         }
 
         /// <summary>Percorso legacy: prefab Kenney/Quaternius pieno. Completo e
         /// robusto (edificio chiuso non enterabile): mai parziale.</summary>
         /// <param name="heights">Quote del terreno del chunk, gia' indicizzate.
         /// Se fornito, l'edificio viene sollevato di tale altezza sul terreno.</param>
+        /// <param name="forceEntrance">Lotti ibridi: porta dedicata senza
+        /// consumare il budget ordinario delle case OSM (default invariato).</param>
         private static bool PlaceLegacy(Huntix.Core.CityKitAssetRegistry registry,
             Transform parent, TileBuildingRec b, Vector3 centerLocal, float w, float d,
-            TerrainHeightField heights = null)
+            TerrainHeightField heights = null, bool forceEntrance = false)
         {
             float h;
             // isolato ~120 m: gli edifici vicini condividono stile e fascia
@@ -897,7 +904,7 @@ namespace City.OSM
             }
 
             var entranceComp = MaybeAddEntrance(parent, inst, b, baseB,
-                w, d, h, sx, sy, sz);
+                w, d, h, sx, sy, sz, forceEntrance);
 
             // Interno reale in modalita' PREFAB: ogni edificio è esplorabile.
             // L'interno si genera lazy dentro l'impronta (stesso macchinario
@@ -961,7 +968,7 @@ namespace City.OSM
         private static BuildingEntrance MaybeAddEntrance(Transform parent,
             GameObject inst, TileBuildingRec b,
             Bounds baseB, float w, float d, float h,
-            float sx, float sy, float sz)
+            float sx, float sy, float sz, bool forceEntrance = false)
         {
             // Case visitabili configurate: id OSM esplicito, NON consumano il
             // budget ordinario degli 8 edifici entryable per chunk. Così la
@@ -969,7 +976,13 @@ namespace City.OSM
             // togliere porte agli edifici che avevano già questo comportamento.
             bool visitConfigured =
                 City.Interior.Visit.VisitInteriorRegistry.IsConfigured(b.id);
-            if (!visitConfigured && enterableBudget <= 0) return null;
+            // I lotti ibridi hanno una porta dedicata e NON consumano il
+            // budget ordinario: la guardia storica resta invariata per le case
+            // OSM, avvolta solo nel controllo `forceEntrance`.
+            if (!forceEntrance)
+            {
+                if (!visitConfigured && enterableBudget <= 0) return null;
+            }
             string iType = MapInteriorType(b.t);
             // Ogni attività commerciale ha un bancone acquistabile: prima solo
             // "shop" ne aveva uno, quindi bar/concessionaria/resto città erano
@@ -1095,6 +1108,11 @@ namespace City.OSM
             entrance.naturalEntry = naturalHouse;
             entrance.entryKind = City.Interior.HouseAccess.EntryKind.MainDoor;
             entrance.buildingName = FriendlyBuildingName(iType, b.id);
+            // I lotti ibridi portano via + civico nel record sintetico: la
+            // porta mostra un nome leggibile invece di un id negativo (le case
+            // configurate vengono comunque sostituite da visitSpec.label).
+            if (!visitConfigured && !string.IsNullOrEmpty(b.nm))
+                entrance.buildingName = b.nm;
             entrance.osmId = b.id;
             // Ingresso "porta vera": niente fade e niente fallback a distanza.
             entrance.seamlessDoor = prefabFrontDoor;
@@ -1142,7 +1160,10 @@ namespace City.OSM
                     " lato=" + doorSide +
                     " trigger=" + AppDiag.Collider(trig.GetComponent<Collider>()) +
                     " pos=" + AppDiag.F(trig.transform.position));
-            if (!visitConfigured) enterableBudget--;
+            if (!forceEntrance)
+            {
+                if (!visitConfigured) enterableBudget--;
+            }
             return entrance;
         }
 

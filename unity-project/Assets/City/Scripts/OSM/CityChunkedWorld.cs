@@ -290,6 +290,9 @@ private const float TerrainPhysxTimeoutS = 15f;
             BuildingPlacer.ConfigureEnterableBudget(CityConfig.EnterableHomesPerChunk);
             ChunkBuilder.ConfigurePlacedBuildings(CityConfig.PlacedBuildingsPerChunk);
             BuildingPlacer.ConfigureFullCity(CityConfig.ShowHousesWithoutEntrance);
+            // Ibrido: opzione additiva, letta qui prima del primo chunk.
+            // Default OFF, nessun tile/geo/graph toccato.
+            HybridRoadEdgeLots.Initialize();
 
             // CRITICO: nascondi la seed city E congela il player SUBITO, prima
             // dell'attesa GPS (fino a 12s).  Senza questo la seed city e'

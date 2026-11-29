@@ -117,7 +117,7 @@ class TestCoesistenza(unittest.TestCase):
 
     def test_invarianti_fisica_e_cache(self):
         self.assertIn("CacheVersion = 5", TILE_CLIENT)
-        self.assertIn("private const int MaxEnterablePerChunk = 8", PLACER)
+        self.assertIn("public const int DefaultMaxEnterablePerChunk = 8", PLACER)
         self.assertNotIn("SceneManager.LoadScene", INSTALLER)
         self.assertNotIn("Wallet", STYLE)
         self.assertNotIn("Rarity", STYLE)

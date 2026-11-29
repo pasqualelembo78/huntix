@@ -79,7 +79,7 @@ class TestBuilderAdditivo(unittest.TestCase):
         self.assertIn('new GameObject("InternoUniversale")', BUILDER)
 
     def test_budget_e_lazy_invariati(self):
-        self.assertIn("private const int MaxEnterablePerChunk = 8", PLACER)
+        self.assertIn("public const int DefaultMaxEnterablePerChunk = 8", PLACER)
         self.assertIn("private const float LAZY_RADIUS = 30f", MANAGER)
         self.assertIn("CacheVersion = 5", TILE_CLIENT)
 
