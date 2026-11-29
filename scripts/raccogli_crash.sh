@@ -64,7 +64,7 @@ adb logcat -b crash -d > "$OUT/crash_buffer.txt" 2>&1
 
 # Log completo (limitato) + vista filtrata dei tag Huntix e dei segnali di errore.
 adb logcat -d -v threadtime 2>/dev/null | tail -20000 > "$OUT/logcat_full.txt"
-grep -aiE '\[AR\]|\[FootIK\]|\[ChunkManager\]|\[ChunkBuilder\]|\[VehicleInterior\]|\[NPCPopulator\]|\[ChunkVehiclePopulator\]|\[Building\]|FATAL|SIGSEGV|SIGABRT|SIGBUS|LOW_MEMORY|ANR|ActivityManager|Force finishing|OutOfMemory|GC overhead|tombstone|abort' \
+grep -aiE '\[AR\]|\[FootIK\]|\[ChunkManager\]|\[ChunkBuilder\]|\[VehicleInterior\]|\[NPCPopulator\]|\[ChunkVehiclePopulator\]|\[Building\]|ChunkStreamingStats|ChunkMem|\[StreamingConfig\]|FATAL|SIGSEGV|SIGABRT|SIGBUS|LOW_MEMORY|ANR|ActivityManager|Force finishing|OutOfMemory|GC overhead|tombstone|abort' \
     "$OUT/logcat_full.txt" > "$OUT/huntix_filtrato.txt" 2>&1 || true
 
 # PSS reale del processo (il "ram=/peak=" del beacon e' memoria riservata Unity,
@@ -89,6 +89,9 @@ fi
     echo
     echo "=== ULTIMO BEACON [AR] ==="
     grep -a '\[AR\]' "$OUT/huntix_filtrato.txt" | tail -3 || true
+    echo
+    echo "=== ULTIMI CHUNK / PSS ==="
+    grep -aE 'ChunkStreamingStats|ChunkMem' "$OUT/huntix_filtrato.txt" | tail -12 || true
     echo
     echo "=== TOMBSTONE DISPONIBILI ==="
     tail -20 "$OUT/tombstone_list.txt" || true

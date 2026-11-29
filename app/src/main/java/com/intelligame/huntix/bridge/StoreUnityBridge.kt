@@ -1,7 +1,12 @@
 package com.intelligame.huntix.bridge
 
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
 import com.intelligame.huntix.AppLog
 import com.intelligame.huntix.ui.IndoorActivity
 import com.intelligame.huntix.ui.POICustomPageActivity
@@ -543,6 +548,82 @@ object StoreUnityBridge {
 
     private val chunkStreamingPrefs = "huntix_chunk_streaming"
 
+    /** Diagnostica aggiuntiva (sola lettura): una riga AppLog con lo snapshot
+     *  chunk e una con il PSS vero del processo, in modo da avere in "Log disco"
+     *  gli stessi numeri di `adb shell dumpsys meminfo`. Non tocca i limiti di
+     *  streaming ne' le uova: e' solo specchio di cio' che arriva da Unity. */
+    private const val CHUNK_DIAG_INTERVAL_MS = 10_000L
+    private const val CHUNK_DIAG_MAX_AGE_MS = 60_000L
+    @Volatile private var lastChunkStatsTs = 0L
+    @Volatile private var chunkDiagSnapshot = "snapshot non ancora ricevuto"
+    private val chunkDiagHandler = Handler(Looper.getMainLooper())
+    @Volatile private var chunkDiagStarted = false
+    private val chunkDiagRunnable = object : Runnable {
+        override fun run() {
+            if (!chunkDiagStarted) return
+            try {
+                logChunkMemoryDiag()
+            } catch (e: Exception) {
+                AppLog.w(TAG, "ChunkMem diagnostica fallita: ${e.message}")
+            }
+            if (chunkDiagStarted) chunkDiagHandler.postDelayed(this, CHUNK_DIAG_INTERVAL_MS)
+        }
+    }
+
+    private fun statsSnapshot(j: JSONObject): String =
+        "loaded=" + j.optInt("loaded", 0) +
+            " built=" + j.optInt("built", 0) +
+            " pending=" + j.optInt("pending", 0) +
+            " activeBuilds=" + j.optInt("activeBuilds", 0) +
+            " tiles=" + j.optInt("tiles", 0) +
+            " maxBuilds=" + j.optInt("maxBuilds", 1) +
+            " buildRing=" + j.optInt("buildRing", 3) +
+            " unloadRing=" + j.optInt("unloadRing", 4) +
+            " budgetMs=" + j.optInt("buildBudgetMs", 0) +
+            " yieldEvery=" + j.optInt("yieldEveryBuildings", 12) +
+            " diag=" + j.optInt("diagnostics", 1)
+
+    /** PSS del processo :unity (quello che conta per l'OOM killer), non la
+     *  memoria riservata Unity del beacon `ram=/peak=`. Si scrive in AppLog solo
+     *  mentre arrivano gli stats della scena Citta': in Home non produce righe. */
+    private fun logChunkMemoryDiag() {
+        if (System.currentTimeMillis() - lastChunkStatsTs > CHUNK_DIAG_MAX_AGE_MS) return
+        val ctx = appContext() ?: return
+        val mi = Debug.MemoryInfo()
+        Debug.getMemoryInfo(mi)
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val lowMem = if (am == null) "?" else {
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            if (info.lowMemory) "1" else "0"
+        }
+        fun stat(key: String): String = try {
+            mi.getMemoryStat(key) ?: "?"
+        } catch (e: Exception) {
+            "?"
+        }
+        AppLog.i(TAG, "ChunkMem: pss=" + mi.getTotalPss() + "kB" +
+            " native=" + stat("summary.native-heap") + "kB" +
+            " dalvik=" + stat("summary.dalvik-heap") + "kB" +
+            " graphics=" + stat("summary.graphics") + "kB" +
+            " code=" + stat("summary.code") + "kB" +
+            " lowMem=" + lowMem + " | " + chunkDiagSnapshot)
+    }
+
+    @Synchronized
+    private fun startChunkMemoryDiag() {
+        if (chunkDiagStarted) return
+        chunkDiagStarted = true
+        chunkDiagHandler.postDelayed(chunkDiagRunnable, CHUNK_DIAG_INTERVAL_MS)
+    }
+
+    @Synchronized
+    private fun stopChunkMemoryDiag() {
+        chunkDiagStarted = false
+        chunkDiagHandler.removeCallbacks(chunkDiagRunnable)
+        lastChunkStatsTs = 0L
+    }
+
     /** Unity -> Android: ultimo snapshot del caricamento chunk. Solo pref
      *  dedicati: nessun inventario, progresso, veicolo o proprieta' toccati. */
     @JvmStatic
@@ -550,6 +631,7 @@ object StoreUnityBridge {
         try {
             val j = JSONObject(json)
             val ctx = appContext() ?: return
+            val riga = statsSnapshot(j)
             ctx.getSharedPreferences(chunkStreamingPrefs, android.content.Context.MODE_PRIVATE)
                 .edit()
                 .putInt("loaded", j.optInt("loaded", 0))
@@ -560,8 +642,14 @@ object StoreUnityBridge {
                 .putInt("maxBuilds", j.optInt("maxBuilds", 1))
                 .putInt("buildRing", j.optInt("buildRing", 3))
                 .putInt("unloadRing", j.optInt("unloadRing", 4))
+                .putInt("buildBudgetMs", j.optInt("buildBudgetMs", 0))
+                .putInt("yieldEveryBuildings", j.optInt("yieldEveryBuildings", 12))
+                .putInt("diagnostics", j.optInt("diagnostics", 1))
                 .putLong("ts", System.currentTimeMillis())
                 .apply()
+            chunkDiagSnapshot = riga
+            lastChunkStatsTs = System.currentTimeMillis()
+            AppLog.i(TAG, "ChunkStreamingStats: $riga")
         } catch (e: Exception) {
             AppLog.w(TAG, "onChunkStreamingStats failed: ${e.message}")
         }
@@ -605,6 +693,7 @@ object StoreUnityBridge {
         if (p.contains("diagnostics")) j.put("diagnostics",
             p.getBoolean("diagnostics", true))
         if (j.length() > 0) setChunkStreaming(j.toString())
+        startChunkMemoryDiag()
     }
 
     /** Stato lato app dello specchio (usato anche dai test diagnostici). */
@@ -617,10 +706,13 @@ object StoreUnityBridge {
         val p = ctx.getSharedPreferences(chunkStreamingPrefs,
             android.content.Context.MODE_PRIVATE)
         val j = JSONObject()
+        // Questi pref sono Int: leggerli con getLong farebbe ClassCastException.
         for (key in listOf("loaded", "built", "pending", "activeBuilds", "tiles",
-            "maxBuilds", "buildRing", "unloadRing", "ts")) {
-            if (p.contains(key)) j.put(key, p.getLong(key, 0L))
+            "maxBuilds", "buildRing", "unloadRing", "buildBudgetMs",
+            "yieldEveryBuildings", "diagnostics")) {
+            if (p.contains(key)) j.put(key, p.getInt(key, 0))
         }
+        if (p.contains("ts")) j.put("ts", p.getLong("ts", 0L))
         return j.toString()
     }
 
@@ -693,6 +785,7 @@ object StoreUnityBridge {
     @JvmStatic
     fun beginUnitySession() {
         synchronized(unitySendLock) { shuttingDown = false }
+        lastChunkStatsTs = 0L
     }
 
     /** Fine sessione Unity (BridgeActivity.onDestroy / exitMiacitta): blocca
@@ -707,6 +800,7 @@ object StoreUnityBridge {
             UnityIpc.callApp("stopLocationTracking")
         }
         stopLocationTrackingInternal()
+        stopChunkMemoryDiag()
     }
 
     /** Ferma il tracking GPS avviato con startLocationTracking (idempotente). */

@@ -82,6 +82,7 @@ class TestChunkStreamingBridge(unittest.TestCase):
         self.store = read("app/src/main/java/com/intelligame/huntix/bridge/StoreUnityBridge.kt")
         self.app_callback = read("app/src/main/java/com/intelligame/huntix/bridge/UnityAppCallback.kt")
         self.activity = read("app/src/main/java/com/intelligame/huntix/bridge/BridgeActivity.java")
+        self.raccolta = read("scripts/raccogli_crash.sh")
 
     def test_evento_unity_android_whitelistato_e_smeccato(self):
         self.assertIn('"ChunkStreamingStats"', self.ipc)
@@ -109,6 +110,40 @@ class TestChunkStreamingBridge(unittest.TestCase):
         self.assertIn('Uovo del Quartiere Vivo', self.bridge)
         self.assertIn('FeatureEggHidden', read("unity-project/Assets/City/Scripts/Game.cs"))
         self.assertIn('GrantOptimizedEgg', self.bridge)
+
+    def test_snapshot_chunk_su_applog(self):
+        self.assertIn('AppLog.i(TAG, "ChunkStreamingStats: $riga")', self.store)
+        self.assertIn('fun statsSnapshot(j: JSONObject): String', self.store)
+        for campo in ('loaded', 'built', 'pending', 'activeBuilds', 'tiles',
+                      'maxBuilds', 'buildRing', 'unloadRing', 'buildBudgetMs',
+                      'yieldEveryBuildings', 'diagnostics'):
+            self.assertIn('j.optInt("%s"' % campo, self.store)
+        self.assertIn('p.getInt(key, 0)', self.store)
+        self.assertIn('p.getLong("ts", 0L)', self.store)
+
+    def test_pss_periodico_in_applog_solo_con_stats_vive(self):
+        self.assertIn('import android.os.Debug', self.store)
+        self.assertIn('Debug.getMemoryInfo(mi)', self.store)
+        self.assertIn('mi.getTotalPss()', self.store)
+        for chiave in ('summary.native-heap', 'summary.dalvik-heap',
+                       'summary.graphics', 'summary.code'):
+            self.assertIn('stat("%s")' % chiave, self.store)
+        self.assertIn('"ChunkMem: pss="', self.store)
+        self.assertIn('CHUNK_DIAG_MAX_AGE_MS', self.store)
+        self.assertIn('CHUNK_DIAG_INTERVAL_MS', self.store)
+        self.assertIn('startChunkMemoryDiag()', self.store)
+        self.assertIn('stopChunkMemoryDiag()', self.store)
+
+    def test_raccolta_crash_include_chunk_e_pss(self):
+        self.assertTrue('ChunkStreamingStats|ChunkMem|' in self.raccolta)
+        self.assertIn('ULTIMI CHUNK / PSS', self.raccolta)
+        self.assertIn('meminfo.txt', self.raccolta)
+
+    def test_diagnostica_non_tocca_default_nemmeno_uova(self):
+        self.assertIn('private val chunkStreamingPrefs = "huntix_chunk_streaming"', self.store)
+        self.assertIn('lastChunkStatsTs = 0L', self.store)
+        self.assertNotIn('GrantOptimizedEgg', self.store)
+        self.assertNotIn('chunk_streaming_optimized', self.store)
 
 
 if __name__ == "__main__":
