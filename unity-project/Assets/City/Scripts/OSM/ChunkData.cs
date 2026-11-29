@@ -44,6 +44,19 @@ namespace City.OSM
 
         public static string KeyOf(Vector2Int c) => $"C_{c.x:0000}_{c.y:0000}";
 
+        /// <summary>Prefisso delle mesh create a runtime dai chunk. Solo queste
+        /// vengono distrutte nello scarico: le mesh dei prefab restano intatte.
+        /// Marcarle alla nascita evita di dover indovinare dal tipo di GameObject
+        /// (terreno, strade, marciapiedi, deck, parchi) a ogni unload.</summary>
+        internal const string RuntimeMeshPrefix = "chunk_";
+
+        internal static bool IsRuntimeMesh(Mesh mesh)
+        {
+            string n = mesh != null ? mesh.name : null;
+            return !string.IsNullOrEmpty(n) &&
+                n.StartsWith(RuntimeMeshPrefix, System.StringComparison.Ordinal);
+        }
+
         /// <summary>
         /// LOD 0: tutto visibile (vicino). 1: natura off, collider edifici off.
         /// 2: solo terreno + strade. I marciapiedi seguono gli edifici ma il
@@ -218,7 +231,43 @@ namespace City.OSM
             _buildingRenderers = null;
             _buildingShadowModes = null;
             if (root != null)
+            {
+                // Le mesh dei chunk sono create a runtime: Object.Destroy(root)
+                // distrugge i GameObject ma NON libera la memoria nativa delle
+                // mesh finche' non gira UnloadUnusedAssets. Con 49 chunk scaricati
+                // in rapidita' (guida/teleport) era il picco RAM che uccideva
+                // l'app su Android. Qui tagliamo il riferimento e distruggiamo
+                // subito le mesh marcate con RuntimeMeshPrefix, senza toccare
+                // quelle condivise dai prefab. L'HashSet evita di distruggere due
+                // volte la stessa mesh quando e' usata sia da MeshFilter sia da
+                // MeshCollider (terreno, asfalto e marciapiedi).
+                var owned = new System.Collections.Generic.HashSet<Mesh>();
+                var filters = root.GetComponentsInChildren<MeshFilter>(true);
+                for (int i = 0; i < filters.Length; i++)
+                {
+                    var f = filters[i];
+                    if (f == null) continue;
+                    Mesh m = f.sharedMesh;
+                    if (IsRuntimeMesh(m) && owned.Add(m))
+                    {
+                        f.sharedMesh = null;
+                        Object.Destroy(m);
+                    }
+                }
+                var cols = root.GetComponentsInChildren<MeshCollider>(true);
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    var c = cols[i];
+                    if (c == null) continue;
+                    Mesh m = c.sharedMesh;
+                    if (IsRuntimeMesh(m) && owned.Add(m))
+                    {
+                        c.sharedMesh = null;
+                        Object.Destroy(m);
+                    }
+                }
                 Object.Destroy(root);
+            }
             // Object.Destroy e' DIFFERITO a fine frame: fino ad allora i
             // riferimenti C# restano "validi" e la build in volo poteva
             // continuare a scriverci dentro (NRE durante la guida). Azzerarli

@@ -43,6 +43,9 @@ object UnityIpc {
         // (preferenza + telemetria) e ripristinato in setMode.
         "CityPerfTierChanged",
         "AltTouchChanged", "WorldModeChanged", "HybridLotsChanged", "VehicleMountChanged",
+        // Edifici reali differenziati della città viva (kit CC0): Android ne
+        // diventa proprietario e li rimanda a Unity in openUnityActivity.
+        "CityLivingBuildingsChanged",
         "MenuAnimationChanged", "QaConsoleChanged",
         "NpcCompanionChanged", "CompanionRecruited", "CompanionEggSpotted",
         "ActivityLogEvent",
@@ -88,6 +91,9 @@ object UnityIpc {
         // girare nel processo app perche' li' vivono i pref dedicati del mirror
         // (nessun tocco a profilo/inventario/veicoli/proprieta').
         "WorldStreamingReady", "WorldSectorChanged",
+        // Chunk streaming ottimizzato: statistiche caricamento (Unity -> app),
+        // specchio in pref dedicati, nessun tocco a profilo/inventario.
+        "ChunkStreamingStats",
         "CityStateSync", "CityStateCheck", "GrowthStateSync", "GiftClaimed"
     )
 

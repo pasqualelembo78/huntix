@@ -210,6 +210,13 @@ namespace Huntix.Core
             OnEvent("TileCacheCleared|" + (string.IsNullOrEmpty(json) ? "{}" : json));
         }
 
+        /// <summary>Android -> Unity: limiti dello streaming chunk a caldo
+        /// (build simultanee, budget, anelli, step edifici, diagnostica).</summary>
+        public void setChunkStreaming(string json)
+        {
+            OnEvent("setChunkStreaming|" + (string.IsNullOrEmpty(json) ? "{}" : json));
+        }
+
         /// <summary>Android → Unity: attiva/disattiva il profilo adattivo e
         /// passa il livello qualita' scelto nell'app, senza nuove preferenze.</summary>
         public void setAdaptivePerformance(string json)
@@ -363,6 +370,10 @@ namespace Huntix.Core
                     break;
                 case "setAdaptivePerformance":
                     HandleSetAdaptivePerformance(jsonData);
+                    break;
+                case "setChunkStreaming":
+                    if (City.OSM.ChunkManager.Instance != null)
+                        City.OSM.ChunkManager.Instance.ApplyStreamingSettings(jsonData);
                     break;
             }
         }
@@ -578,6 +589,18 @@ namespace Huntix.Core
                     bool on = hybridLots.Groups[1].Value == "true";
                     City.OSM.HybridRoadEdgeLots.RestoreFromAndroid(on);
                     Debug.Log("[GameManager] lotti ibridi ripristinati da Android: " + on);
+                }
+
+                // EDIFICI REALI: nuova opzione della città viva, Android e'
+                // il proprietario della preferenza. Ripristino passivo, senza
+                // eventi di ritorno e senza uova duplicate.
+                var cityLivingBuildings = System.Text.RegularExpressions.Regex.Match(
+                    json, "\"cityLivingBuildings\"\\s*:\\s*(true|false)");
+                if (cityLivingBuildings.Success)
+                {
+                    bool on = cityLivingBuildings.Groups[1].Value == "true";
+                    City.OSM.CityLivingBuildings.RestoreFromAndroid(on);
+                    Debug.Log("[GameManager] edifici reali ripristinati da Android: " + on);
                 }
 
                 var match = System.Text.RegularExpressions.Regex.Match(json, "\"mode\"\\s*:\\s*\"([^\"]+)\"");

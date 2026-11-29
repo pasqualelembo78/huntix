@@ -122,6 +122,12 @@ class UnityAppCallback : IUnityCallback.Stub() {
                     ""
                 }
                 "getDeviceMemoryInfo" -> StoreUnityBridge.getDeviceMemoryInfo()
+                // ── Chunk streaming: impostazioni a caldo + specchio statistiche.
+                "setChunkStreaming" -> {
+                    StoreUnityBridge.setChunkStreaming(a.optString(0, "{}"))
+                    ""
+                }
+                "getChunkStreamingStatus" -> StoreUnityBridge.getChunkStreamingStatus()
 
                 // ── Snapshot città (uova della crescita incluse) ──
                 "getCityStateSync" -> StoreUnityBridge.getCityStateSync()

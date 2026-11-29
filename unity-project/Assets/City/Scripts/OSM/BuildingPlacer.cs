@@ -695,6 +695,26 @@ namespace City.OSM
 
             if (legacyVillaStretchDress && !customExterior) h = Mathf.Max(h, GrandVillaHeight);
             GameObject prefab = customPrefab;
+            string variantKind = null;
+            string variantInterior = null;
+
+            // CITTÀ VIVA: edifici reali differenziati dal kit CC0 (bar,
+            // pizzeria, scuola, ospedale, cinema, officina, autorimessa...).
+            // Innesto ADDITIVO prima del vecchio kit Kenney/Quaternius: se
+            // l'opzione e' disattivata o il prefab manca, il percorso storico
+            // resta identico. Le case configurate sono gia' protette da
+            // customPrefab e non vengono mai sostituite qui.
+            if (prefab == null)
+            {
+                GameObject variant = null;
+                if (CityLivingBuildings.TryPick(b, out variantKind,
+                        out variantInterior, out variant) && variant != null)
+                {
+                    prefab = variant;
+                    prefabVia = "CityLiving:" + variantKind;
+                    h = CityLivingBuildings.SuggestedHeight(variantKind, w, d, h);
+                }
+            }
 
             // Edifici senza guscio dedicato: prima si prova il kit high-quality
             // Quaternius (facciate gia' texturizzate, piu' belle dei prefab
@@ -904,7 +924,10 @@ namespace City.OSM
             }
 
             var entranceComp = MaybeAddEntrance(parent, inst, b, baseB,
-                w, d, h, sx, sy, sz, forceEntrance);
+                w, d, h, sx, sy, sz, forceEntrance, variantInterior);
+            if (entranceComp != null && !string.IsNullOrEmpty(variantKind) &&
+                !City.Interior.Visit.VisitInteriorRegistry.IsConfigured(b.id))
+                entranceComp.buildingName = CityLivingBuildings.Label(variantKind, b.id);
 
             // Interno reale in modalita' PREFAB: ogni edificio è esplorabile.
             // L'interno si genera lazy dentro l'impronta (stesso macchinario
@@ -921,7 +944,7 @@ namespace City.OSM
             {
                 var gen = inst.AddComponent<City.Interior.InteriorGenerator>();
                 gen.PreparePrefabExterior(
-                    MapInteriorType(b.t),
+                    string.IsNullOrEmpty(variantInterior) ? MapInteriorType(b.t) : variantInterior,
                     w, d, h,
                     entranceComp.shop,
                     box);
@@ -945,6 +968,12 @@ namespace City.OSM
                     " preserve=" + preserve +
                     " via=" + prefabVia + " path=" + AppDiag.Path(inst.transform));
             }
+            // Riflesso della caccia alle uova: il primo edificio reale di
+            // ogni tipologia lascia un uovo con posizione testuale e GPS
+            // (canale FeatureEggHidden gia' whitelistato su Android).
+            if (!string.IsNullOrEmpty(variantKind))
+                CityLivingBuildings.NoteSpawned(variantKind, b, inst.transform.position);
+
             OsmDiag.LogDebug("[Building][Done] id=" + b.id + " scale=" + sx.ToString("F2") +
                 "x" + sy.ToString("F2") + "x" + sz.ToString("F2") +
                 " bounds=" + baseB.size.ToString("F2") +
@@ -968,7 +997,8 @@ namespace City.OSM
         private static BuildingEntrance MaybeAddEntrance(Transform parent,
             GameObject inst, TileBuildingRec b,
             Bounds baseB, float w, float d, float h,
-            float sx, float sy, float sz, bool forceEntrance = false)
+            float sx, float sy, float sz, bool forceEntrance = false,
+            string forcedInterior = null)
         {
             // Case visitabili configurate: id OSM esplicito, NON consumano il
             // budget ordinario degli 8 edifici entryable per chunk. Così la
@@ -983,7 +1013,8 @@ namespace City.OSM
             {
                 if (!visitConfigured && enterableBudget <= 0) return null;
             }
-            string iType = MapInteriorType(b.t);
+            string iType = string.IsNullOrEmpty(forcedInterior)
+                ? MapInteriorType(b.t) : forcedInterior;
             // Ogni attività commerciale ha un bancone acquistabile: prima solo
             // "shop" ne aveva uno, quindi bar/concessionaria/resto città erano
             // "quattro mura". Ora tutti i negozi walk-in hanno cassa e uova.

@@ -96,10 +96,19 @@ namespace City.Environment
                     Vector3 dir = seg / len;
                     // normale del lato sinistro della strada
                     Vector3 side = new Vector3(-dir.z, 0f, dir.x);
+                    // La carreggiata NON e' larga 1.8 m: residential e' 6 m,
+                    // primary 10 m. Il vecchio offset fisso (SIDEWALK_W+0.55)
+                    // piazzava panchine e cestini SULL'ASFALTO. Ora il punto
+                    // e' al centro del marciapiede reale disegnato dal
+                    // RoadRenderer: meta carreggiata + gap cordolo + meta
+                    // marciapiede, con lo stesso gap (0.15f) del renderer.
+                    float roadHalf = RoadRenderer.RoadWidth(road.hw) * 0.5f;
+                    float curbGap = 0.15f;
+                    float sidewalkOffset = roadHalf + curbGap + SIDEWALK_W * 0.5f;
 
                     for (float t = 15f; t < len - 6f; t += 32f)
                     {
-                        Vector3 p = a + dir * t + side * (SIDEWALK_W + 0.55f);
+                        Vector3 p = a + dir * t + side * sidewalkOffset;
                         if (!FarFromDoors(p, portaPos)) continue;
                         p.y = Y_SIDEWALK + GroundY(chunk, p);
                         points.Add(p);
@@ -380,6 +389,26 @@ namespace City.Environment
 
             Tag(go, kind, title, action);
             Attach(parent, go);
+
+            // CITTÀ VIVA (Fase 2): un piccolo oggetto REALE degli asset FREE
+            // accanto all'insegna (menu/stampellato). Solo sui POI solidi,
+            // spostato di lato rispetto alla porta e senza collider, quindi
+            // l'ingresso resta percorribile come prima.
+            if (solid && (kind == InteractableProp.Kind.Cafe ||
+                          kind == InteractableProp.Kind.Pharmacy))
+            {
+                try
+                {
+                    City.Interior.Living.StoreAssetDecorator.PlaceExteriorProp(
+                        parent, pos, rot,
+                        kind == InteractableProp.Kind.Pharmacy);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[CityLiving] prop esterno non caricato: " +
+                        e.Message);
+                }
+            }
         }
 
         // ── helper ──────────────────────────────────────────────

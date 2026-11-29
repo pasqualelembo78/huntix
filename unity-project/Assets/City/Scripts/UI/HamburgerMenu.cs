@@ -36,6 +36,7 @@ namespace City.UI
         private Text _touchLabel;
         private Text _worldLabel;
         private Text _hybridLabel;
+        private Text _cityLivingLabel;
         private Text _menuAnimLabel;
         private Text _qaConsoleLabel;
         private Text _openSourceLabel;
@@ -279,6 +280,7 @@ namespace City.UI
             if (idx == 8) _touchLabel = lbl;
             if (idx == 9) _worldLabel = lbl;
             if (idx == 24) _hybridLabel = lbl;
+            if (idx == 25) _cityLivingLabel = lbl;
             if (idx == 10) _menuAnimLabel = lbl;
             if (idx == 11) _qaConsoleLabel = lbl;
             if (idx == 12) _openSourceLabel = lbl;
@@ -421,7 +423,9 @@ namespace City.UI
 
         private void BuildSettingsPanel()
         {
-            _settingsPanel = MakeSubPanel("SettingsPanel", 700f, 1240f);
+            // 17 righe da 74 px + nota in calce: il pannello cresce con la
+            // nuova voce "Edifici reali" senza comprimere le precedenti.
+            _settingsPanel = MakeSubPanel("SettingsPanel", 700f, 1370f);
             AddHeader(_settingsPanel, "IMPOSTAZIONI E STRUMENTI");
             var rows = new List<MenuEntry>
             {
@@ -446,6 +450,7 @@ namespace City.UI
                 new MenuEntry("Input touch: Huntix", 8, () => ToggleTouch()),
                 new MenuEntry("Mondo: Reale", 9, () => ToggleWorldMode()),
                 new MenuEntry("Lotti ibridi: Off", 24, () => ToggleHybridLots()),
+                new MenuEntry("Edifici reali: On", 25, () => ToggleCityLivingBuildings()),
                 new MenuEntry("Animazione menu: Huntix", 10, () => ToggleMenuAnimation()),
                 new MenuEntry("Console QA: Off", 11, () => ToggleQaConsole()),
                 new MenuEntry("Opzioni audit open source: Off", 12, () => ToggleOpenSourceAll()),
@@ -470,7 +475,7 @@ namespace City.UI
             note.rectTransform.anchorMin = new Vector2(0f, 1f);
             note.rectTransform.anchorMax = new Vector2(1f, 1f);
             note.rectTransform.pivot = new Vector2(0f, 1f);
-            note.rectTransform.anchoredPosition = new Vector2(20f, -1040f);
+            note.rectTransform.anchoredPosition = new Vector2(20f, -1290f);
             note.rectTransform.sizeDelta = new Vector2(-40f, 46f);
         }
 
@@ -549,6 +554,7 @@ namespace City.UI
             RefreshTouchLabel();
             RefreshWorldLabel();
             RefreshHybridLabel();
+            RefreshCityLivingLabel();
             RefreshMenuAnimLabel();
             RefreshQaConsoleLabel();
             RefreshOpenSourceLabel();
@@ -655,6 +661,23 @@ namespace City.UI
             City.OSM.HybridRoadEdgeLots.SetEnabled(
                 !City.OSM.HybridRoadEdgeLots.Enabled, true);
             RefreshHybridLabel();
+        }
+
+        // ---- edifici reali differenziati (kit CC0) ----
+
+        private void RefreshCityLivingLabel()
+        {
+            if (_cityLivingLabel == null) return;
+            _cityLivingLabel.text = "Edifici reali: " +
+                (City.OSM.CityLivingBuildings.Enabled ? "On" : "Off");
+        }
+
+        private void ToggleCityLivingBuildings()
+        {
+            if (UIManager.Instance == null) return;
+            City.OSM.CityLivingBuildings.SetEnabled(
+                !City.OSM.CityLivingBuildings.Enabled, true);
+            RefreshCityLivingLabel();
         }
 
         // ---- animazione ingresso menu (Zone Zero, MIT) ----

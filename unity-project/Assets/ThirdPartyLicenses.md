@@ -121,10 +121,15 @@ di conversione locale; nessun suo codice è stato copiato nel progetto.
 
 ### Asset di interni valutati (importati o esclusi)
 
-- **A — DOLLHOUSE - FREE** (FForgeWorks, https://assetstore.unity.com/packages/3d/props/interior/dollhouse-free-modular-low-poly-interiors-furniture-room-kit-411314):
-  download solo con account Unity Asset Store, nessun URL anonimo; **non
-  scaricato**, nessun bypass. Autore Unity 6000.4.2 > 2022.3, compatibilità
-  non verificabile.
+- **A — DOLLHOUSE - FREE** (ForgeWorks, https://assetstore.unity.com/packages/3d/props/interior/dollhouse-free-modular-low-poly-interiors-furniture-room-kit-411314):
+  **scaricato e importato il 29/11/2026** dal My Assets dell'account Unity
+  dell'utente, sotto **Standard Unity Asset Store EULA**
+  (https://unity.com/legal/as-terms). Sorgenti in
+  `Assets/LowPolyInteriorsFree/` (342 prefab, 322 FBX, materiali e texture);
+  dieci prefab selezionati sono esposti in
+  `Assets/Resources/CityLiving/Dollhouse/` con GUID propri. L'Editor script
+  `LPI_Pipeline.cs` riconverte i materiali Built-in in URP all'apertura del
+  progetto; nessun asset sorgente viene modificato.
 - **B — House Interior - Free** (nappin, https://assetstore.unity.com/packages/3d/props/interior/house-interior-free-258782):
   stesso blocco account; **non scaricato** (autore 2021.3.45, verosimilmente
   compatibile ma non verificato).
@@ -263,28 +268,72 @@ provenienza storica; i file FBX non sono più nel progetto né nel player.
   guscio procedurale condiviso. I materiali vengono clonati a runtime per la
   conversione URP, senza alterare i file sorgente.
 
-## Città viva — asset FREE opzionali (29/11/2026)
+## Città viva — asset FREE importati (29/11/2026)
 
-I tre asset qui sotto sono **opzionali**: il codice li carica da
-`Resources/CityLiving/` se l'utente li importa dal proprio account Unity
-(Package Manager → My Assets), altrimenti usa fallback procedurali già
-presenti nel progetto. **Nessun file di questi asset è redistribuito nel
-repository o nell'APK generato da questo repository.**
+I quattro asset qui sotto sono stati **acquistati e scaricati il 29/11/2026 dal My
+Assets dell'account Unity dell'utente** (Intelligame / lembopasquale78@gmail.com)
+e importati nella copia locale del progetto, sotto **Standard Unity Asset Store
+EULA** (https://unity.com/legal/as-terms). L'EULA permette l'uso come contenuto
+del gioco (compreso l'APK generato localmente), ma non la rivendita o la
+redistribuzione dei sorgenti: per questo i `.unitypackage` e i file sorgente
+**non vengono committati** e chi clona deve importarli con il proprio account.
+Il codice mantiene i fallback procedurali già presenti se l'import e' assente.
 
-- **DOLLHOUSE FREE** — ForgeWorks, Unity Asset Store
-  (https://assetstore.unity.com/packages/3d/props/interior/dollhouse-free-131153),
-  **Standard Unity Asset Store EULA** (https://unity.com/legal/as-terms).
-  Circa 300 modelli di arredi interni, materiali/atlas condivisi.
-  Usato solo se importato in `Assets/Resources/CityLiving/Dollhouse/`.
-  Il codice non copia né modifica i sorgenti: istanzia i prefab a runtime.
-- **City Traffic Lights Pack** — Tarbo Studios, Unity Asset Store
-  (https://assetstore.unity.com/packages/3d/props/industrial/city-traffic-lights-pack-176064),
-  **Standard Unity Asset Store EULA**. 32 prefab modulari di semafori.
-  Cartella attesa: `Assets/Resources/CityLiving/Traffic/`.
-- **Wooden Park Bench** — NobleSavageLLC, Unity Asset Store
-  (https://assetstore.unity.com/packages/3d/props/outdoor/wooden-park-bench-122185),
-  **Standard Unity Asset Store EULA**. Panchina in legno con texture 1K.
-  Cartella attesa: `Assets/Resources/CityLiving/Bench/`.
+- **DOLLHOUSE FREE** — ForgeWorks, Unity Asset Store, id `411314`
+  (https://assetstore.unity.com/packages/package/411314).
+  Sorgenti: `Assets/LowPolyInteriorsFree/` (342 prefab, 322 FBX, materiali,
+  texture, script Editor `LPI_Pipeline.cs` di riconversione URP).
+  Wrapper: `Assets/Resources/CityLiving/Dollhouse/` (10 arredi con GUID propri).
+- **City Traffic Lights Pack [FREE]** — Tarbo Studios, Unity Asset Store,
+  id `154053` (https://assetstore.unity.com/packages/package/154053).
+  Sorgenti: `Assets/Tarbo-CITY-TrafficLights/` (prefab binari 5.6 + FBX).
+  Wrapper: `Assets/Resources/CityLiving/Traffic/` (1 semaforo con GUID proprio).
+- **Wooden Park Bench** — NobleSavageLLC, Unity Asset Store, id `348356`
+  (https://assetstore.unity.com/packages/package/348356).
+  Sorgenti: `Assets/WoodenParkBench/`.
+  Wrapper: `Assets/Resources/CityLiving/Bench/` (1 panchina con GUID proprio).
+- **Cartoon City FREE** — ithappy, Unity Asset Store, id `328170`
+  (https://assetstore.unity.com/packages/package/328170).
+  Sorgenti: `Assets/ithappy/Cartoon_City_Free/` (43 MB di FBX, texture, prefab,
+  materiali). I tre `.unitypackage` annidati per URP/HDRP non sono stati importati.
+  Wrapper: `Assets/Resources/CityLiving/Cartoon/{Buildings,Props}/` (4 palazzi e
+  5 arredi con GUID propri). Fontane e fermate appaiono in parchi/incroci OSM
+  in modo deterministico, senza collider né luci.
+- **KCISA — Olympic Park Handball Stadium** — KCISA, Unity Asset Store,
+  id `288707`
+  (https://assetstore.unity.com/packages/3d/props/kcisa-olympic-park-handball-stadium-288707).
+  Sorgenti: `Assets/HandballStadium/` (prefabs, mesh, materials, scenes, texture).
+  Del pacchetto da 5,6 GB sono stati importati solo 42 prefab, 41 materiali e
+  86 texture BC/AO/MT (~522 MB). I 42 prefab in
+  `Assets/Resources/EventVenues/KcisaStadium/` sono gli unici inclusi nella
+  build. `KcisaStadiumBuilder.cs` riproduce i transform della scena `Demo_SKS`.
+  La pagina Store dichiara il pacchetto compatibile solo con Built-in:
+  `VenueMaterials.Apply` converte i materiali a URP/Lit senza toccare i sorgenti.
+  Per l'uso commerciale l'autore richiede di citare l'Olympic Park come fonte.
+  Riflesso uova: `stadio-ingresso-kcisa` e `stadio-tribuna-kcisa` sul canale
+  `FeatureEggHidden` → `EggCapturedInCity`.
+- **Retro Diner - Stylized 3D Restaurant Environment (URP)** — AjdinJusic,
+  Unity Asset Store, id `391942` (https://assetstore.unity.com/packages/package/391942).
+  Sorgenti: `Assets/RetroDiner/` (21 prefab, 21 FBX, 17 texture; 29,9 MB).
+  Wrapper: `Assets/Resources/CityLiving/Shops/RetroDiner/` (10 arredi).
+- **Fast Food Restaurant Kit** — Brick Project Studio, Unity Asset Store,
+  id `239419` (https://assetstore.unity.com/packages/package/239419).
+  Sorgenti: `Assets/Brick Project Studio/` (186 prefab, 81 texture, 17 FBX;
+  108,6 MB). Script, PDF e scene del pacchetto non sono stati importati.
+  Wrapper: `Assets/Resources/CityLiving/Shops/FastFood/` (10 arredi).
+- **Stylized Cozy Tavern** — Unity Asset Store, id `394336`
+  (https://assetstore.unity.com/packages/package/394336).
+  Sorgenti: `Assets/Low Poly Tarvern Pack/` (35 prefab; 3,5 MB).
+  Wrapper: `Assets/Resources/CityLiving/Shops/Tavern/` (10 arredi).
 
-L'utente è responsabile dell'importazione e dell'adesione all'EULA di
-ciascun asset. Huntix non include sorgenti, mesh o texture di questi pack.
+I tre kit dichiarano compatibilità Built-in: `VenueMaterials.Apply` li converte
+a URP/Lit a runtime senza modificare i sorgenti. La farmacia non ha un asset
+free completo: `StoreAssetDecorator` usa i moduli DOLLHOUSE FREE già presenti
+(frigo/scaffale/armadio) e l'esterno OSM/Cartoon City.
+
+Gli script di gioco istanziano solo i prefab wrapper a runtime, senza copiare o
+modificare i sorgenti. `Packages/manifest.json` e `Assets/AddressableAssetsData/
+link.xml` sono invariati: il `manifest.json` del pacchetto Traffic e' stato
+escluso dall'import. Riflesso uova: `store-asset->dollhouse|traffic|bench|
+cartoon|diner-store|fastfood-store|tavern-store|farmacia-store`, cattura via
+`EggCapturedInCity`, evento `FeatureEggHidden`.

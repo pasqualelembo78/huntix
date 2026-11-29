@@ -527,3 +527,47 @@ FORCE_UNITY_AAR=1 ./build_release.sh --auto`:
 
 La build non ha introdotto errori di compilazione C# nuovi. La verifica su
 device resta non eseguita (punto 16).
+
+---
+
+## Aggiornamento 29/11/2026 — risolto il punto A
+
+Questo report e' storico: la riga A ("non scaricato") non e' piu' attuale.
+DOLLHOUSE FREE (id Store 411314) e' stato acquistato e importato il 29/11/2026
+dall'account Unity dell'utente, insieme a City Traffic Lights Pack (154053),
+Wooden Park Bench (348356) e Cartoon City FREE (328170), sotto Standard Unity
+Asset Store EULA. I sorgenti
+non sono committati; i prefab wrapper in `Assets/Resources/CityLiving/` e i
+fallback procedurali restano additivi. Dettagli in `THIRD_PARTY_NOTICES.md` e
+`unity-project/Assets/ThirdPartyLicenses.md`.
+
+---
+
+## Aggiornamento 29/11/2026 (sera) — stadio reale e locali visitabili
+
+- **Stadio**: il vecchio impianto CC0 con dieci figure che giravano in
+  circolo è stato sostituito da **KCISA Olympic Park Handball Stadium**
+  (id Store `288707`). `KcisaStadiumBuilder.cs` istanzia i **42 prefab reali**
+  con i transform esatti della scena `Demo_SKS`, caricati da
+  `Assets/Resources/EventVenues/KcisaStadium/`. I materiali Built-in vengono
+  convertiti a URP/Lit una tantum da `VenueMaterials.Apply`. Nessun giocatore
+  animato nello stadio; le uova posizionali sono
+  `stadio-ingresso-kcisa` e `stadio-tribuna-kcisa`.
+- **Bar/ristoranti/farmacia**: importati i kit FREE Retro Diner (`391942`),
+  Fast Food Restaurant Kit (`239419`) e Stylized Cozy Tavern (`394336`),
+  30 wrapper prefab reali in `Assets/Resources/CityLiving/Shops/`.
+  `StoreAssetDecorator.cs` arreda il solo `Floor_0` in modo additivo; per la
+  farmacia (nessun asset completo gratis trovato) si usano i moduli
+  DOLLHOUSE FREE già presenti. `PropSpawner.cs` aggiunge un piccolo prop
+  reale accanto all'insegna, spostato di lato e senza collider: la porta
+  resta percorribile. Le uova `diner-store`, `fastfood-store`,
+  `tavern-store`, `farmacia-store` viaggiano sul solito canale
+  `FeatureEggHidden` → `EggCapturedInCity`.
+- **Verifiche**: `cscheck` OK (217 warning storiche, 0 errori), 430 test
+  statici Unity superati, `TileClient.CacheVersion` ancora **5**,
+  `manifest.json`/`link.xml` invariati.
+- **Build finale**: AAR Unity **435 MB** (era 179 MB) e APK firmato
+  **556.203.979 byte (531 MiB)**, zipalign + apksigner, certificato
+  `CN=Huntix`. L'APK contiene 2.684 voci in `assets/bin/Data`.
+- Artefatti riscritti da Unity (`link.xml.meta`, `PlayerHero.prefab`,
+  `PlayerLocomotion.controller`) ripristinati a `HEAD`. Nessun commit eseguito.

@@ -255,7 +255,8 @@ namespace City.Events
             sim.Begin();
             GrantEggs(s);
             if (s.Spec != null && UIManager.Instance != null)
-                UIManager.Instance.ShowToast(s.Spec.name + " — " + s.Spec.city);
+                UIManager.Instance.ShowToast(s.Spec.name + " — " + s.Spec.city +
+                    (s.Kind == VenueKind.Stadio ? " · stadio KCISA" : ""));
         }
 
         private static GameObject Place(GameObject root, string folder, string name,
@@ -274,23 +275,6 @@ namespace City.Events
             go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
             go.transform.localScale = Vector3.one * scale;
             VenueMaterials.Apply(go);
-            return go;
-        }
-
-        /// <summary>Giocatori ANIMATI: si riutilizza l'eroe già rigged del
-        /// progetto (Animator con controller Mixamo), non una figurina statica.
-        /// Il prefab contiene solo Animator e modello: nessun CharacterController,
-        /// nessun collider e nessuno script di gameplay. Fallback CC0 se assente.</summary>
-        private static GameObject SpawnPlayer(GameObject root, Vector3 local, float yaw)
-        {
-            var hero = Resources.Load<GameObject>("PlayerHero");
-            if (hero == null)
-                return Place(root, "people", "PlayerFigure", local, yaw, 1f);
-            var go = Instantiate(hero, root.transform);
-            go.name = "GiocatoreAnimato";
-            go.transform.localPosition = local;
-            go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            go.transform.localScale = Vector3.one;
             return go;
         }
 
@@ -321,6 +305,20 @@ namespace City.Events
 
         private void BuildStadium(GameObject root, VenueSimulation sim)
         {
+            // Stadio REALE: prefab e transform della scena Demo_SKS inclusa
+            // nell'asset KCISA 288707. Niente giocatori animati in circolo e
+            // nessuna palla che rimbalza fra due figurine: la partita resta
+            // uno stato/evento (VenueSimulation), non una corsa di manichini.
+            int real = KcisaStadiumBuilder.Build(root.transform);
+            if (real > 0)
+            {
+                OsmDiag.Log("[VenueDirector] stadio KCISA attivo: " + real + " pezzi reali");
+                return;
+            }
+
+            // Fallback CC0 solo se l'asset Store non e' stato importato.
+            // Anche qui nessun giocatore in circolo: il comportamento del
+            // vecchio stadio non torna ne' con l'asset ne' senza.
             Place(root, "stadium", "Pitch", new Vector3(0, 0.02f, 0), 0f, 1f);
             Place(root, "stadium", "FullSizeOpenNetSoccerGoal", new Vector3(52.5f, 0, 0), 90f, 1f);
             Place(root, "stadium", "FullSizeOpenNetSoccerGoal", new Vector3(-52.5f, 0, 0), -90f, 1f);
@@ -342,25 +340,6 @@ namespace City.Events
             Place(root, "stadium", "SixSeatTeamDugout", new Vector3(0, 0, 36f), 180f, 1f);
             Place(root, "stadium", "GroundEntranceTicketBooth", new Vector3(-92f, 0, 0), 90f, 1f);
             Place(root, "stadium", "TripodEntranceTurnstile", new Vector3(-86f, 0, 0), 90f, 1f);
-            // Spogliatoi: gli stessi oggetti del vecchio internale, ora con uova.
-            Place(root, "stadium", "OpenVentilatedKitLocker", new Vector3(70f, 0, -42f), 0f, 1f);
-            Place(root, "stadium", "ThreePlaceTeamBench", new Vector3(73f, 0, -42f), 0f, 1f);
-            Place(root, "stadium", "FreestandingShowerColumn", new Vector3(76f, 0, -42f), 0f, 1f);
-            var ball = Place(root, "stadium", "FacetedPanelSoccerBall", new Vector3(0, 0.12f, 0), 0f, 1f);
-            sim.Ball = ball != null ? ball.transform : null;
-
-            int players = 10;
-            for (int i = 0; i < players; i++)
-            {
-                var go = SpawnPlayer(root, new Vector3(24f, 0, 0), 0f);
-                sim.AddActor(go, false, i, players);
-            }
-            for (int i = 0; i < 8; i++)
-            {
-                string prefab = i % 2 == 0 ? "SeatedFigure" : "SeatedOldFigure";
-                Place(root, "people", prefab,
-                    new Vector3(-48f + i * 14f, 1.2f, 41f), 180f, 1f);
-            }
         }
 
         private void BuildRacecourse(GameObject root, VenueSimulation sim)
@@ -417,8 +396,13 @@ namespace City.Events
             Game g = Game.Instance;
             if (s.Kind == VenueKind.Stadio)
             {
-                g.GrantCompanionEgg("stadio-spogliatoio", "Uovo nello spogliatoio",
-                    s.Center + new Vector3(73f, 0.6f, -42f), "stadio→spogliatoio");
+                // Riflesso uova dello stadio KCISA: ingresso e gradinata,
+                // posizioni reali del modello importato. Stesso canale
+                // FeatureEggHidden → EggCapturedInCity del bridge Android.
+                g.GrantCompanionEgg("stadio-ingresso-kcisa", "Uovo all'ingresso dello stadio",
+                    s.Center + new Vector3(53f, 0.6f, -6f), "stadio→ingresso KCISA");
+                g.GrantCompanionEgg("stadio-tribuna-kcisa", "Uovo in tribuna",
+                    s.Center + new Vector3(-22.8f, 0.6f, 22.2f), "stadio→tribuna KCISA");
             }
             else
             {

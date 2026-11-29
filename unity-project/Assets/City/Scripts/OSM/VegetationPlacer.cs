@@ -150,7 +150,7 @@ namespace City.OSM
                 else { tris.Add(0); tris.Add(i); tris.Add(i + 1); }
             }
 
-            var mesh = new Mesh { name = "Parco" };
+            var mesh = new Mesh { name = ChunkData.RuntimeMeshPrefix + "parco" };
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
@@ -207,6 +207,8 @@ namespace City.OSM
                         bench.transform.position = pos;
                         bench.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                         bench.name = "PanchinaParco";
+                        City.Interior.Living.CityLivingAssets.NoteImported(
+                            "bench", pos + Vector3.up * 0.5f);
                     }
                     else
                     {
@@ -218,6 +220,41 @@ namespace City.OSM
                 {
                     Debug.LogWarning("[CityLiving] panchina non caricata: " + e.Message);
                 }
+            }
+            // CITTÀ VIVA: fontana reale di Cartoon City FREE in alcuni parchi.
+            // Deterministica dall'id del parco, senza collider né luci.
+            if (h % 4 == 0)
+                PlaceCartoon(parent, "Fountain", center,
+                    h % 360f, "FontanaCartoon");
+        }
+
+        /// <summary> Istanzia un prefab urbano di Cartoon City FREE se presente.
+        /// Nessun collider e nessuna Light: l'arredo non blocca il passaggio e
+        /// non aggiunge costi di illuminazione. Riflesso uova una tantum. </summary>
+        private static void PlaceCartoon(Transform parent, string hint,
+            Vector3 pos, float yaw, string name)
+        {
+            try
+            {
+                GameObject prefab =
+                    City.Interior.Living.CityLivingAssets.CartoonPrefab(hint);
+                if (prefab == null) return;
+                GameObject model = UnityEngine.Object.Instantiate(prefab);
+                model.transform.SetParent(parent, false);
+                model.transform.position = pos;
+                model.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                model.name = name;
+                foreach (var c in model.GetComponentsInChildren<Collider>())
+                    c.enabled = false;
+                foreach (var l in model.GetComponentsInChildren<Light>())
+                    l.enabled = false;
+                City.Interior.Living.CityLivingAssets.NoteImported(
+                    "cartoon", pos + Vector3.up * 1f);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[CityLiving] arredo cartoon non caricato: " +
+                    e.Message);
             }
         }
 
@@ -251,12 +288,19 @@ namespace City.OSM
                     model.transform.rotation = Quaternion.identity;
                     model.name = "SemaforoModello";
                     model.transform.localScale = Vector3.one;
+                    City.Interior.Living.CityLivingAssets.NoteImported(
+                        "traffic", p + Vector3.up * 2.2f);
                 }
             }
             catch (System.Exception e)
             {
                 Debug.LogWarning("[CityLiving] semaforo modello non caricato: " + e.Message);
             }
+            // Una fermata dell'autobus ogni tanti incroci, deterministicamente
+            // dalla posizione: pochi oggetti in scena, sempre senza collider.
+            if (Hash((int)(p.x * 19f) + (int)(p.z * 23f)) % 13 == 0)
+                PlaceCartoon(parent, "Bus_Stop",
+                    p + new Vector3(3f, 0f, 0f), 0f, "FermataCartoon");
         }
 
         private static int Hash(int x)

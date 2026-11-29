@@ -539,6 +539,91 @@ object StoreUnityBridge {
         WorldStreamingMirror.requestSector(ctx, key)
     }
 
+    // ── Chunk streaming ottimizzato (Unity <-> Android) ─────────────────────
+
+    private val chunkStreamingPrefs = "huntix_chunk_streaming"
+
+    /** Unity -> Android: ultimo snapshot del caricamento chunk. Solo pref
+     *  dedicati: nessun inventario, progresso, veicolo o proprieta' toccati. */
+    @JvmStatic
+    fun onChunkStreamingStats(json: String) {
+        try {
+            val j = JSONObject(json)
+            val ctx = appContext() ?: return
+            ctx.getSharedPreferences(chunkStreamingPrefs, android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putInt("loaded", j.optInt("loaded", 0))
+                .putInt("built", j.optInt("built", 0))
+                .putInt("pending", j.optInt("pending", 0))
+                .putInt("activeBuilds", j.optInt("activeBuilds", 0))
+                .putInt("tiles", j.optInt("tiles", 0))
+                .putInt("maxBuilds", j.optInt("maxBuilds", 1))
+                .putInt("buildRing", j.optInt("buildRing", 3))
+                .putInt("unloadRing", j.optInt("unloadRing", 4))
+                .putLong("ts", System.currentTimeMillis())
+                .apply()
+        } catch (e: Exception) {
+            AppLog.w(TAG, "onChunkStreamingStats failed: ${e.message}")
+        }
+    }
+
+    /** Android -> Unity: limiti di streaming a caldo (valori clampati lato Unity). */
+    @JvmStatic
+    fun setChunkStreaming(json: String) {
+        val payload = try { JSONObject(json).toString() } catch (_: Exception) { "{}" }
+        val ctx = appContext()
+        if (ctx != null) {
+            val prefs = ctx.getSharedPreferences(chunkStreamingPrefs,
+                android.content.Context.MODE_PRIVATE)
+            val j = JSONObject(payload)
+            val e = prefs.edit()
+            for (key in listOf("maxBuilds", "buildBudgetMs", "activeRing",
+                "buildRing", "yieldEveryBuildings")) {
+                if (j.has(key)) e.putInt(key, j.optInt(key, -1))
+            }
+            if (j.has("diagnostics")) e.putBoolean("diagnostics", j.optBoolean("diagnostics", true))
+            e.apply()
+        }
+        if (UnityIpc.isUnity) {
+            UnityIpc.callApp("setChunkStreaming", JSONArray().put(payload).toString())
+        } else {
+            sendToUnity("setChunkStreaming", payload)
+        }
+    }
+
+    /** Ripristino passivo all'apertura della scena City. */
+    @JvmStatic
+    fun restoreChunkStreaming() {
+        val ctx = appContext() ?: return
+        val p = ctx.getSharedPreferences(chunkStreamingPrefs,
+            android.content.Context.MODE_PRIVATE)
+        val j = JSONObject()
+        for (key in listOf("maxBuilds", "buildBudgetMs", "activeRing",
+            "buildRing", "yieldEveryBuildings")) {
+            if (p.contains(key)) j.put(key, p.getInt(key, 0))
+        }
+        if (p.contains("diagnostics")) j.put("diagnostics",
+            p.getBoolean("diagnostics", true))
+        if (j.length() > 0) setChunkStreaming(j.toString())
+    }
+
+    /** Stato lato app dello specchio (usato anche dai test diagnostici). */
+    @JvmStatic
+    fun getChunkStreamingStatus(): String {
+        if (UnityIpc.isUnity) {
+            return UnityIpc.callApp("getChunkStreamingStatus", JSONArray().toString())
+        }
+        val ctx = appContext() ?: return "{}"
+        val p = ctx.getSharedPreferences(chunkStreamingPrefs,
+            android.content.Context.MODE_PRIVATE)
+        val j = JSONObject()
+        for (key in listOf("loaded", "built", "pending", "activeBuilds", "tiles",
+            "maxBuilds", "buildRing", "unloadRing", "ts")) {
+            if (p.contains(key)) j.put(key, p.getLong(key, 0L))
+        }
+        return j.toString()
+    }
+
     /** Soglia di memoria per ridurre il dettaglio dello skyline lontano. */
     @JvmStatic
     fun getDeviceMemoryInfo(): String {

@@ -81,6 +81,9 @@ namespace UnityEngine
         public bool Overlaps(Rect r) => false; }
 
     public struct Quaternion { public float x, y, z, w;
+        public Quaternion(float x, float y, float z, float w) {
+            this.x = x; this.y = y; this.z = z; this.w = w;
+        }
         public static Quaternion Euler(float x, float y, float z) => new Quaternion();
         public static Quaternion Euler(Vector3 v) => new Quaternion();
         public static Quaternion identity => new Quaternion();

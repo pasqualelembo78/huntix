@@ -175,8 +175,11 @@ class TestSimulazioni(unittest.TestCase):
         self.assertIn("Animator", SIM)
 
     def test_animazione_reale(self):
-        # Cavalli: clip legacy del FBX; giocatori: eroe già rigged del progetto.
-        self.assertIn('Resources.Load<GameObject>("PlayerHero")', DIRECTOR)
+        # Stadio: 42 prefab REALI del pacchetto KCISA, nessun giocatore che
+        # gira in circolo. Cavalli: clip legacy del FBX, ancora reali.
+        self.assertIn("KcisaStadiumBuilder.Build(root.transform)", DIRECTOR)
+        self.assertNotIn('Resources.Load<GameObject>("PlayerHero")', DIRECTOR)
+        self.assertNotIn("SpawnPlayer", DIRECTOR)
         self.assertIn("Resources.LoadAll<AnimationClip>", DIRECTOR)
         self.assertIn("AddClip", DIRECTOR)
         self.assertIn("clip.legacy = true", DIRECTOR)
@@ -193,7 +196,9 @@ class TestSimulazioni(unittest.TestCase):
 
 class TestRiflessoUova(unittest.TestCase):
     def test_uova_nei_luoghi_nuovi(self):
-        self.assertIn('"stadio→spogliatoio"', DIRECTOR)
+        self.assertIn('"stadio→ingresso KCISA"', DIRECTOR)
+        self.assertIn('"stadio→tribuna KCISA"', DIRECTOR)
+        self.assertNotIn('"stadio→spogliatoio"', DIRECTOR)
         self.assertIn('"ippodromo→box 3"', DIRECTOR)
         self.assertIn('"ippodromo→parade ring"', DIRECTOR)
         self.assertIn("GrantCompanionEgg", DIRECTOR)

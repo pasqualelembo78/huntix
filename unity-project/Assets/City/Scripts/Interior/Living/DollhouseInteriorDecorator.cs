@@ -47,6 +47,8 @@ namespace City.Interior.Living
             Place(oven, floor, "FornoDollhouse", new Vector3(w * 0.10f,
                 0f, d * 0.30f));
 
+            CityLivingAssets.NoteImported("dollhouse",
+                floor.TransformPoint(new Vector3(0f, 0.5f, 0f)));
             Debug.Log("[CityLiving] DOLLHOUSE: arredi aggiunti in interno " + type);
         }
 

@@ -252,9 +252,9 @@ namespace City.OSM
             if (labelsParent != null && labels.Count > 0)
                 CreateLabels(labels, labelsParent);
 
-            sidewalkOut = walk.ToMesh("MarciapiediChunk");
-            deckColOut = deckCol.ToMesh("DeckColChunk");
-            var roadMesh = road.ToMesh("StradeChunk");
+            sidewalkOut = walk.ToMesh(ChunkData.RuntimeMeshPrefix + "marciapiedi");
+            deckColOut = deckCol.ToMesh(ChunkData.RuntimeMeshPrefix + "deck");
+            var roadMesh = road.ToMesh(ChunkData.RuntimeMeshPrefix + "asfalto");
             OsmDiag.Log("[Roads] Build chunk: strade=" + roadsTotal +
                 " nelChunk=" + candidates.Length +
                 " saltate=" + roadsSkipped + " giunzioni=" + junctions.Count +

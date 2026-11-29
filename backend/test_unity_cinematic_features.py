@@ -162,6 +162,16 @@ class TestCinematicBridge(unittest.TestCase):
         self.assertNotIn('EggSpawnManager', self.bridge)
         self.assertNotIn('currency', self.bridge)
 
+    def test_panchine_sul_marciapiede_non_sull_asfalto(self):
+        props = read('unity-project/Assets/City/Scripts/Environment/PropSpawner.cs')
+        self.assertIn('RoadRenderer.RoadWidth(road.hw) * 0.5f', props)
+        self.assertIn('roadHalf + curbGap + SIDEWALK_W * 0.5f', props)
+        self.assertNotIn('side * (SIDEWALK_W + 0.55f)', props)
+        # Il gap del cordolo deve restare identico a quello del renderer.
+        self.assertIn('curbGap = 0.15f', props)
+        self.assertIn('float gap = 0.15f', read(
+            'unity-project/Assets/City/Scripts/OSM/RoadRenderer.cs'))
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

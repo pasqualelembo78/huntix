@@ -78,8 +78,9 @@ class TestBridgeVegetazione(unittest.TestCase):
         self.assertIn('MakeSubPanel("VegetationPanel"', self.menu)
         self.assertIn('RefreshVegetationDetailLabels()', self.menu)
         self.assertIn('new MenuEntry("Prestazioni adattive: Attive", 21', self.menu)
-        # 11 primo livello + 3 uova + 15 impostazioni (due voci nuove).
-        self.assertEqual(self.menu.count('new MenuEntry('), 32)
+        # 11 primo livello + 3 uova + 17 impostazioni (voci nuove addittive:
+        # dettagli naturali, lotti ibridi, edifici reali).
+        self.assertEqual(self.menu.count('new MenuEntry('), 33)
         altezza = re.search(r'MakeSubPanel\("SettingsPanel",\s*700f,\s*(\d+)f\)', self.menu)
         self.assertIsNotNone(altezza)
         self.assertGreaterEqual(int(altezza.group(1)), 1240)

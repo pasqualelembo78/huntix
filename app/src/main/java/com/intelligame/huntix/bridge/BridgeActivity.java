@@ -66,6 +66,11 @@ public class BridgeActivity extends UnityPlayerActivity {
         // Nuova sessione Unity: riabilita gli invii (guardia shutdown dell'uscita
         // precedente) PRIMA di qualunque UnitySendMessage.
         StoreUnityBridge.beginUnitySession();
+        // Limiti di streaming chunk salvati dall'app: ripristino passivo prima
+        // della costruzione dei chunk, senza cambiare uova/progressi.
+        if (MODE_MIACITTA.equals(getIntent().getStringExtra(EXTRA_MODE))) {
+            StoreUnityBridge.restoreChunkStreaming();
+        }
         String mode = getIntent().getStringExtra(EXTRA_MODE);
         String poi = getIntent().getStringExtra(EXTRA_POI_DATA);
         android.util.Log.d("HuntixBridge", "BridgeActivity.onCreate mode=" + mode + " poiData=" + poi);
@@ -132,6 +137,12 @@ public class BridgeActivity extends UnityPlayerActivity {
                     boolean hybridLots = getSharedPreferences("huntix_prefs", MODE_PRIVATE)
                             .getBoolean("hybrid_lots", false);
                     j.put("hybridLots", hybridLots);
+                    // EDIFICI REALI DIFFERENZIATI: opzione della città viva
+                    // (bar, pizzerie, scuole, ospedali) salvata da Android e
+                    // rispedita a Unity prima della costruzione dei chunk.
+                    boolean cityLivingBuildings = getSharedPreferences("huntix_prefs", MODE_PRIVATE)
+                            .getBoolean("city_living_buildings", true);
+                    j.put("cityLivingBuildings", cityLivingBuildings);
                     // Ultimo mezzo guidato salvato da Android -> Unity (posto
                     // a bordo e tipo). Non fa salire il player in auto.
                     String vehicleMount = getSharedPreferences("huntix_prefs", MODE_PRIVATE)

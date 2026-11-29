@@ -43,9 +43,10 @@ class TestMenuSnellito(unittest.TestCase):
         self.assertIn("Chiudi menu", MENU)
         self.assertIn('new MenuEntry("Uova e ricette (3 in 1)"', MENU)
         self.assertIn('new MenuEntry("Impostazioni e strumenti"', MENU)
-        # 11 di primo livello + 3 uova/ricette + 15 impostazioni:
-        # "Prestazioni adattive" e i due dettagli naturali sono additivi.
-        self.assertEqual(MENU.count("new MenuEntry("), 32)
+        # 11 di primo livello + 3 uova/ricette + 17 impostazioni:
+        # "Prestazioni adattive", i due dettagli naturali, i lotti ibridi e
+        # "Edifici reali" sono voci additive (nessuna funzione rimossa).
+        self.assertEqual(MENU.count("new MenuEntry("), 33)
 
     def test_nessuna_funzione_vecchia_eliminata(self):
         for label in (

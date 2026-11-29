@@ -25,6 +25,12 @@ namespace City.OSM
         // abbassare il passo non aumenta i frame persi, limita l'overshoot.
         private const int BuildingsPerStep = 12;
         private const int TreesPerStep = 120;
+        /// <summary>Step effettivo configurabile da Android (4..32); il default
+        /// resta 12 come nel ramo storico, nessun cambiamento di gameplay.</summary>
+        private static int BuildingsPerStepNow
+        {
+            get { return Mathf.Clamp(ChunkStreamingConfig.YieldEveryBuildings, 4, 32); }
+        }
 
         /// <summary>Cap edifici esterni per chunk (1 km²). 320 = valore
         /// storico del ramo `unity` (default, prestazioni verificate: ~15.700
@@ -105,6 +111,35 @@ namespace City.OSM
         {
             return chunk != null && chunk.root != null &&
                 chunk.root.transform != null;
+        }
+
+        /// <summary>Chiave stabile di un edificio per il dedupe: l'id OSM quando
+        /// c'e', altrimenti le coordinate arrotondate a ~0,1 m (i record senza
+        /// id sono rari ma esistono nei geo generati con merge).</summary>
+        private static long CandidateKey(TileBuildingRec b)
+        {
+            if (b == null) return 0;
+            if (b.id != 0) return b.id;
+            if (b.c == null || b.c.Length < 2) return b.GetHashCode();
+            long lat = (long)System.Math.Round(b.c[0] * 1000000.0);
+            long lon = (long)System.Math.Round(b.c[1] * 1000000.0);
+            return lat * 100000000L + lon;
+        }
+
+        /// <summary>Inserisce in una lista GIA' ordinata per distanza tenendo
+        /// al massimo `cap` elementi: niente Sort di migliaia di candidati e
+        /// nessuna allocazione extra per frame. I prioritari usano cap cresciuto
+        /// a ogni inserimento per non essere mai scartati da un vicino piu' vicino.
+        /// </summary>
+        private static void InsertByDistance(List<BuildingCandidate> list,
+            BuildingCandidate item, int cap)
+        {
+            if (cap <= 0) return;
+            int i = 0;
+            while (i < list.Count && list[i].dist2 <= item.dist2) i++;
+            if (i >= cap) return;
+            list.Insert(i, item);
+            if (list.Count > cap) list.RemoveAt(list.Count - 1);
         }
 
         public static IEnumerator Build(ChunkManager mgr, ChunkData chunk,
@@ -391,9 +426,16 @@ namespace City.OSM
             if (mergedBuildings != null)
             {
                 int placed = 0, scanned = 0, skipped = 0, skipDegenerate = 0;
-                // Prima passata: validazione e raccolta. I record restano tutti
-                // nei tile; solo l'istanziazione viene limitata sotto.
-                var candidates = new List<BuildingCandidate>();
+                int duplicates = 0;
+                // Prima passata: validazione e selezione LIMITATA. La citta' non
+                // perde edifici: i record restano tutti nella tile, ma non
+                // allocavamo piu' una lista di 9k struct per poi ordinarla intera
+                // (picco RAM/CPU inutilmente alto su Foggia/Roma).
+                int cap = Mathf.Min(_maxPlacedBuildingsPerChunk,
+                    HardMaxPlacedBuildingsPerChunk);
+                var priorityList = new List<BuildingCandidate>(Mathf.Min(cap, 16));
+                var nearest = new List<BuildingCandidate>(Mathf.Min(cap, 128));
+                var seen = new HashSet<long>();
                 foreach (var b in mergedBuildings)
                 {
                     scanned++;
@@ -423,11 +465,19 @@ namespace City.OSM
                         { ibridoSoppressi++; continue; }
                         if (!priority && poiSpots != null && poiSpots.Count > 0 &&
                             IsNearPoi(poiSpots, p)) continue;
-                        candidates.Add(new BuildingCandidate
+                        // Uno stesso edificio puo' comparire piu' volte nel geo:
+                        // istanziarlo due volte costa memoria e sovrappone i prefab.
+                        long key = CandidateKey(b);
+                        if (!seen.Add(key)) { duplicates++; continue; }
+                        var cand = new BuildingCandidate
                         {
                             rec = b, pos = p, dist2 = p.sqrMagnitude,
                             priority = priority
-                        });
+                        };
+                        if (priority)
+                            InsertByDistance(priorityList, cand, priorityList.Count + 1);
+                        else
+                            InsertByDistance(nearest, cand, cap);
                     }
                     catch (System.Exception e)
                     {
@@ -440,19 +490,25 @@ namespace City.OSM
                     }
                 }
 
-                // I piu' vicini al centro del chunk: la citta' resta compatta
-                // intorno al player invece di svuotarsi a caso. Le case
-                // visitabili configurate passano PRIMA, così il taglio a 320
-                // non può eliminare l'edificio associato a una visita reale.
-                candidates.Sort((a, b) =>
+                // Case visitabili PRIMA, poi i piu' vicini al centro del chunk:
+                // identico ordine del vecchio Sort completo (`if (a.priority != b.priority) return a.priority ? -1 : 1;`),
+                // ma con memorie e tempo di inserimento limitati a `cap` record.
+                var ordered = new List<BuildingCandidate>(Mathf.Min(cap,
+                    priorityList.Count + nearest.Count));
+                var used = new HashSet<long>();
+                for (int i = 0; i < priorityList.Count && ordered.Count < cap; i++)
                 {
-                    if (a.priority != b.priority) return a.priority ? -1 : 1;
-                    return a.dist2.CompareTo(b.dist2);
-                });
-                int limit = Mathf.Min(candidates.Count, _maxPlacedBuildingsPerChunk);
+                    if (used.Add(CandidateKey(priorityList[i].rec))) ordered.Add(priorityList[i]);
+                }
+                for (int i = 0; i < nearest.Count && ordered.Count < cap; i++)
+                {
+                    if (used.Add(CandidateKey(nearest[i].rec))) ordered.Add(nearest[i]);
+                }
+                int accepted = priorityList.Count + nearest.Count;
+                int limit = ordered.Count;
                 for (int i = 0; i < limit; i++)
                 {
-                    var cand = candidates[i];
+                    var cand = ordered[i];
                     if (cand.rec == null || !ChunkAlive(chunk)) yield break;
                     try
                     {
@@ -469,18 +525,21 @@ namespace City.OSM
                                 " t=" + (cand.rec.t ?? "null") + ": " + e);
                     }
 
-                    if ((i + 1) % BuildingsPerStep == 0 &&
-                        clock.ElapsedMilliseconds > budgetMs)
+                    // Un yield per step, non solo quando il budget e' superato:
+                    // la creazione dei prefab e' distribuita su piu' frame e il
+                    // picco di GameObject/Light per frame resta prevedibile.
+                    if ((i + 1) % BuildingsPerStepNow == 0)
                     { clock.Reset(); clock.Start(); yield return null; }
                     if (!ChunkAlive(chunk) || chunk.buildingsGo == null) yield break;
                 }
                 OsmDiag.Log("[Builder] " + chunk.key +
                     " edificiTotali=" + scanned +
-                    " candidati=" + candidates.Count +
+                    " candidati=" + ordered.Count +
                     " posizionati=" + placed +
                     " msTotali=" + totalClock.ElapsedMilliseconds +
-                    " cap=" + _maxPlacedBuildingsPerChunk +
-                    " limitati=" + (candidates.Count - limit) +
+                    " cap=" + cap +
+                    " limitati=" + Mathf.Max(0, accepted - limit) +
+                    " duplicati=" + duplicates +
                     " falliti=" + skipped +
                     " degeneri=" + skipDegenerate +
                     " ibridoSoppressi=" + ibridoSoppressi +
@@ -845,6 +904,22 @@ namespace City.OSM
             return v < lo ? lo : (v > hi ? hi : v);
         }
 
+        /// <summary>Distrugge la mesh di un collider stradale generata a runtime
+        /// prima di sostituirla: senza questo passaggio la vecchia mesh resta
+        /// in memoria nativa finche' non scatta UnloadUnusedAssets (oggi solo
+        /// dopo un teleport). Chiamata nel rebuild DEM; nello scarico ci pensa
+        /// ChunkData.Destroy a liberare tutte le mesh marcate.</summary>
+        internal static void DestroyDeckMesh(GameObject go)
+        {
+            if (go == null) return;
+            var collider = go.GetComponent<MeshCollider>();
+            if (collider == null) return;
+            Mesh old = collider.sharedMesh;
+            if (old == null || !ChunkData.IsRuntimeMesh(old)) return;
+            collider.sharedMesh = null;
+            Object.Destroy(old);
+        }
+
         /// <summary>
         /// Ricostruisce SOLO il layer strade (asfalto + marciapiedi + targhette
         /// "Via") di un chunk gia' costruito. Serve quando arriva una tile DEM
@@ -940,6 +1015,8 @@ namespace City.OSM
                         go.transform.SetParent(rootT, false);
                         deckColT = go.transform;
                     }
+                    else
+                        DestroyDeckMesh(deckColT.gameObject);
                     var mcol = deckColT.GetComponent<MeshCollider>();
                     if (mcol != null) mcol.sharedMesh = deckColMesh;
                 }

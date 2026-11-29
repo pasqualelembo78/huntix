@@ -531,12 +531,13 @@ nessuna inclusione in pack/template/marketplace, nessun uso come training data.
 Sono stati esclusi solo shader, script, prefab, layout e scene del kit Unity,
 che richiedono Unity 6000.6+/URP 17.6+ (Huntix usa 2022.3/URP 14.0.11).
 
-**Non importati**: A DOLLHOUSE e B House Interior (download bloccato da account
-Unity Asset Store, nessun bypass), il solo kit Unity di C SENDU (incompatibile),
+**Non importati**: B House Interior (download bloccato da account Unity Asset
+Store, nessun bypass), il solo kit Unity di C SENDU (incompatibile),
 Quaternius Ultimate House Interior (quota Google Drive esaurita), KayKit Furniture
 Bits (checkout con dati personali obbligatori), Poly Pizza/OpenGameArt (licenze
-non verificabili). Nessun asset piratato, nessun pagamento, nessun account usato
-per aggirare un download.
+non verificabili). A DOLLHOUSE e' stato invece acquistato e importato legittimamente
+il 29/11/2026 (vedi sezione finale). Nessun asset piratato, nessun pagamento,
+nessun account usato per aggirare un download.
 
 ## FancyScrollView / EasingCore — 26/11/2026
 
@@ -574,11 +575,75 @@ effettivamente integrata.
   ritorno `vegetationFeatures` nel JSON `setMode`: nessuna modifica ai gruppi
   `huntix_gfx_*`/`huntix_os_*`.
 
-## Città viva — asset FREE opzionali (29/11/2026)
+## Città viva — asset FREE importati (29/11/2026)
 
-DOLLHOUSE FREE (ForgeWorks), City Traffic Lights Pack (Tarbo Studios) e
-Wooden Park Bench (NobleSavageLLC) sono asset opzionali dell'Unity Asset
-Store sotto **Standard Unity Asset Store EULA**. Non sono inclusi nel
-repository: `CityLivingAssets.cs` li carica da `Resources/CityLiving/`
-solo se l'utente li ha importati con il proprio account, e usa fallback
-procedurali altrimenti. Dettagli in `unity-project/Assets/ThirdPartyLicenses.md`.
+Sette asset gratuiti sono stati **acquistati e scaricati dal My Assets
+dell'account Unity dell'utente** (Intelligame / lembopasquale78@gmail.com),
+senza OTP e senza bypass, poi importati nella copia locale del progetto:
+
+- **DOLLHOUSE FREE** — ForgeWorks, id Store `411314`,
+  https://assetstore.unity.com/packages/3d/props/interior/dollhouse-free-modular-low-poly-interiors-furniture-room-kit-411314
+  (10,31 MB). Sorgenti in `unity-project/Assets/LowPolyInteriorsFree/`.
+- **City Traffic Lights Pack [FREE]** — Tarbo Studios, id Store `154053`,
+  https://assetstore.unity.com/packages/package/154053
+  (2,69 MB). Sorgenti in `unity-project/Assets/Tarbo-CITY-TrafficLights/`.
+- **Wooden Park Bench** — NobleSavageLLC, id Store `348356`,
+  https://assetstore.unity.com/packages/3d/props/furniture/wooden-park-bench-game-ready-3d-model-348356
+  (3,05 MB). Sorgenti in `unity-project/Assets/WoodenParkBench/`.
+- **Cartoon City FREE** — ithappy, id Store `328170`,
+  https://assetstore.unity.com/packages/package/328170
+  (114 MB). Sorgenti in `unity-project/Assets/ithappy/Cartoon_City_Free/`.
+  Del pacchetto sono stati importati solo modelli, texture, prefab e materiali
+  (41,9 MB): i tre `.unitypackage` annidati per la conversione a URP/HDRP non
+  sono stati importati (Huntix usa URP 14.0.11).
+
+Locali visitabili (29/11/2026), tutti con interno e prop esterno reali:
+
+- **Retro Diner - Stylized 3D Restaurant Environment (URP)** — AjdinJusic,
+  id Store `391942`,
+  https://assetstore.unity.com/packages/package/391942
+  (29,9 MB). Sorgenti in `unity-project/Assets/RetroDiner/`.
+- **Fast Food Restaurant Kit** — Brick Project Studio, id Store `239419`,
+  https://assetstore.unity.com/packages/package/239419
+  (108,6 MB). Sorgenti in `unity-project/Assets/Brick Project Studio/`:
+  importati solo prefab, mesh, texture, materiali e animazioni; script, PDF e
+  scene esclusi.
+- **Stylized Cozy Tavern** — id Store `394336`,
+  https://assetstore.unity.com/packages/package/394336
+  (3,5 MB). Sorgenti in `unity-project/Assets/Low Poly Tarvern Pack/`.
+
+Per la farmacia non è stato trovato un asset completo gratuito con interno ed
+esterno: si usano i moduli **DOLLHOUSE FREE** già importati (frigo medicinali,
+scaffale, armadio) insieme all'esterno OSM/Cartoon City, senza nuove licenze.
+I tre kit dichiarano Built-in: `VenueMaterials.Apply` converte i materiali a
+URP/Lit a runtime. `StoreAssetDecorator.cs` lavora in modo additivo su
+`Floor_0`; `PropSpawner.cs` mette un piccolo prop reale accanto all'insegna,
+spostato di lato e senza collider. Uova posizionali una tantum via
+`FeatureEggHidden` → `EggCapturedInCity`.
+
+Stadio reale (29/11/2026):
+
+- **KCISA — Olympic Park Handball Stadium** — KCISA, id Store `288707`,
+  https://assetstore.unity.com/packages/3d/props/kcisa-olympic-park-handball-stadium-288707
+  (5,6 GB di sorgenti). Import **selettivo**: 42 prefab reali (campo, pavimento
+  esterno, ingressi, gradinate), 41 materiali, 86 texture BC/AO/MT (~522 MB) e
+  le mesh/FBX referenziate, in `unity-project/Assets/HandballStadium/`. I prefab
+  pronti per la build stanno in
+  `unity-project/Assets/Resources/EventVenues/KcisaStadium/`. La pagina Store
+  dichiara compatibilità solo con **Built-in Render Pipeline**, non URP:
+  `VenueMaterials.Apply` converte i materiali a `Universal Render Pipeline/Lit`
+  a runtime mantenendo texture e colore. Per l'uso commerciale l'autore chiede
+  di indicare l'Olympic Park come fonte: lo si fa in questa nota e nel testo
+  del gioco (`stadio KCISA`). Nessun giocatore animato gira più in circolo.
+
+Tutti sono sotto **Standard Unity Asset Store EULA**
+(https://unity.com/legal/as-terms): l'uso come contenuto di un gioco e'
+consentito, la rivendita o la redistribuzione dei sorgenti non lo e'. Per
+questo i `.unitypackage` e i file sorgente **non sono stati committati**: chi
+clona il repository deve importarli con il proprio account. I prefab wrapper in
+`unity-project/Assets/Resources/CityLiving/{Dollhouse,Traffic,Bench,Cartoon,Shops/*}/`
+hanno GUID propri e referenziano i sorgenti; `CityLivingAssets.cs` mantiene i fallback
+procedurali se l'import e' assente. `Packages/manifest.json` e `link.xml` non
+sono stati modificati dall'import (il pacchetto Traffic conteneva un manifest
+proprio, deliberatamente scartato). Dettagli in
+`unity-project/Assets/ThirdPartyLicenses.md`.

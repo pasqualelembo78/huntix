@@ -354,6 +354,13 @@ namespace City.Interior
             // tutti i livelli esistenti. Nessun geo/graph, nessun fade.
             City.Interior.Living.DollhouseInteriorDecorator.Decorate(parent,
                 type, w, d, floorH);
+
+            // CITTÀ VIVA (Fase 2): bar/ristorante/farmacia con prefab REALI
+            // degli asset FREE Retro Diner, Fast Food Kit e Cozy Tavern.
+            // Additivo come il livello DOLLHOUSE: nessun builder sostituito,
+            // nessun geo/graph toccato, CacheVersion resta 5.
+            City.Interior.Living.StoreAssetDecorator.Decorate(parent, type,
+                w, d, floorH);
             Log("BuildInterior DONE");
         }
 

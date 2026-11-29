@@ -43,12 +43,22 @@ namespace City.OSM
         /// parallelo non bastavano a tenere il frame sotto budget: la coda
         /// viene drenata piu' lentamente, ma ogni frame ha un solo build.</summary>
         private int _activeBuilds;
+        // VALORE STORICO (una build alla volta). Il limite effettivo e' letto da
+        // ChunkStreamingConfig: Android puo' alzarlo al massimo a 2, mai oltre.
         private const int MaxConcurrentBuilds = 1;
+        private int MaxBuildsNow
+        {
+            get { return Mathf.Clamp(ChunkStreamingConfig.MaxConcurrentBuilds,
+                    1, ChunkStreamingConfig.MaxAllowedConcurrentBuilds); }
+        }
 
         /// <summary>Intervallo dei report di avanzamento "CityProgress" allo
         /// splash Android (Mappa 0-40%, Costruzione 40-95%, Pronto 100%).</summary>
         private const float ProgressIntervalS = 0.5f;
         private const float TilePhaseFallbackS = 60f; // se una tile manca davvero, non bloccarsi <40%
+
+        /// <summary> accesso per il ponte Android (setChunkStreaming/status). </summary>
+        public static ChunkManager Instance { get; private set; }
 
         public Transform target;
 
@@ -72,6 +82,9 @@ namespace City.OSM
             new Dictionary<Vector2Int, ChunkData>();
         private readonly HashSet<Vector2Int> _inFlight = new HashSet<Vector2Int>();
         private readonly List<Vector2Int> _pending = new List<Vector2Int>();
+        // Indice della coda: evita che un chunk finisca due volte in _pending
+        // quando il tick e l'Update girano nello stesso frame (build duplicate).
+        private readonly HashSet<Vector2Int> _pendingSet = new HashSet<Vector2Int>();
 
         /// <summary>Direzione di marcia (chunk) comunicata dal World Streaming:
         /// il prefetch carica prima i chunk davanti al player. Se nessun hint e'
@@ -163,8 +176,15 @@ namespace City.OSM
         private float _lastInvalidTargetAt = -100f;
         private int _invalidTargetCount;
 
+        // Compattazione periodica della memoria nativa (mesh dei chunk scaricati)
+        // e limitazione del prefetch su RAM bassa. Non tocca i dati di gioco.
+        private int _builtSinceCompact;
+        private bool _compacting;
+        private float _nextCompactAt;
+
         private void Start()
         {
+            Instance = this;
             // autoSyncTransforms RESTA OFF (come in ProjectSettings/DynamicsManager.asset):
             // con centinaia di transform in movimento (NPC/auto) l'engine risincronizza
             // PhysX a OGNI modifica, per frame, su tutta la scena. La registrazione
@@ -207,10 +227,18 @@ namespace City.OSM
             AdaptivePerformanceProfile.Ensure();
         }
 
-        private long CurrentBuildBudgetMs =>
-            AdaptivePerformanceProfile.Instance != null
-                ? AdaptivePerformanceProfile.Instance.ChunkBuildBudgetMs
-                : BuildBudgetMs;
+        private long CurrentBuildBudgetMs
+        {
+            get
+            {
+                long profileMs = AdaptivePerformanceProfile.Instance != null
+                    ? AdaptivePerformanceProfile.Instance.ChunkBuildBudgetMs
+                    : BuildBudgetMs;
+                int configured = ChunkStreamingConfig.BuildBudgetMs;
+                // 0 = nessun override Android: resta il budget del profilo.
+                return configured > 0 ? (long)Mathf.Min(profileMs, configured) : profileMs;
+            }
+        }
 
         /// <summary>Avvia il tick loop se non gia' attivo. Chiamato da Start e
         /// riavviato da UnloadAll() dopo che StopAllCoroutines lo ha spento.</summary>
@@ -261,6 +289,9 @@ namespace City.OSM
                         " Lit=" + (Shader.Find("Universal Render Pipeline/Lit") != null) +
                         " stradeMesh=" + stradeChunks + "/" + _chunks.Count +
                         " vSum=" + stradeVertsSum);
+                    // Specchio Android (pref dedicati): statistiche del caricamento
+                    // e impostazioni effettive, senza toccare profilo/uova.
+                    ChunkStreamingBridge.NotifyStats(GetStreamingStatusJson());
                     if (target != null && _chunks.Count == 0 &&
                         Time.realtimeSinceStartup >= _nextEmptyWorldToast)
                     {
@@ -280,6 +311,7 @@ namespace City.OSM
         private void OnDestroy()
         {
             WorldOrigin.OnRebased -= OnRebased;
+            if (Instance == this) Instance = null;
         }
 
         private static void Toast(string msg)
@@ -340,6 +372,7 @@ namespace City.OSM
             RetryMissingTiles();
             RebuildRoadsForNewDem();
             UpdateLods(cur);
+            MaybeCompactMemory();
             RefreshAdaptiveDetails();
             WorldOrigin.TryRebase(target.position);
             MaybeReportCityProgress();
@@ -394,7 +427,7 @@ namespace City.OSM
             if (ready == null) return;
             foreach (var c in ready)
             {
-                if (_activeBuilds >= MaxConcurrentBuilds) break;
+                if (_activeBuilds >= MaxBuildsNow) break;
                 _retryAt.Remove(c);
                 _inFlight.Add(c);
                 _activeBuilds++;
@@ -445,13 +478,16 @@ namespace City.OSM
 
         private void EnqueueMissing(Vector2Int cur)
         {
+            _lastQueueCenter = cur;
             for (int dx = -LoadRadius; dx <= LoadRadius; dx++)
             {
                 for (int dz = -LoadRadius; dz <= LoadRadius; dz++)
                 {
                     var c = new Vector2Int(cur.x + dx, cur.y + dz);
-                    if (_chunks.ContainsKey(c) || _inFlight.Contains(c)) continue;
+                    if (_chunks.ContainsKey(c) || _inFlight.Contains(c) ||
+                        _pendingSet.Contains(c)) continue;
                     _pending.Add(c);
+                    _pendingSet.Add(c);
                     _inFlight.Add(c);
                 }
             }
@@ -489,7 +525,10 @@ namespace City.OSM
                                          Mathf.Clamp(dir.y, -1, 1));
         }
 
-        /// <summary>Pompa di costruzione con budget per frame (chiamata da Update).</summary>
+        /// <summary>Pompa di costruzione con budget per frame (chiamata da Update).
+        /// Una sola build in volo per impostazione predefinita; la coda viene
+        /// riordinata ogni frame e si costruiscono SOLO i chunk dell'anello
+        /// consentito: i vicini al player hanno sempre la priorita'.</summary>
         private void Update()
         {
             using (City.Diagnostics.PerfProbe.Measure("chunk"))
@@ -511,21 +550,44 @@ namespace City.OSM
                 }
                 GeoCoord g = WorldOrigin.ToGeo(target.position);
                 Vector2Int cur = CityGrid.ChunkIndexOf(g.lat, g.lng);
+                _lastQueueCenter = cur;
                 SortPending(cur);
             }
 
-            int building = _pending.Count;
+            if (_activeBuilds >= MaxBuildsNow) return;
+            int maxRing = ChunkStreamingConfig.BuildRingForMemory();
             var clock = Stopwatch.StartNew();
-            while (_activeBuilds < MaxConcurrentBuilds && _pending.Count > 0 &&
+            while (_activeBuilds < MaxBuildsNow && _pending.Count > 0 &&
                 clock.ElapsedMilliseconds < CurrentBuildBudgetMs)
             {
-                var c = _pending[0];
-                _pending.RemoveAt(0);
+                // I chunk dell'anello esterno restano in coda: le tile sono
+                // gia' in cache e verranno costruiti quando il player si avvicina
+                // (o quando la memoria non e' piu' sotto pressione).
+                int pick = -1;
+                for (int i = 0; i < _pending.Count; i++)
+                {
+                    if (RingDistance(_pending[i], _lastQueueCenter) <= maxRing)
+                    { pick = i; break; }
+                }
+                if (pick < 0) break;
+                var c = _pending[pick];
+                _pending.RemoveAt(pick);
+                _pendingSet.Remove(c);
                 _activeBuilds++;
-                OsmDiag.Log("[ChunkManager] === BUILD START === chunk " + c.x + "," + c.y + " pending=" + _pending.Count);
+                OsmDiag.Log("[ChunkManager] === BUILD START === chunk " + c.x + "," + c.y +
+                    " pending=" + _pending.Count + " ring=" +
+                    RingDistance(c, _lastQueueCenter) + "/" + maxRing);
                 StartCoroutine(BuildChunkCoroutine(c));
             }
             }
+        }
+
+        private Vector2Int _lastQueueCenter;
+
+        /// <summary>Distanza a anelli (Chebyshev) fra due chunk.</summary>
+        private static int RingDistance(Vector2Int a, Vector2Int b)
+        {
+            return Mathf.Max(Mathf.Abs(a.x - b.x), Mathf.Abs(a.y - b.y));
         }
 
         private IEnumerator BuildChunkCoroutine(Vector2Int c)
@@ -668,7 +730,14 @@ namespace City.OSM
                     yield return build.Current;
                 }
                 if (completed)
+                {
                     OsmDiag.Log("[ChunkManager] chunk " + c.x + "," + c.y + " costruito");
+                    _builtSinceCompact++;
+                    // Riflesso uova: il primo chunk snellito lascia un uovo con
+                    // coordinate reali, registrato ad Android dal canale canonico.
+                    if (chunk.root != null)
+                        ChunkStreamingBridge.GrantOptimizedEgg(chunk.root.transform.position);
+                }
             }
 
             _inFlight.Remove(c);
@@ -813,16 +882,23 @@ namespace City.OSM
 
         private void UnloadFar(Vector2Int cur)
         {
+            // Isteresi storica (4) su RAM normale; su RAM bassa l'anello attivo
+            // si restringe a 2 e il mondo scarica prima invece di accumolarsi.
+            // Il 3x3 centrale non viene mai toccato: sotto i piedi c'e' sempre
+            // terreno con collider, anche durante la guida veloce.
+            int radius = ChunkStreamingConfig.EffectiveUnloadRadius();
             List<Vector2Int> toRemove = null;
             foreach (var kv in _chunks)
             {
-                int dx = Mathf.Abs(kv.Key.x - cur.x);
-                int dz = Mathf.Abs(kv.Key.y - cur.y);
-                if (Mathf.Max(dx, dz) <= UnloadRadius) continue;
+                int ring = RingDistance(kv.Key, cur);
+                if (ring <= radius || ring <= 1) continue;
                 if (toRemove == null) toRemove = new List<Vector2Int>();
                 toRemove.Add(kv.Key);
             }
             if (toRemove == null) return;
+            if (ChunkStreamingConfig.Diagnostics)
+                OsmDiag.Log("[ChunkManager] scarico anticipato: " + toRemove.Count +
+                    " chunk oltre anello " + radius + " (UnloadRadius=" + UnloadRadius + ")");
             foreach (var key in toRemove)
             {
                 var chunk = _chunks[key];
@@ -1094,6 +1170,37 @@ private const int DiagnosticsMaxHits = 8;
             ProgressReporting = false;
         }
 
+        /// <summary>Compatta le risorse native orfane dei chunk scaricati senza
+        /// fermare lo streaming: mesh/GameObject distrutti restano in memoria
+        /// finche' Unity non fa un passaggio di UnloadUnusedAssets. Su RAM bassa
+        /// il trigger scatta subito, altrimenti ogni 4 chunk costruiti.</summary>
+        private void MaybeCompactMemory()
+        {
+            if (_compacting || Time.unscaledTime < _nextCompactAt) return;
+            var profile = AdaptivePerformanceProfile.Instance;
+            bool low = profile != null &&
+                profile.Current == AdaptivePerformanceProfile.Tier.Low;
+            if (!low && _builtSinceCompact < ChunkStreamingConfig.CompactAfterBuilds) return;
+
+            _builtSinceCompact = 0;
+            _nextCompactAt = Time.unscaledTime + ChunkStreamingConfig.CompactCooldownS;
+            _compacting = true;
+            StartCoroutine(CompactChunkResources());
+        }
+
+        private IEnumerator CompactChunkResources()
+        {
+            // Un solo cooldown: nessuna compattazione sovrapposta fra tick.
+            yield return Resources.UnloadUnusedAssets();
+            var profile = AdaptivePerformanceProfile.Instance;
+            if (profile != null)
+                TileClient.TrimPrefetch(profile.PrefetchKeep);
+            _compacting = false;
+            if (ChunkStreamingConfig.Diagnostics)
+                OsmDiag.Log("[ChunkManager] risorse chunk compattate (chunk=" +
+                    _chunks.Count + ", pending=" + _pending.Count + ")");
+        }
+
         // ── progresso caricamento città (splash Miacitta) ─────────────
         // Invia a Bridge ("CityProgress") un JSON con fase, percentuale e
         // byte letti. Fasi: Mappa (tile graph+geo) 0-40%, Costruzione
@@ -1238,6 +1345,7 @@ private const int DiagnosticsMaxHits = 8;
                 UnityEngine.Debug.LogWarning("[ChunkManager] StopStreaming coroutine: " + e.Message);
             }
             _tickLoop = null;
+            _pendingSet.Clear();
             OsmDiag.Log("[ChunkManager] streaming fermato (uscita Activity Unity)");
         }
 
@@ -1251,6 +1359,7 @@ private const int DiagnosticsMaxHits = 8;
             _tickLoop = null;
             _activeBuilds = 0;
             _pending.Clear();
+            _pendingSet.Clear();
             _inFlight.Clear();
             _retryAt.Clear();
             _retryCount.Clear();
@@ -1285,6 +1394,7 @@ private const int DiagnosticsMaxHits = 8;
             }
             _tickLoop = null;
             _pending.Clear();
+            _pendingSet.Clear();
             _inFlight.Clear();
             _retryAt.Clear();
             _retryCount.Clear();
@@ -1296,6 +1406,30 @@ private const int DiagnosticsMaxHits = 8;
             _tiles.Clear();
             TileElevation.Reset();
             OsmDiag.Log("[ChunkManager] mondo scaricato prima del teardown (uscita Activity Unity)");
+        }
+
+        /// <summary>Android -> Unity: applica i limiti di streaming a caldo.
+        /// Se il raggio di scarico si restringe, il prossimo tick libera subito
+        /// i chunk fuori dall'anello attivo senza riavviare lo streaming.</summary>
+        public void ApplyStreamingSettings(string json)
+        {
+            ChunkStreamingConfig.ApplyFromAndroid(json);
+            if (target != null && WorldOrigin.IsFinite(target.position))
+            {
+                GeoCoord g = WorldOrigin.ToGeo(target.position);
+                UnloadFar(CityGrid.ChunkIndexOf(g.lat, g.lng));
+            }
+        }
+
+        /// <summary>Stato letto da Android (ChunkStreamingStats + getChunkStreamingStatus).</summary>
+        public string GetStreamingStatusJson()
+        {
+            return "{\"loaded\":" + _chunks.Count +
+                ",\"built\":" + BuiltCount +
+                ",\"pending\":" + _pending.Count +
+                ",\"activeBuilds\":" + _activeBuilds +
+                ",\"tiles\":" + _tiles.Count +
+                ChunkStreamingConfig.StatusJson().Substring(1) + "}";
         }
 
         public int LoadedCount => _chunks.Count;

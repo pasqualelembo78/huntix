@@ -129,7 +129,8 @@ class TestAreeGlobaliUnity(unittest.TestCase):
         self.assertIn('MakeSubPanel("EggPanel", 620f, 590f)', self.menu)
         self.assertIn('new MenuEntry("📦 Area Inventario (globale)", -1', self.menu)
         self.assertIn('new MenuEntry("⚡ Area Abilità (globale)", -1', self.menu)
-        self.assertEqual(self.menu.count('new MenuEntry('), 32)
+        # +1: voce additiva "Edifici reali" nel pannello impostazioni.
+        self.assertEqual(self.menu.count('new MenuEntry('), 33)
 
     def test_ripristino_e_snapshot(self):
         self.assertIn('globalAreas', self.manager)

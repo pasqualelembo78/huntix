@@ -232,6 +232,9 @@ object Bridge {
             // ── Lotti ibridi (strade OSM reali + case grandi): opzione
             //    indipendente dal mondo, persistita e rispedita a Unity. ──
             "HybridLotsChanged" -> handleHybridLotsChanged(jsonData)
+            // ── Edifici reali differenziati: opzione persistita e rispedita
+            //    a Unity all'apertura successiva della città. ──
+            "CityLivingBuildingsChanged" -> handleCityLivingBuildingsChanged(jsonData)
             // ── Posto a bordo scelto guidando in MiCittà: preferenza
             //    persistente, rispedita a Unity all'apertura successiva. ──
             "VehicleMountChanged" -> handleVehicleMountChanged(jsonData)
@@ -335,6 +338,8 @@ object Bridge {
             //    Mirror in pref DEDICATI: nessun tocco a inventario/progressi. ──
             "WorldStreamingReady" -> StoreUnityBridge.onWorldStreamingReady(jsonData)
             "WorldSectorChanged" -> StoreUnityBridge.onWorldSectorChanged(jsonData)
+            // ── Chunk streaming: specchio statistiche in pref dedicati.
+            "ChunkStreamingStats" -> StoreUnityBridge.onChunkStreamingStats(jsonData)
             // ── Growth (crescita fisiologica) Unity→Android: Unity ha applicato
             //    l'aspetto dal livello XP; lo notifica al profilo (log/mirror). ──
             "GrowthStateSync" -> StoreUnityBridge.onGrowthStateSync(jsonData)
@@ -649,6 +654,21 @@ object Bridge {
         com.intelligame.huntix.AppLog.i(
             "HuntixSync",
             "Lotti ibridi MiCittà: $on (luogo=${j.optString("place", "-")})"
+        )
+    }
+
+    /** Edifici reali differenziati (bar, pizzerie, scuole, ospedali, ecc.):
+     * preferenza salvata in huntix_prefs e rimandata a Unity in openUnityActivity.
+     * Nessun nuovo file di preferenze e nessuna seconda economia. */
+    private fun handleCityLivingBuildingsChanged(jsonData: String) {
+        val j: JSONObject = try { JSONObject(jsonData) } catch (_: Exception) { return }
+        val on = j.optBoolean("enabled", true)
+        val ctx = UnityAppContext.context ?: return
+        ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("city_living_buildings", on).apply()
+        com.intelligame.huntix.AppLog.i(
+            "HuntixSync",
+            "Edifici reali MiCittà: $on (luogo=${j.optString("place", "-")})"
         )
     }
 

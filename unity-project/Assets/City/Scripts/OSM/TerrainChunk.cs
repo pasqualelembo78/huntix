@@ -40,7 +40,7 @@ namespace City.OSM
                 mesh = BuildFlatMesh(area);
                 OsmDiag.Log("[Terrain] '" + name + "' FLAT (nessun DEM)");
             }
-            mesh.name = "TerrenoChunk";
+            mesh.name = ChunkData.RuntimeMeshPrefix + "terreno";
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
