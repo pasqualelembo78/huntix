@@ -1039,9 +1039,10 @@ namespace City.UI
             Image orbitImg = MakeImage(root, new Color(0f, 0f, 0f, 0.001f), new Vector2(0.55f, 0f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
             orbitImg.raycastTarget = true;
             orbit = orbitImg.gameObject.AddComponent<OrbitZone>();
-            orbit.OnDragDelta += dx =>
+            orbit.OnLookDelta += delta =>
             {
-                if (Game.Instance != null) Game.Instance.OnOrbitDelta(dx);
+                if (Game.Instance != null)
+                    Game.Instance.OnLookDelta(delta.x, delta.y);
             };
 
             // --- pulsante SALTO in basso a destra (stile Brookhaven mobile):

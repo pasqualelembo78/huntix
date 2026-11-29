@@ -141,6 +141,18 @@ namespace City.Diagnostics
                 at, string.IsNullOrEmpty(place) ? AllPlace : place);
         }
 
+        /// <summary> CITTÀ VIVA — uovo nascosto fra le case di contorno della
+        /// Città Gioco. Posizione REALE di una casa, non accanto al player;
+        /// chiave stabile di sessione e canale FeatureEggHidden invariato. </summary>
+        public static void GrantHousingEgg(Vector3 at)
+        {
+            string key = "citta-viva->case-di-contorno";
+            if (!MarkEgg(key)) return;
+            if (Game.Instance == null) return;
+            Game.Instance.GrantVegetationEgg(key, "Uovo fra le case del quartiere",
+                at, "città→città-gioco→case→caccia alle uova");
+        }
+
         public static bool MarkEgg(string id)
         {
             if (string.IsNullOrEmpty(id)) return false;

@@ -3,8 +3,11 @@
 
 package com.intelligame.huntix
 
+import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import com.google.firebase.FirebaseApp
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import io.sentry.Sentry
@@ -34,6 +37,10 @@ class EggHuntApplication : Application() {
         // i due processi si cancellerebbero a vicenda le sessioni.
         AppLog.init(this, if (isUnity) "_unity" else "", rotate = !isUnity)
         AppLog.installCrashHandler()
+        // Tracciamento lifecycle di TUTTE le Activity: permette di ricostruire
+        // l'andamento del gioco (quale schermata era attiva prima del problema)
+        // senza toccare le singole Activity.
+        if (!isUnity) registerLifecycleLog()
         logPreviousExitReason()
         AppLog.risorse(this, "avvio")
         if (isUnity) {
@@ -168,6 +175,59 @@ class EggHuntApplication : Application() {
                 AppLog.e("HuntixApp", "Starter kit failed: ${e.message}")
             }
         }
+    }
+
+    /** Callback globali: evento raro per schermata, nessun costo per frame. */
+    private fun registerLifecycleLog() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: Activity, savedInstanceState: Bundle?) {
+                AppLog.i("Lifecycle", "CREATE ${describe(a, savedInstanceState)}")
+            }
+            override fun onActivityStarted(a: Activity) {
+                AppLog.i("Lifecycle", "START ${a.javaClass.simpleName}@${a.hashCode()}")
+            }
+            override fun onActivityResumed(a: Activity) {
+                AppLog.i("Lifecycle", "RESUME ${a.javaClass.simpleName}@${a.hashCode()}")
+            }
+            override fun onActivityPaused(a: Activity) {
+                AppLog.i("Lifecycle", "PAUSE ${a.javaClass.simpleName}@${a.hashCode()}")
+            }
+            override fun onActivityStopped(a: Activity) {
+                AppLog.i("Lifecycle", "STOP ${a.javaClass.simpleName}@${a.hashCode()}")
+            }
+            override fun onActivitySaveInstanceState(a: Activity, outState: Bundle) {
+                // Non logghiamo il Bundle: puo' contenere dati sensibili.
+            }
+            override fun onActivityDestroyed(a: Activity) {
+                AppLog.i("Lifecycle", "DESTROY ${a.javaClass.simpleName}@${a.hashCode()}")
+            }
+        })
+    }
+
+    /** Solo chiavi non sensibili: la modalita' Unity e gli id delle destinazioni. */
+    private fun describe(a: Activity, saved: Bundle?): String {
+        val i: Intent? = a.intent
+        val mode = i?.getStringExtra("unity_mode")
+            ?: i?.getStringExtra("mode") ?: ""
+        val keys = i?.extras?.keySet()?.filter {
+            it.contains("osm", true) || it.contains("poi", true) ||
+                    it.contains("mode", true) || it.contains("house", true)
+        }?.sorted()?.take(8) ?: emptyList()
+        return a.javaClass.simpleName + "@" + a.hashCode() +
+                " action=" + (i?.action ?: "-") +
+                " mode=" + mode.ifEmpty { "-" } +
+                " saved=" + (saved != null) +
+                " keys=" + keys.joinToString(",")
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        AppLog.w("Risorse", "onTrimMemory level=$level (vedi soglia lowMemory)")
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        AppLog.w("Risorse", "onLowMemory: sistema in memoria critica")
     }
 
     /** Diagnostico crash nativo: Android (API 30+) conserva il motivo di uscita

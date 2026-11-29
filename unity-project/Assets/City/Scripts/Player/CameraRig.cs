@@ -41,6 +41,10 @@ namespace City.Player
         public const float GyroSensitivity = 35f;   // rad/s -> gradi (ridotta: meno sensibile al movimento del device)
         public const float GyroDeadzone = 0.005f;   // ~0.3 gradi/s: ignora i tremori
         public const float GyroSmoothing = 0.25f;
+        /// <summary>Velocita' del drag verticale: gradi per pixel di dito.
+        /// 0,5 °/px -> ~170 px per andare dall'orizzonte allo sguardo
+        /// completamente in alto/in basso, senza scatti.</summary>
+        public const float VerticalDragSensitivity = 0.5f;
         private bool _gyroEnabled = true;
         private float _gyroRateEma;
         // Pitch (verticale) dal giroscopio: alzi il telefono -> vedi il cielo,
@@ -144,6 +148,10 @@ namespace City.Player
         private const float RotationFollow = 6.5f;
         private float _viewYaw;
         private float _viewPitch;
+        /// <summary>Offset verticale persistente del drag sul lato destro:
+        /// lo sguardo resta dove l'utente lo ha portato (come lo yaw), non
+        /// torna all'orizzonte quando smette di trascinare.</summary>
+        private float _manualPitchOffset;
         private bool _snapView = true;
         // Giroscopio: solo vista, MAI base di marcia (MovementBasis qui sotto).
         private float _gyroYawOffset;
@@ -231,6 +239,10 @@ namespace City.Player
         /// braccio si accorcia molto (camera incastrata fra muri/colonne).</summary>
         private const float MaxDownPitch = 45f;
         private const float MaxUpPitch = 15f;
+        /// <summary>Limite dello sguardo comandato dall'utente (drag verticale
+        /// e giroscopio) rispetto all'inquadratura di base. 85° lascia un
+        /// margine dal polo: a 90° Euler fa ribaltare lo yaw.</summary>
+        private const float MaxViewPitch = 85f;
 
         private float pinchStartDistance;
 
@@ -290,7 +302,24 @@ namespace City.Player
 
         public void Orbit(float screenDeltaX)
         {
+            Orbit(screenDeltaX, 0f);
+        }
+
+        /// <summary>Drag sul lato destro: X ruota attorno al player (yaw,
+        /// gia' presente), Y inclina lo sguardo in alto/in basso. Il segno e'
+        /// quello del giroscopio: trascinando il dito verso l'alto si guarda
+        /// il cielo (pitch negativo in Unity), verso il basso il terreno.
+        /// L'offset e' persistente e limitato a ±85° per evitare il polo.
+        /// </summary>
+        public void Orbit(float screenDeltaX, float screenDeltaY)
+        {
             yaw += screenDeltaX * orbitSpeed * 0.15f;
+            if (Mathf.Abs(screenDeltaY) < 0.001f) return;
+            float next = _manualPitchOffset -
+                screenDeltaY * VerticalDragSensitivity;
+            if (float.IsNaN(next) || float.IsInfinity(next)) return;
+            _manualPitchOffset = Mathf.Clamp(
+                next, -MaxViewPitch, MaxViewPitch);
         }
 
         public void SetYaw(Quaternion lookRotation)
@@ -1006,8 +1035,16 @@ namespace City.Player
             // mira e' dietro l'occhio e non e' un riferimento stabile).
             float targetYaw = Mathf.LerpAngle(yaw, lookRot.eulerAngles.y,
                 1f - _fpBlend) + (_gyroEnabled ? _gyroYawOffset : 0f);
-            float viewPitch = Mathf.Lerp(lookPitch, 0f, _fpBlend)
-                + (_gyroEnabled ? _gyroPitchOffset : 0f);
+            // Drag verticale + giroscopio si SOMMANO: il primo e' l'offset
+            // scelto dall'utente, il secondo e' il contributo del telefono.
+            // Il tetto comune evita di superare i ±85° (ribaltamento) e
+            // vale anche in prima persona e in guida.
+            float pitchOffset = _manualPitchOffset +
+                (_gyroEnabled ? _gyroPitchOffset : 0f);
+            pitchOffset = Mathf.Clamp(pitchOffset, -MaxViewPitch, MaxViewPitch);
+            float viewPitch = Mathf.Clamp(
+                Mathf.Lerp(lookPitch, 0f, _fpBlend) + pitchOffset,
+                -MaxViewPitch, MaxViewPitch);
             // GIORNO 9: smoothing della ROTAZIONE separato da quello della
             // posizione (che resta SmoothDamp 0,12 s + snap 0,35 m). La vista
             // segue a 12/s, piu' rapida del corpo, senza trascinare la spring

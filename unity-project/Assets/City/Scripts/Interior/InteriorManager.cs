@@ -7,6 +7,7 @@ using City.UI;
 using City.Vehicle;
 using City.World;
 using Huntix.Bridge;
+using Huntix.Diagnostics;
 
 namespace City.Interior
 {
@@ -179,19 +180,36 @@ namespace City.Interior
 
         private void Log(string msg)
         {
-            Debug.Log("[InteriorManager] " + msg);
-            UnityBridge.LogToAndroid("InteriorManager", msg);
+            AppDiag.House(msg);
         }
 
         // ── Entrata/uscita (soglia della porta reale) ──────────────────
 
         public void MarkInside(BuildingEntrance e)
         {
-            if (e == null) return;
-            if (IsInside) { Log("MarkInside: già dentro, ignoro (" + e.buildingName + ")"); return; }
+            if (e == null)
+            {
+                AppDiag.HouseWarn("MARK_INSIDE RIFIUTATO: entrance null");
+                return;
+            }
+            if (IsInside)
+            {
+                AppDiag.HouseWarn("MARK_INSIDE RIFIUTATO: già dentro " +
+                    "(entrata corrente=" + (currentEntrance != null ? currentEntrance.buildingName : "null") +
+                    ", richiesta=" + e.buildingName + ") CONFLITTO");
+                return;
+            }
 
             Game g = Game.Instance;
-            if (g == null) return;
+            if (g == null)
+            {
+                AppDiag.HouseWarn("MARK_INSIDE RIFIUTATO: Game null");
+                return;
+            }
+            AppDiag.House("MARK_INSIDE " + e.buildingName + " osm=" + e.osmId +
+                " type=" + e.buildingType + " inPlace=" + e.inPlace +
+                " natural=" + e.naturalEntry + " player=" +
+                AppDiag.F(g.player != null ? g.player.transform.position : Vector3.zero));
 
             currentEntrance = e;
             ActiveShop = e.shop;
@@ -227,7 +245,11 @@ namespace City.Interior
                 }
             }
 
-            Log("Entrato (in-place, 3a persona): " + e.buildingName);
+            AppDiag.House("ENTRATO " + e.buildingName + " osm=" + e.osmId +
+                " root=" + AppDiag.Path(ActiveInteriorRoot) +
+                " sorgente=" + AppDiag.InteriorSource(ActiveInteriorRoot) +
+                " " + AppDiag.Counts(ActiveInteriorRoot) +
+                " piani=" + totalFloors);
             // Mandato: la visita lascia un indizio uovo con luogo testuale e
             // coordinate reali della porta (una tantum per area+azione), oltre
             // ai nascondigli già dichiarati dal registro case configurate.
@@ -277,7 +299,13 @@ namespace City.Interior
 
         public void MarkOutside(BuildingEntrance e)
         {
-            if (!IsInside) return;
+            if (!IsInside)
+            {
+                AppDiag.House("MARK_OUTSIDE ignorato: non dentro");
+                return;
+            }
+            AppDiag.House("MARK_OUTSIDE " + (e != null ? e.buildingName + " osm=" + e.osmId : "null") +
+                " inPocket=" + City.Interior.Victorian.VictorianGrandInterior.IsInsidePocket);
             if (e != null) e.MarkNaturalExitTime();
 
             // Qualsiasi uscita (pulsante ESCI, trigger o fade prefab) mentre
@@ -285,6 +313,7 @@ namespace City.Interior
             // reale: il normale flusso in-place/prefab non sa dove sia la tasca.
             if (City.Interior.Victorian.VictorianGrandInterior.IsInsidePocket)
             {
+                AppDiag.House("MARK_OUTSIDE -> tasca vittoriana.Exit()");
                 City.Interior.Victorian.VictorianGrandInterior.Exit();
                 return;
             }
@@ -335,10 +364,9 @@ namespace City.Interior
             currentEntrance = null;
 
             var gen = e != null ? e.GetComponentInParent<InteriorGenerator>() : null;
-            if (gen != null) gen.SetLight(false); // spenta subito, non dopo il fade
-            var fader = g != null ? g.fader : null;
-            if (fader != null) fader.gameObject.SetActive(true);
-            if (fader != null) fader.FadeToBlack(null);
+            if (gen != null) gen.SetLight(false);
+            // NIENTE fade in uscita: si riattraversa la porta e si è fuori.
+            // Lo scambio esterno/interno è istantaneo, come all'ingresso.
 
             if (g != null && g.player != null && gen != null)
             {
@@ -352,14 +380,10 @@ namespace City.Interior
             if (g != null && g.player != null)
                 City.OSM.ColliderProbe.ProbeAt(g.player.transform.position, "outside");
 
-            Log("Uscito dall'edificio (prefab)");
-            if (fader != null)
-            {
-                yield return new WaitForSeconds(fader.duration);
-                fader.FadeFromBlack(null);
-                yield return new WaitForSeconds(fader.duration);
-                fader.gameObject.SetActive(false);
-            }
+            AppDiag.House("USCITA_SENZA_FADE osm=" + (e != null ? e.osmId.ToString() : "0") +
+                " portaFrontale=" + (e != null && e.seamlessDoor));
+            Log("Uscito dall'edificio (prefab, senza fade)");
+            yield break;
         }
 
         /// <summary>Uscita esplicita (pulsante ESCI): riattraversa la soglia
@@ -386,9 +410,12 @@ namespace City.Interior
                 e = gen.GetComponentInChildren<BuildingEntrance>();
             if (e == null)
             {
-                Log("entrata geometrica: edificio senza ingresso: " + gen.name);
+                AppDiag.HouseWarn("FALLBACK geometrico: edificio senza ingresso " + gen.name +
+                    " osm=" + gen.osmId);
                 return;
             }
+            AppDiag.House("FALLBACK geometrico MARK_INSIDE via " + e.buildingName +
+                " osm=" + e.osmId + " gen=" + gen.name);
             MarkInside(e);
         }
 
@@ -420,11 +447,19 @@ namespace City.Interior
                 if (gen == null) continue;
                 var e = gen.Entrance;
                 if (e == null || !e.naturalEntry || e.inPlace) continue;
+                // Le case con porta frontale del prefab entrano SOLO varcando
+                // il trigger stretto della porta. Il vecchio fallback a 22 m
+                // faceva rientrare il player mentre girava attorno alla casa
+                // (o si allontanava) cercando le uova.
+                if (e.seamlessDoor) continue;
                 if (e.IsEntryInProgress || e.NaturalExitGraceActive) continue;
                 Vector3 d = gen.DoorAnchorWorld - pos;
                 if (d.x * d.x + d.z * d.z > range2) continue;
                 if (!e.IsNearNaturalApproach(pos, NATURAL_APPROACH_MARGIN)) continue;
-                Log("soglia raggiunta (fallback geometrico): " + e.buildingName);
+                AppDiag.House("FALLBACK NaturalApproach soglia: " + e.buildingName +
+                    " osm=" + e.osmId + " doorDist=" +
+                    AppDiag.F2(new Vector2(d.x, d.z).magnitude) +
+                    " player=" + AppDiag.F(pos));
                 e.StartAutoEntry();
                 break;
             }
@@ -475,6 +510,10 @@ namespace City.Interior
                 _geoSince = Time.time;
             else if (Time.time - _geoSince >= GEO_COMMIT)
             {
+                AppDiag.House("FALLBACK GeoInsideCheck transizione -> " +
+                    (inside ? "DENTRO" : "FUORI") + " gen=" +
+                    (inGen != null ? inGen.name + " osm=" + inGen.osmId : "null") +
+                    " pos=" + AppDiag.F(pos) + " IsInside=" + IsInside);
                 _geoSince = -1f;
                 _geoInside = inside;
                 if (inside)
@@ -548,7 +587,7 @@ namespace City.Interior
             // per non restare bloccati dentro con camera/joystick forzati.
             if (IsInside && currentEntrance == null)
             {
-                Log("ingresso distrutto mentre dentro: reset stato");
+                AppDiag.HouseWarn("ANOMALIA: ingresso distrutto mentre dentro, reset stato (Possibile blocco)");
                 MarkOutside(null);
             }
 
@@ -608,6 +647,14 @@ namespace City.Interior
             return currentEntrance.GetComponentInParent<InteriorGenerator>();
         }
 
+        /// <summary>Build lazivo: tiene il contesto nel telemetry di crash e
+        /// scrive la riga [HOUSE_DIAG] (una sola volta per edificio).</summary>
+        private static void InteriorBuildDiag(string msg)
+        {
+            City.Diagnostics.SessionTelemetry.NoteLast(msg);
+            AppDiag.House(msg);
+        }
+
         private void LateUpdate()
         {
             lazyTimer += Time.deltaTime;
@@ -658,17 +705,22 @@ namespace City.Interior
                     {
                         try
                         {
-                            City.OSM.OsmDiag.Log("[Interior] build lazy: " + gen.name +
+                            InteriorBuildDiag("BUILD lazy avviato: " + gen.name +
+                                " osm=" + gen.osmId +
                                 " shell " + gen.ShellW.ToString("F0") + "x" +
                                 gen.ShellD.ToString("F0") + "x" +
                                 gen.ShellH.ToString("F0") +
-                                " porta=" + gen.DoorAnchorWorld.ToString("F1"));
+                                " porta=" + AppDiag.F(gen.DoorAnchorWorld) +
+                                " dist=" + AppDiag.F2(new Vector2(delta.x, delta.z).magnitude));
                             gen.BuildInteriorNow();
-                            City.OSM.OsmDiag.Log("[Interior] build OK: " + gen.name);
+                            InteriorBuildDiag("BUILD OK: " + gen.name + " osm=" + gen.osmId +
+                                " sorgente=" + AppDiag.InteriorSource(gen.InteriorRoot) +
+                                " " + AppDiag.Counts(gen.InteriorRoot));
                         }
                         catch (System.Exception e)
                         {
-                            City.OSM.OsmDiag.Log("[Interior] build FALLITO: " + gen.name + " -> " + e.Message);
+                            AppDiag.HouseError("BUILD FALLITO: " + gen.name +
+                                " osm=" + gen.osmId + " -> " + e.Message);
                         }
                     }
                 }

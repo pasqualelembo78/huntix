@@ -1,8 +1,10 @@
 using System.Collections;
+using System.Globalization;
 using UnityEngine;
 using City.UI;
 using City.World;
 using Huntix.Bridge;
+using Huntix.Diagnostics;
 
 namespace City.Interior
 {
@@ -35,6 +37,13 @@ namespace City.Interior
         /// pulsanti, menu o riquadri. Usato per le abitazioni; i negozi
         /// conservano il flusso a tap esistente.</summary>
         public bool naturalEntry;
+
+        /// <summary>Porta frontale del prefab (case con guscio dedicato): il
+        /// giocatore varca la soglia e continua a camminare dentro, senza fade
+        /// e senza che un controllo geometrico lo richiami quando è di lato.
+        /// Il teleporto resta solo il passaggio tecnico verso la tasca,
+        /// eseguito nell'istante esatto in cui si attraversa la porta.</summary>
+        public bool seamlessDoor;
 
         /// <summary>Via d'accesso. MainDoor è l'unica attiva oggi; le altre
         /// categorie sono predisposte per finestre/garage/grondaie/furtività
@@ -80,11 +89,15 @@ namespace City.Interior
         {
             _naturalEntryAt = Time.time;
             _naturalExitHandled = false;
+            AppDiag.House("GRACIA_INGRESSO attiva per " + AppDiag.F2(NaturalEntryGraceS) +
+                "s (" + buildingName + ")");
         }
 
         public void MarkNaturalExitTime()
         {
             _naturalExitAt = Time.time;
+            AppDiag.House("GRACIA_USCITA attiva per " + AppDiag.F2(NaturalEntryGraceS) +
+                "s (" + buildingName + ")");
         }
 
         /// <summary>True mentre la coroutine di ingresso è in volo: evita che
@@ -198,8 +211,9 @@ namespace City.Interior
 
         private static void LogEntrance(string msg)
         {
-            Debug.Log("[BuildingEntrance] " + msg);
-            UnityBridge.LogToAndroid("BuildingEntrance", msg);
+            // Categoria [HOUSE_DIAG] richiesta dal Mandato: AppDiag gestisce
+            // soppressione del re-forward e invio una sola volta ad Android.
+            AppDiag.House(msg);
         }
 
         private void Awake()
@@ -211,19 +225,41 @@ namespace City.Interior
                 rb.isKinematic = true;
                 rb.useGravity = false;
             }
+            AppDiag.House("AWAKEN name=" + buildingName + " type=" + buildingType +
+                " osmId=" + osmId.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                " inPlace=" + inPlace + " natural=" + naturalEntry +
+                " isExit=" + isExit + " entryKind=" + entryKind +
+                " restricted=" + restrictedAccess + " reserved=" + reservedByOther +
+                " path=" + AppDiag.Path(transform) +
+                " pos=" + AppDiag.F(transform.position) +
+                " [" + AppDiag.Components(gameObject) + "]");
         }
 
         private void OnTriggerEnter(Collider other)
         {
             if (!other.CompareTag("Player")) return;
 
+            var cwRef = City.OSM.CityChunkedWorld.Instance;
+            float doorDist = Vector3.Distance(other.transform.position, transform.position);
+            AppDiag.House("TRIGGER_ENTER name=" + buildingName + " osm=" + osmId +
+                " isExit=" + isExit + " natural=" + naturalEntry + " inPlace=" + inPlace +
+                " player=" + AppDiag.F(other.transform.position) +
+                " doorDist=" + AppDiag.F2(doorDist) +
+                " spawned=" + (cwRef == null ? "?" : cwRef.PlayerSpawned.ToString()) +
+                " entrante=" + _enteringPrefab +
+                " trigger=" + AppDiag.Collider(GetComponent<Collider>()) +
+                " sovrapposti=" + AppDiag.Overlaps(other.transform.position, 0.6f));
+
             // Player NON ancora spawnato (gate di avvio: CC spento, in attesa
             // dei primi chunk): ignora i trigger porta. Un edificio puo' coprire
             // l'origine e il suo trigger d'ingresso includere lo spawn, marcando
             // il giocatore come "dentro" una casa prima ancora di muoversi
             // (finto ingresso automatico alla partenza).
-            var cw = City.OSM.CityChunkedWorld.Instance;
-            if (cw != null && !cw.PlayerSpawned) return;
+            if (cwRef != null && !cwRef.PlayerSpawned)
+            {
+                AppDiag.House("RIFIUTATO: player non ancora spawnato");
+                return;
+            }
 
             var mgr = InteriorManager.Instance;
 
@@ -233,18 +269,36 @@ namespace City.Interior
             // fisico" dei gusci, che non prevede il fade della porta prefab.
             if (naturalEntry && HouseAccess.IsResidential(this))
             {
-                if (restrictedAccess && mgr != null && !mgr.IsInside) return;
+                if (restrictedAccess && mgr != null && !mgr.IsInside)
+                {
+                    AppDiag.HouseWarn("RIFIUTATO: accesso ristretto");
+                    return;
+                }
                 // Uscita dal fade: il player è ancora vicino alla porta, non
                 // deve rientrare da solo un istante dopo aver scelto "esci".
-                if (NaturalExitGraceActive) return;
-                if (IsEntryInProgress) return;
+                if (NaturalExitGraceActive)
+                {
+                    AppDiag.House("RIFIUTATO: grazia uscita attiva");
+                    return;
+                }
+                if (IsEntryInProgress)
+                {
+                    AppDiag.House("RIFIUTATO: ingresso già in corso");
+                    return;
+                }
                 if (mgr != null && mgr.IsInside)
                 {
                     if (!_naturalExitHandled &&
                         Time.time - _naturalEntryAt > NaturalEntryGraceS)
                     {
+                        AppDiag.House("USCITA NATURALE via trigger: " + buildingName);
                         _naturalExitHandled = true;
                         mgr.MarkOutside(this);
+                    }
+                    else
+                    {
+                        AppDiag.House("RIFIUTATO: già dentro in grazia ingresso (gap=" +
+                            AppDiag.F2(Time.time - _naturalEntryAt) + "s)");
                     }
                     return;
                 }
@@ -268,11 +322,16 @@ namespace City.Interior
                     // comunque rilevata dal ticker geometrico oltre il muro).
                     var gen = GetComponentInParent<InteriorGenerator>();
                     if (gen != null && gen.DeepInside(other.transform.position))
+                    {
+                        AppDiag.House("IN-PLACE uscita ignorata: player ancora DeepInside");
                         return;
-                    if (mgr != null && mgr.IsInside) mgr.MarkOutside(this);
+                    }
+                    AppDiag.House("IN-PLACE MARK_OUTSIDE: " + buildingName);
+                    if (mgr != null) mgr.MarkOutside(this);
                 }
                 else
                 {
+                    AppDiag.House("IN-PLACE MARK_INSIDE: " + buildingName);
                     if (mgr != null && !mgr.IsInside) mgr.MarkInside(this);
                 }
                 return;
@@ -296,6 +355,8 @@ namespace City.Interior
         private void OnTriggerExit(Collider other)
         {
             if (!other.CompareTag("Player")) return;
+            AppDiag.House("TRIGGER_EXIT name=" + buildingName + " inPlace=" + inPlace +
+                " natural=" + naturalEntry + " player=" + AppDiag.F(other.transform.position));
             if (inPlace) return; // l'uscita è gestita dal trigger "exit" fuori
             // Ingresso naturale: nessun prompt da spegnere. L'uscita è gestita
             // dall'OnTriggerEnter della stessa porta quando si cammina fuori.
@@ -309,9 +370,22 @@ namespace City.Interior
 
         public void StartAutoEntry()
         {
-            if (inPlace) return;
-            if (restrictedAccess) return;
-            if (autoEntryStarted || IsEntryInProgress) return;
+            if (inPlace)
+            {
+                AppDiag.House("START_AUTO_ENTRY RIFIUTATO: inPlace");
+                return;
+            }
+            if (restrictedAccess)
+            {
+                AppDiag.HouseWarn("START_AUTO_ENTRY RIFIUTATO: restrictedAccess");
+                return;
+            }
+            if (autoEntryStarted || IsEntryInProgress)
+            {
+                AppDiag.House("START_AUTO_ENTRY RIFIUTATO: già in corso");
+                return;
+            }
+            AppDiag.House("START_AUTO_ENTRY " + buildingName + " osm=" + osmId);
             autoEntryStarted = true;
             Enter();
             autoEntryStarted = false;
@@ -336,7 +410,11 @@ namespace City.Interior
 
         private void Enter()
         {
-            if (restrictedAccess) return;
+            if (restrictedAccess)
+            {
+                AppDiag.HouseWarn("ENTER RIFIUTATO: restrictedAccess " + buildingName);
+                return;
+            }
             if (City.Vehicle.VehiclePoiZone.PlayerInOpenRoomVehicle())
             {
                 LogEntrance("ingresso ignorato: dentro zona aperta veicolo (concessionaria/officina/garage, vista 3a persona)");
@@ -355,6 +433,8 @@ namespace City.Interior
                 LogEntrance("entrata non supportata: edificio senza interno prefab (" + buildingName + ")");
                 return;
             }
+            AppDiag.House("ENTER avviato: " + buildingName + " osm=" + osmId +
+                " prefab=" + (gen != null) + " path=" + AppDiag.Path(transform));
             StartCoroutine(EnterPrefab(gen));
         }
 
@@ -363,38 +443,53 @@ namespace City.Interior
             // flag anti doppio-ingresso: un doppio tap su "APRI" (o un tap +
             // auto-entry nello stesso frame) avviava due coroutine sullo stesso
             // ScreenFader -> doppio teleport e possibile fade nero bloccato.
-            if (_enteringPrefab) yield break;
+            if (_enteringPrefab)
+            {
+                AppDiag.HouseWarn("ENTER_PREFAB RIFIUTATO: già in corso (doppio ingresso)");
+                yield break;
+            }
             _enteringPrefab = true;
             try
             {
                 Game g = Game.Instance;
-                if (g == null || g.player == null) yield break;
+                if (g == null || g.player == null)
+                {
+                    AppDiag.HouseWarn("ENTER_PREFAB RIFIUTATO: Game/player null");
+                    yield break;
+                }
                 var mgr = InteriorManager.Instance;
-                if (mgr != null && mgr.IsInside) yield break;
+                if (mgr != null && mgr.IsInside)
+                {
+                    AppDiag.HouseWarn("ENTER_PREFAB RIFIUTATO: già dentro");
+                    yield break;
+                }
 
-                var fader = g.fader;
-                if (fader != null) fader.gameObject.SetActive(true);
-                if (fader != null) fader.FadeToBlack(null);
-
-                if (!gen.InteriorBuilt) gen.BuildInteriorNow();
+                // NIENTE fade: il giocatore passa dalla porta e continua a
+                // camminare. Il cambio di ambiente avviene nell'istante del
+                // varco, senza schermata nera né "svanimento" del personaggio.
+                bool builtNow = !gen.InteriorBuilt;
+                if (builtNow) gen.BuildInteriorNow();
+                AppDiag.House("ENTER_PREFAB buildInterior=" + builtNow +
+                    " osm=" + osmId + " root=" + AppDiag.Path(gen.InteriorRoot) +
+                    " sorgente=" + AppDiag.InteriorSource(gen.InteriorRoot));
                 gen.SetLight(true); // subito, senza attendere il ticker 0,25s
                 gen.SetPrefabExteriorVisible(false);
+                AppDiag.House("GUSCIO esterno nascosto per " + buildingName);
 
                 // dentro l'impronta, poco oltre la soglia, rivolto verso la stanza.
                 // La soglia e' quella del trigger porta (lato giusto del registro).
                 Vector3 pos = gen.PrefabEnterWorld;
                 Quaternion rot = gen.PrefabEnterRotation;
+                AppDiag.House("INGRESSO_SENZA_FADE varco=" + AppDiag.F(transform.position) +
+                    " portaFrontale=" + seamlessDoor + " osm=" + osmId +
+                    " player=" + AppDiag.F(g.player.transform.position));
+                AppDiag.House("TELEPORT_INGRESSO -> " + AppDiag.F(pos) +
+                    " da " + AppDiag.F(g.player.transform.position) +
+                    " rot=" + AppDiag.F2(rot.eulerAngles.y) + "°");
                 InteriorTeleport.Move(pos, rot, g);
 
                 if (mgr != null) mgr.MarkInside(this);
                 MarkNaturalEntryTime();
-                if (fader != null)
-                {
-                    yield return new WaitForSeconds(fader.duration);
-                    fader.FadeFromBlack(null);
-                    yield return new WaitForSeconds(fader.duration);
-                    fader.gameObject.SetActive(false);
-                }
             }
             finally
             {

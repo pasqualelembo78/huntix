@@ -262,3 +262,29 @@ provenienza storica; i file FBX non sono più nel progetto né nel player.
   sull'edificio OSM `405221437`; le altre cinque case visitabili usano il
   guscio procedurale condiviso. I materiali vengono clonati a runtime per la
   conversione URP, senza alterare i file sorgente.
+
+## Città viva — asset FREE opzionali (29/11/2026)
+
+I tre asset qui sotto sono **opzionali**: il codice li carica da
+`Resources/CityLiving/` se l'utente li importa dal proprio account Unity
+(Package Manager → My Assets), altrimenti usa fallback procedurali già
+presenti nel progetto. **Nessun file di questi asset è redistribuito nel
+repository o nell'APK generato da questo repository.**
+
+- **DOLLHOUSE FREE** — ForgeWorks, Unity Asset Store
+  (https://assetstore.unity.com/packages/3d/props/interior/dollhouse-free-131153),
+  **Standard Unity Asset Store EULA** (https://unity.com/legal/as-terms).
+  Circa 300 modelli di arredi interni, materiali/atlas condivisi.
+  Usato solo se importato in `Assets/Resources/CityLiving/Dollhouse/`.
+  Il codice non copia né modifica i sorgenti: istanzia i prefab a runtime.
+- **City Traffic Lights Pack** — Tarbo Studios, Unity Asset Store
+  (https://assetstore.unity.com/packages/3d/props/industrial/city-traffic-lights-pack-176064),
+  **Standard Unity Asset Store EULA**. 32 prefab modulari di semafori.
+  Cartella attesa: `Assets/Resources/CityLiving/Traffic/`.
+- **Wooden Park Bench** — NobleSavageLLC, Unity Asset Store
+  (https://assetstore.unity.com/packages/3d/props/outdoor/wooden-park-bench-122185),
+  **Standard Unity Asset Store EULA**. Panchina in legno con texture 1K.
+  Cartella attesa: `Assets/Resources/CityLiving/Bench/`.
+
+L'utente è responsabile dell'importazione e dell'adesione all'EULA di
+ciascun asset. Huntix non include sorgenti, mesh o texture di questi pack.

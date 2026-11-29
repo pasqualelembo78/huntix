@@ -70,7 +70,27 @@ object StoreUnityBridge {
             UnityIpc.callApp("logFromUnity", JSONArray().put(tag).put(message).toString())
             return
         }
-        AppLog.d(tag, message)
+        // Categorie riconoscibili: [HOUSE_DIAG] e' il prefisso stabile delle
+        // abitazioni; i tag annidati ([Camera][Mode]) diventano Camera/Mode.
+        var normalized = tag.trim().trim('[', ']')
+        if (normalized.isEmpty()) normalized = "Unity"
+        if (message.contains("[HOUSE_DIAG]") ||
+            normalized.equals("HOUSE_DIAG", ignoreCase = true)) {
+            normalized = "HOUSE_DIAG"
+        } else if (normalized.contains("][")) {
+            normalized = normalized.replace("][", "/")
+        }
+        val level = when {
+            message.startsWith("[Error]") || message.startsWith("[Exception]") ||
+                    message.startsWith("[Assert]") || message.startsWith("ERROR:") -> AppLog.Level.E
+            message.startsWith("[Warning]") || message.startsWith("WARN:") -> AppLog.Level.W
+            else -> AppLog.Level.I
+        }
+        when (level) {
+            AppLog.Level.E -> AppLog.e(normalized, message)
+            AppLog.Level.W -> AppLog.w(normalized, message)
+            else -> AppLog.i(normalized, message)
+        }
     }
 
     /** Chiamato da Unity quando la scena del negozio è pronta. */

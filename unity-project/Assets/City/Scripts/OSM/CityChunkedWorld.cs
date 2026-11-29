@@ -284,6 +284,13 @@ private const float TerrainPhysxTimeoutS = 15f;
             // NB: niente try/catch esterno (C# vieta yield dentro try-catch);
             // le sezioni a rischio sono protette singolarmente
 
+            // CITTÀ VIVA: budget case visitabili configurabile prima della
+            // costruzione dei chunk. Default storico 8 (nessun cambio di
+            // comportamento): alzare CityConfig.EnterableHomesPerChunk.
+            BuildingPlacer.ConfigureEnterableBudget(CityConfig.EnterableHomesPerChunk);
+            ChunkBuilder.ConfigurePlacedBuildings(CityConfig.PlacedBuildingsPerChunk);
+            BuildingPlacer.ConfigureFullCity(CityConfig.ShowHousesWithoutEntrance);
+
             // CRITICO: nascondi la seed city E congela il player SUBITO, prima
             // dell'attesa GPS (fino a 12s).  Senza questo la seed city e'
             // visibile per diversi secondi prima che i chunk OSM arrivino.

@@ -65,6 +65,35 @@ namespace City.OSM
         /// territorio torna reale: sotto resta a 0.</summary>
         public const float MountainThresholdM = 120f;
 
+        /// <summary>CITTÀ VIVA — SPINTA 1 (29/11/2026): quanti edifici
+        /// visitabili per km² (chunk). 8 = valore storico del ramo `unity`.
+        /// 16 = raddoppio dei punti di ingresso. Ogni edificio visitabile
+        /// porta con sé interno lazy, luci e arredi: è la leva PIÙ COSTOSA,
+        /// anche quando arriveranno bar/pizzerie/scuole/ospedali/cinema/
+        /// dentisti/officine/sale gioco/scommesse/autorimesse (che il
+        /// proprietario sta per inviare). Per ora resta 16; se il frame
+        /// regge si sale a 24 cambiando SOLO questo numero (tetto 32).
+        /// </summary>
+        public const int EnterableHomesPerChunk = 16;
+
+        /// <summary>Case esterne per km² (chunk). 320 = valore storico del
+        /// ramo `unity` (fluido). 640 = raddoppio della densità visibile:
+        /// sono gusci con collider ma SENZA interno (vedi la flag qui sotto),
+        /// quindi costano molto meno degli edifici visitabili.
+        /// Prossimi passi: 800, 1000... cambiando solo questo numero
+        /// (tetto duro in ChunkBuilder.HardMaxPlacedBuildingsPerChunk).
+        /// </summary>
+        public const int PlacedBuildingsPerChunk = 640;
+
+        /// <summary>CITTÀ VIVA: mostra anche gli edifici senza porta come
+        /// gusci esterni (nessun interno, nessuna luce, nessun generatore
+        /// lazy). true = città piena fino a PlacedBuildingsPerChunk.
+        /// Questa è la leva che riempie la città a basso costo: senza di
+        /// essa il vecchio `RemoveBuildingsWithoutEntrance` scartava tutto
+        /// quello che non prendeva la porta (ecco perché si vedevano solo
+        /// ~8 case per km²).</summary>
+        public const bool ShowHousesWithoutEntrance = true;
+
         /// <summary>Applica la modalita' attuale a una quota DEM grezza (m s.l.m.).
         /// UNICO punto di conversione: terreno, strade, edifici, spawn, NPC,
         /// veicoli e uova campionano tutti qui, cosi' collider fisico e

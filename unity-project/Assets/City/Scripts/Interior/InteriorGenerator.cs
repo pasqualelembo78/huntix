@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 using City.World;
 using TMPro;
 using Huntix.Bridge;
+using Huntix.Diagnostics;
 
 namespace City.Interior
 {
@@ -128,6 +129,8 @@ namespace City.Interior
         public void SetPreserveExteriorDuringVisit(bool preserve)
         {
             _preserveExteriorDuringVisit = preserve;
+            AppDiag.House("SET_PRESERVE_EXTERIOR=" + preserve +
+                " osm=" + osmId + " path=" + AppDiag.Path(transform));
         }
 
         /// <summary>Ingresso canonico dell'edificio (in-place, quello "dentro").
@@ -346,6 +349,11 @@ namespace City.Interior
             // tasca con salone, lampadari, biblioteca e città interna.
             City.Interior.Victorian.VictorianGrandInterior.Decorate(parent, type,
                 w, d, floorH, floors, buildingName);
+
+            // CITTÀ VIVA: arredi DOLLHOUSE FREE (solo se importati), sopra
+            // tutti i livelli esistenti. Nessun geo/graph, nessun fade.
+            City.Interior.Living.DollhouseInteriorDecorator.Decorate(parent,
+                type, w, d, floorH);
             Log("BuildInterior DONE");
         }
 
@@ -448,7 +456,10 @@ namespace City.Interior
                     FloorsFromHeight(_lazyH), _lazyShop);
                 if (_prefabExterior)
                     SetInteriorRootActive(false); // nascosto fin quando non si entra
-                Log("BuildInteriorNow OK tipo='" + _lazyType + "'");
+                Log("BuildInteriorNow OK tipo='" + _lazyType +
+                "' osm=" + osmId + " root=" + AppDiag.Path(_interiorRoot) +
+                " sorgente=" + AppDiag.InteriorSource(_interiorRoot) +
+                " " + AppDiag.Counts(_interiorRoot));
             }
             finally
             {
@@ -480,7 +491,9 @@ namespace City.Interior
             // frame da 400 ms). Entrambi nascono LAZY in BuildInteriorNow,
             // cioe' solo per l'edificio che il player sta per visitare.
             Log("PreparePrefabExterior done (lazy): type=" + type +
+                " osm=" + osmId + " path=" + AppDiag.Path(transform) +
                 " shell=" + ShellW.ToString("F1") + "x" + ShellD.ToString("F1") + "x" + ShellH.ToString("F1") +
+                " pos=" + AppDiag.F(transform.position) +
                 " shop=" + (_lazyShop != null) + " collider=" + (_prefabCollider != null));
         }
 
@@ -594,21 +607,50 @@ namespace City.Interior
             // ("vecchia casa") già durante l'avvicinamento alla facciata.
             // Mostrare l'esterno (show=true) resta sempre consentito, anche
             // dopo un'uscita o un rebuild del chunk.
-            if (!show && _preserveExteriorDuringVisit) return;
+            if (!show && _preserveExteriorDuringVisit)
+            {
+                AppDiag.House("SET_PREFAB_VISIBLE(false) SALTATO: preserveExterior osm=" +
+                    osmId + " (facciata Asset Store resta visibile)");
+                return;
+            }
+            AppDiag.House("SET_PREFAB_VISIBLE=" + show + " osm=" + osmId +
+                " interiorRoot=" + (_interiorRoot != null) +
+                " sorgente=" + AppDiag.InteriorSource(_interiorRoot));
             SetInteriorRootActive(!show);
+            // La tasca vittoriana sta sotto IL GENERATORE, non sotto
+            // _interiorRoot. Senza questa esclusione il loop spegneva anche i
+            // suoi 77 renderer insieme al guscio: il player entrava in una
+            // reggia invisibile e vedeva solo cielo/fog blu.
+            var pocket = City.Interior.Victorian.VictorianGrandInterior.PocketOf(this);
+            Transform pocketRoot = pocket != null ? pocket.transform : null;
+            int pocketSkipped = 0;
             var rends = GetComponentsInChildren<Renderer>(true);
+            int changed = 0;
             for (int i = 0; i < rends.Length; i++)
             {
                 if (_interiorRoot != null && rends[i].transform.IsChildOf(_interiorRoot)) continue;
-                rends[i].enabled = show;
+                if (pocketRoot != null && rends[i].transform.IsChildOf(pocketRoot))
+                {
+                    pocketSkipped++;
+                    continue;
+                }
+                if (rends[i].enabled != show) { rends[i].enabled = show; changed++; }
             }
             if (_prefabCollider != null) _prefabCollider.enabled = show;
+            AppDiag.House("VISIBILITA'applicata: renderer cambiati=" + changed +
+                " tascaSkipped=" + pocketSkipped +
+                " collider=" + (_prefabCollider != null ? _prefabCollider.enabled.ToString() : "null") +
+                " rootAttivo=" + (_interiorRoot != null && _interiorRoot.gameObject.activeSelf));
         }
 
         private void SetInteriorRootActive(bool on)
         {
             if (_interiorRoot != null && _interiorRoot.gameObject.activeSelf != on)
+            {
                 _interiorRoot.gameObject.SetActive(on);
+                AppDiag.House("INTERIOR_ROOT active=" + on + " osm=" + osmId +
+                    " path=" + AppDiag.Path(_interiorRoot));
+            }
         }
 
         /// <summary>Radice dell'interno in-place (oggetto Interno), usata
@@ -1912,16 +1954,12 @@ namespace City.Interior
 
         private void Log(string msg)
         {
-            Huntix.Core.ErrorSurface.SuppressNextAndroid();
-            Debug.Log("[InteriorGenerator] " + msg);
-            UnityBridge.LogToAndroid("InteriorGenerator", msg);
+            AppDiag.House(msg);
         }
 
         private void LogW(string msg)
         {
-            Huntix.Core.ErrorSurface.SuppressNextAndroid();
-            Debug.LogWarning("[InteriorGenerator] " + msg);
-            UnityBridge.LogToAndroid("InteriorGenerator", "WARN: " + msg);
+            AppDiag.HouseWarn(msg);
         }
 
         private void EnsureFurniture()

@@ -80,6 +80,7 @@ namespace City.OSM
                         localBounds.width + 400f, localBounds.height + 400f);
                     if (!expanded.Contains(new Vector2(cp.x, cp.z))) continue;
                     BuildPark(parent, park, toLocal);
+                    BuildParkBenches(parent, park, cp, toLocal);
                 }
             }
 
@@ -178,6 +179,48 @@ namespace City.OSM
             City.Cinematic.CinematicGraphics.ApplyPark(_parkMat);
         }
 
+        /// <summary> CITTÀ VIVA: panchine nei parchi OSM. Una o due per parco,
+        /// deterministiche dal centroide. Nessun collider (non bloccano il
+        /// passaggio) e nessun dato geo toccato. Prefab importato se presente,
+        /// altrimenti fallback procedurale in legno. </summary>
+        private static void BuildParkBenches(Transform parent, TileParkRec park,
+            Vector3 center, System.Func<GeoLL, Vector3> toLocal)
+        {
+            if (park == null || park.poly == null || park.poly.Length < 3) return;
+            int h = Hash(park.poly.Length + (int)(center.x * 13f) +
+                (int)(center.z * 17f));
+            int count = (h & 1) == 0 ? 1 : 2;
+            for (int i = 0; i < count; i++)
+            {
+                var v = park.poly[(h + i * 3) % park.poly.Length];
+                Vector3 edge = toLocal(v);
+                Vector3 pos = Vector3.Lerp(center, edge, 0.62f);
+                pos.y = TileElevation.HeightAt(v.a, v.o) + 0.02f;
+                float yaw = (h % 360) + i * 90f;
+                try
+                {
+                    GameObject prefab = City.Interior.Living.CityLivingAssets.BenchPrefab();
+                    if (prefab != null)
+                    {
+                        GameObject bench = UnityEngine.Object.Instantiate(prefab);
+                        bench.transform.SetParent(parent, false);
+                        bench.transform.position = pos;
+                        bench.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                        bench.name = "PanchinaParco";
+                    }
+                    else
+                    {
+                        City.Interior.Living.CityLivingAssets.BuildFallbackBench(
+                            parent, pos, yaw);
+                    }
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning("[CityLiving] panchina non caricata: " + e.Message);
+                }
+            }
+        }
+
         private static void BuildSignal(Transform parent, Vector3 p)
         {
             // p.y e' la quota DEM (gia' sollevata dal chiamante): il palo parte
@@ -193,6 +236,27 @@ namespace City.OSM
             head.transform.SetParent(pole.transform, false);
             head.transform.localPosition = new Vector3(0f, 0.55f, 0.12f);
             head.transform.localScale = new Vector3(1.6f, 4f, 0.8f);
+
+            // CITTÀ VIVA: se l'utente ha importato il City Traffic Lights Pack
+            // lo sovrappone al palo minimo (che resta come fallback). Nessun
+            // asset viene redistribuito e nessun geo/graph cambia.
+            try
+            {
+                GameObject prefab = City.Interior.Living.CityLivingAssets.TrafficPrefab();
+                if (prefab != null)
+                {
+                    GameObject model = UnityEngine.Object.Instantiate(prefab);
+                    model.transform.SetParent(parent, false);
+                    model.transform.position = pole.transform.position;
+                    model.transform.rotation = Quaternion.identity;
+                    model.name = "SemaforoModello";
+                    model.transform.localScale = Vector3.one;
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[CityLiving] semaforo modello non caricato: " + e.Message);
+            }
         }
 
         private static int Hash(int x)

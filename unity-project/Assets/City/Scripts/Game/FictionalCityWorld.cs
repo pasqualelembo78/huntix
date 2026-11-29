@@ -241,7 +241,12 @@ namespace City.Fictional
                 float block = Mathf.Clamp(g.block_m, 30f, 360f);
                 if (block >= spacing) block = spacing - width;
                 float parkRatio = Mathf.Clamp(g.park_ratio, 0f, 0.5f);
-                float density = Mathf.Clamp(g.buildings_per_km2, 0f, 2000f);
+                // CITTÀ VIVA: il dato recipe resta 270/km² (case visitabili),
+                // ma il tetto sale a 5000/km² (= una casa ogni 200 m²) perché
+                // le case supplementari sono ISTANZE GPU senza collider, non
+                // GameObject (vedi FictionalHousingInstancer). Il numero di
+                // case reali con porta resta quello della ricetta.
+                float density = Mathf.Clamp(g.buildings_per_km2, 0f, 5000f);
 
                 var rng = new System.Random((int)(r.seed & 0x7fffffff));
                 float extent = spacing * (BlocksPerSide + 1);
@@ -314,9 +319,20 @@ namespace City.Fictional
 
                 int parks = 0, buildings = 0;
                 var parkCenters = new System.Collections.Generic.List<Vector2>();
+                // CITTÀ VIVA: case "di contorno" disegnate a GPU.
+                // Nessun GameObject/collider per singola casa.
+                var backdropHouses =
+                    new System.Collections.Generic.List<FictionalHousingInstancer.House>();
                 float cellAreaKm2 = block * block / 1000000f;
                 int targetBuildings = Mathf.Clamp(
                     Mathf.RoundToInt(density * cellAreaKm2), 1, 9);
+
+                // Quante case di contorno aggiungere per isolato: la ricetta
+                // resta sovrana per le case visitabili (targetBuildings), qui
+                // si riempiono gli spazi vuoti fino a 5.000/km².
+                int backdropPerBlock = Mathf.Clamp(
+                    Mathf.RoundToInt(density * cellAreaKm2) - targetBuildings,
+                    0, 40);
 
                 for (int ix = 0; ix < BlocksPerSide; ix++)
                 {
@@ -358,6 +374,43 @@ namespace City.Fictional
                                 _root.transform, true);
                             buildings++;
                         }
+
+                        // CITTÀ VIVA: riempimento GPU sino alla densità richiesta.
+                        // Le case reali qui sopra restano invariate; queste non
+                        // hanno porta né collider e non possono essere visitate.
+                        for (int s = 0; s < backdropPerBlock; s++)
+                        {
+                            // Griglia fits: 8x5 slot nell'isolato, centro evitato
+                            // dalle case reali (che stanno nelle prime 3 colonne).
+                            int col = 3 + (s % 5);
+                            int row = (s / 5) % 8;
+                            float slot = block / 8f;
+                            float bx = cx - block * 0.44f + col * slot +
+                                ((float)rng.NextDouble() - 0.5f) * 1.2f;
+                            float bz = cz - block * 0.44f + row * slot +
+                                ((float)rng.NextDouble() - 0.5f) * 1.2f;
+                            float h = 4f + (float)rng.NextDouble() * 13f;
+                            backdropHouses.Add(new FictionalHousingInstancer.House
+                            {
+                                x = bx, z = bz, height = h,
+                                material = rng.Next(houseMats.Length)
+                            });
+                        }
+                    }
+                }
+
+                if (backdropHouses.Count > 0)
+                {
+                    try
+                    {
+                        FictionalHousingInstancer.Build(_root.transform,
+                            _root.transform.position, backdropHouses, houseMats);
+                    }
+                    catch (Exception e)
+                    {
+                        // Fallback: se l'instancing non è supportato dal device
+                        // la città resta quella storica, senza case vuote.
+                        OsmDiag.Log("[CittaGioco] istancing non disponibile: " + e.Message);
                     }
                 }
 
@@ -386,6 +439,17 @@ namespace City.Fictional
                     OsmDiag.Log("[CittaGioco] dettagli naturali non disponibili: " + e.Message);
                 }
 
+                // CITTÀ VIVA — riflesso uova: una casa del quartiere nasconde
+                // un uovo. Stesso canale FeatureEggHidden e stessa cattura
+                // canonica; posizione REALE della casa, non accanto al player.
+                if (backdropHouses.Count > 0)
+                {
+                    FictionalHousingInstancer.House h =
+                        backdropHouses[backdropHouses.Count / 3];
+                    VegetationFeatureBridge.GrantHousingEgg(
+                        _root.transform.position + new Vector3(h.x, 0.9f, h.z));
+                }
+
                 int pois = PlacePois(rng, spacing, half, poiMat);
                 Physics.SyncTransforms();
                 OsmDiag.Log("[CittaGioco] costruita: seed=" + r.seed +
@@ -393,6 +457,7 @@ namespace City.Fictional
                     " strada=" + width.ToString("F1") +
                     " isolati=" + (BlocksPerSide * BlocksPerSide) +
                     " parchi=" + parks + " edifici=" + buildings +
+                    " caseContorno=" + backdropHouses.Count +
                     " poi=" + pois + " (nessun tile/DEM a runtime)");
                 if (SessionTelemetry.Instance != null)
                     SessionTelemetry.Instance.Mark("citta-gioco: edifici=%d poi=%d",

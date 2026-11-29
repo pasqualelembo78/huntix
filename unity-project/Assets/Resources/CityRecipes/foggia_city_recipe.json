@@ -21,7 +21,7 @@
     "road_width_m": 6.0,
     "block_m": 171.7,
     "park_ratio": 0.0306,
-    "buildings_per_km2": 268.8
+    "buildings_per_km2": 5000.0
   },
   "poi_mix": {
     "bar": 0.6538,

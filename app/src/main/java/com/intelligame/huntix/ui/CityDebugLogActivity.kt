@@ -97,7 +97,7 @@ class CityDebugLogActivity : AppCompatActivity() {
             gravity = Gravity.END
         }
 
-        btnRow2.addView(smallBtn("Esporta in Downloads", "#2E7D32") { exportToDownloads() })
+        btnRow2.addView(smallBtn("Esporta tutto", "#2E7D32") { exportToDownloads() })
         btnRow2.addView(smallBtn("Copia", "#A78BFA") { copyLogToClipboard() })
         btnRow2.addView(smallBtn("Clear", "#333333") {
             AppLog.clear()
@@ -205,9 +205,10 @@ class CityDebugLogActivity : AppCompatActivity() {
             uiHandler.post {
                 if (generation != _pendingDiskLoad) return@post
                 logTextView.text = trimForDisplay(diskLog)
-                counterLabel.text = if (diskLog.length <= MAX_DISPLAY_CHARS)
+                val shown = if (diskLog.length <= MAX_DISPLAY_CHARS)
                     "mostrati ${diskLog.length} char"
                 else "ultimi $MAX_DISPLAY_CHARS char di ${diskLog.length}"
+                counterLabel.text = "$shown · ${AppLog.storageSummary(this@CityDebugLogActivity)}"
                 scrollView.post { scrollView.fullScroll(NestedScrollView.FOCUS_DOWN) }
             }
         }
@@ -216,7 +217,7 @@ class CityDebugLogActivity : AppCompatActivity() {
     private fun refreshLog() {
         headerTitle.text = "Log Sessione"
         val entries = AppLog.getAll()
-        counterLabel.text = "${entries.size} entries"
+        counterLabel.text = "${entries.size} entries · ${AppLog.storageSummary(this)}"
         if (entries.isEmpty()) {
             logTextView.text = "Nessun log in memoria.\n\nTocca 'Log disco' per i log precedenti (anche dopo crash)."
             logTextView.setTextColor(Color.parseColor("#666666"))

@@ -26,13 +26,34 @@ namespace City.OSM
         private const int BuildingsPerStep = 12;
         private const int TreesPerStep = 120;
 
-        /// <summary>Tetti di edifici istanziati per chunk. Il ramo unity che
-        /// girava senza lag aveva ~15.700 edifici in 49 chunk (circa 320 per
-        /// chunk); i log del 23/11 mostrano chunk fino a 13.614 edifici, con
-        /// build da secondi e frame da 100-400 ms. I dati restano TUTTI nei
-        /// tile (uova, POI e spawn non cambiano): si istanziano solo i 320
-        /// edifici piu' vicini al centro del chunk.</summary>
-        private const int MaxPlacedBuildingsPerChunk = 320;
+        /// <summary>Cap edifici esterni per chunk (1 km²). 320 = valore
+        /// storico del ramo `unity` (default, prestazioni verificate: ~15.700
+        /// edifici in 49 chunk, frame fluidi). I log del 23/11 con 13.614
+        /// edifici in un solo chunk avevano build da secondi e frame 100-400
+        /// ms: per questo esiste un tetto. I dati restano TUTTI nei tile
+        /// (uova, POI e spawn non cambiano): si istanziano solo i più vicini
+        /// al centro del chunk.
+        /// CITTÀ VIVA: configurabile via CityConfig.PlacedBuildingsPerChunk;
+        /// tetto 640 (una casa ogni ~1562 m²) oltre il quale Renderer e
+        /// collider costano più del beneficio visivo.</summary>
+        public const int DefaultMaxPlacedBuildingsPerChunk = 320;
+        // SPINTA 1: tetto alzato 640 -> 1200. Il valore ATTIVO resta
+        // CityConfig.PlacedBuildingsPerChunk = 640; il tetto serve solo a
+        // consentire le prossime spinte (800/1000/1200) senza toccare qui.
+        public const int HardMaxPlacedBuildingsPerChunk = 1200;
+        private static int _maxPlacedBuildingsPerChunk = DefaultMaxPlacedBuildingsPerChunk;
+
+        /// <summary>Dimensiona il numero massimo di edifici esterni per chunk.
+        /// Valori &lt; 1 vengono ignorati (resta il default storico 320).</summary>
+        public static void ConfigurePlacedBuildings(int desired)
+        {
+            if (desired < 1) return;
+            _maxPlacedBuildingsPerChunk = Mathf.Clamp(desired, 1,
+                HardMaxPlacedBuildingsPerChunk);
+            OsmDiag.Log("[Builder] cap edifici/chunk=" +
+                _maxPlacedBuildingsPerChunk + " (richiesto=" + desired +
+                ", tetto=" + HardMaxPlacedBuildingsPerChunk + ")");
+        }
 
         private struct BuildingCandidate
         {
@@ -390,7 +411,7 @@ namespace City.OSM
                     if (a.priority != b.priority) return a.priority ? -1 : 1;
                     return a.dist2.CompareTo(b.dist2);
                 });
-                int limit = Mathf.Min(candidates.Count, MaxPlacedBuildingsPerChunk);
+                int limit = Mathf.Min(candidates.Count, _maxPlacedBuildingsPerChunk);
                 for (int i = 0; i < limit; i++)
                 {
                     var cand = candidates[i];
@@ -419,6 +440,8 @@ namespace City.OSM
                     " edificiTotali=" + scanned +
                     " candidati=" + candidates.Count +
                     " posizionati=" + placed +
+                    " msTotali=" + totalClock.ElapsedMilliseconds +
+                    " cap=" + _maxPlacedBuildingsPerChunk +
                     " limitati=" + (candidates.Count - limit) +
                     " falliti=" + skipped +
                     " degeneri=" + skipDegenerate +

@@ -8,6 +8,7 @@ using City.Economy;
 using City.Interior;
 using City.OSM;
 using City.Environment;
+using Huntix.Diagnostics;
 
 namespace City
 {
@@ -58,8 +59,12 @@ namespace City
 
         private void Awake()
         {
+            AppDiag.Log("GameLifecycle", "AWAKE scene=" +
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name +
+                " instance=" + (Instance != null) + " time=" + Time.realtimeSinceStartup.ToString("F2"));
             if (Instance != null && Instance != this)
             {
+                AppDiag.Log("GameLifecycle", "AWAKE duplicato distrutto");
                 Destroy(gameObject);
                 return;
             }
@@ -199,6 +204,29 @@ namespace City
                         Huntix.Bridge.UnityBridge.GetPlayerLevel());
             }
             catch (System.Exception e) { OsmDiag.Log("[Game] UpdatePlayerProfile FALLITO: " + e.Message); }
+            AppDiag.Log("GameLifecycle", "START completato scene=" +
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name +
+                " player=" + (player != null) + " rig=" + (rig != null) +
+                " ui=" + (ui != null) + " fader=" + (fader != null) +
+                " interiorMgr=" + (InteriorManager.Instance != null));
+        }
+
+        private void OnDestroy()
+        {
+            AppDiag.Log("GameLifecycle", "ON_DESTROY (scene=" +
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + ")");
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            AppDiag.Log("GameLifecycle", "ON_APPLICATION_PAUSE=" + paused +
+                " t=" + Time.realtimeSinceStartup.ToString("F2"));
+        }
+
+        private void OnApplicationQuit()
+        {
+            AppDiag.Log("GameLifecycle", "ON_APPLICATION_QUIT t=" +
+                Time.realtimeSinceStartup.ToString("F2"));
         }
 
         private void Update()
@@ -443,10 +471,16 @@ namespace City
 
         public void OnOrbitDelta(float dx)
         {
-            // Il player resta SEMPRE in terza persona: nessuna vista da
-            // interno in prima persona. La camera orbita sempre attorno al
-            // player in terza persona.
-            if (rig != null) rig.Orbit(dx);
+            OnLookDelta(dx, 0f);
+        }
+
+        /// <summary>Route del drag sulla zona destra: X = orbita attorno al
+        /// player, Y = sguardo in alto/in basso. Il player resta SEMPRE in
+        /// terza persona; la vista si muove in tutte le direzioni senza
+        /// toccare la base di marcia del joystick.</summary>
+        public void OnLookDelta(float dx, float dy)
+        {
+            if (rig != null) rig.Orbit(dx, dy);
         }
 
         // ── Ingresso edificio (interno 3D) ────────────────────────
@@ -1440,6 +1474,10 @@ namespace City
         public void TeleportPlayer(Vector3 pos, Quaternion rot)
         {
             Vector3 src = player != null ? player.transform.position : Vector3.zero;
+            AppDiag.Log("Game", "TELEPORT -> " + Huntix.Diagnostics.AppDiag.F(pos) +
+                " da " + Huntix.Diagnostics.AppDiag.F(src) +
+                " inInterior=" + IsInInterior +
+                " inPocket=" + City.Interior.Victorian.VictorianGrandInterior.IsInsidePocket);
             OsmDiag.Log("[Audit] Teleport invio (" +
                 src.x.ToString("F1") + "," + src.z.ToString("F1") + ") y=" +
                 src.y.ToString("F2") + " -> (" +

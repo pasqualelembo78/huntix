@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using City.Interior;
+using Huntix.Diagnostics;
 
 namespace City.OSM
 {
@@ -307,9 +308,33 @@ namespace City.OSM
         // Il sistema degli interni resta INTATTO e viene assegnato agli 8
         // edifici idonei piu' vicini; gli altri restano prefab esterni, con
         // uova e POI invariati.
-        private const int MaxEnterablePerChunk = 8;
+        /// <summary>Città viva (29/11/2026): budget visitabili additivo e
+        /// configurabile. Il valore storico 8 resta il DEFAULT: nessun
+        /// comportamento cambia finché l'utente non alza il valore. Il tetto
+        /// 24 evita il regressione dei 13.614 interni/chunk (vincolo
+        /// prestazioni, vedi AGENTS.md "Costi di rendering/fisica").</summary>
+        public const int DefaultMaxEnterablePerChunk = 8;
+        // SPINTA 1: tetto alzato 24 -> 32 per poter proseguire cambiando
+        // solo CityConfig.EnterableHomesPerChunk. Non è un valore attivo:
+        // è solo la rete di sicurezza contro valori scritti per errore.
+        public const int HardMaxEnterablePerChunk = 32;
+        private static int _maxEnterablePerChunk = DefaultMaxEnterablePerChunk;
         private static int enterableBudget;
-        public static void ResetChunkBudget() { enterableBudget = MaxEnterablePerChunk; }
+
+        /// <summary>Dimensiona il budget di case visitabili per chunk (1 km²).
+        /// Valori &lt; 1 vengono ignorati (resta il default storico).
+        /// Chiamato prima della costruzione dei chunk; non tocca i file geo.</summary>
+        public static void ConfigureEnterableBudget(int desired)
+        {
+            if (desired < 1) return;
+            _maxEnterablePerChunk = Mathf.Clamp(desired, 1, HardMaxEnterablePerChunk);
+            OsmDiag.Log("[Building] budget visitabili/chunk=" + _maxEnterablePerChunk +
+                " (richiesto=" + desired + ", tetto=" + HardMaxEnterablePerChunk + ")");
+        }
+
+        public static int MaxEnterablePerChunk { get { return _maxEnterablePerChunk; } }
+
+        public static void ResetChunkBudget() { enterableBudget = _maxEnterablePerChunk; }
 
         // Decisione del proprietario (28/11/2026): "rimuovi le case che non sono
         // visitabili". Un edificio senza BuildingEntrance non apre nessun
@@ -320,6 +345,18 @@ namespace City.OSM
         // vengono saltati PRIMA di istanziare prefab/collider. Interruttore
         // esplicito: nessun sistema viene rimosso dal codice.
         public const bool RemoveBuildingsWithoutEntrance = true;
+
+        /// <summary> CITTÀ VIVA: se true gli edifici senza porta vengono
+        /// comunque istanziati come guscio esterno (nessun interno, nessuna
+        /// luce, nessun collider di porta): la città è piena di case anche
+        /// oltre il budget visitabili. Default false = comportamento
+        /// storico (case senza porta rimosse). </summary>
+        private static bool _showBuildingsWithoutEntrance;
+        public static void ConfigureFullCity(bool showShells)
+        {
+            _showBuildingsWithoutEntrance = showShells;
+            OsmDiag.Log("[Building] case senza porta visibili=" + showShells);
+        }
 
         public static bool IsCommercial(string t)
         {
@@ -574,7 +611,7 @@ namespace City.OSM
             // Le case visitabili configurate passano sempre, anche a budget
             // esaurito (stessa regola di MaybeAddEntrance, senza duplicare
             // la logica di scelta del lato della porta).
-            if (RemoveBuildingsWithoutEntrance &&
+            if (RemoveBuildingsWithoutEntrance && !_showBuildingsWithoutEntrance &&
                 !City.Interior.Visit.VisitInteriorRegistry.IsConfigured(b.id) &&
                 enterableBudget <= 0)
             {
@@ -635,9 +672,18 @@ namespace City.OSM
                 !string.IsNullOrEmpty(customExteriorResource))
             {
                 try { customPrefab = Resources.Load<GameObject>(customExteriorResource); }
-                catch (System.Exception) { customPrefab = null; }
+                catch (System.Exception e)
+                {
+                    AppDiag.HouseError("ESTERNO_ASSET load exception: " +
+                        customExteriorResource + " id=" + b.id + " -> " + e.Message);
+                    customPrefab = null;
+                }
             }
             bool customExterior = customPrefab != null;
+            if (grandVilla)
+                AppDiag.House("ESTERNO_ASSET id=" + b.id + " risorsa=" +
+                    customExteriorResource + " -> " +
+                    (customExterior ? "TROVATO " + customPrefab.name : "MANCANTE"));
             string prefabVia = customExterior ? "AssetDedicated" : "Kenney";
 
             if (legacyVillaStretchDress && !customExterior) h = Mathf.Max(h, GrandVillaHeight);
@@ -883,7 +929,14 @@ namespace City.OSM
                     City.Interior.Visit.VisitInteriorRegistry.TryGetInteriorPrefab(
                         b.id, out dedicatedInteriorResource) &&
                     !string.IsNullOrEmpty(dedicatedInteriorResource);
-                gen.SetPreserveExteriorDuringVisit(customExterior && dedicatedInterior);
+                bool preserve = customExterior && dedicatedInterior;
+                gen.SetPreserveExteriorDuringVisit(preserve);
+                AppDiag.House("CASA_CONFIGURATA id=" + b.id +
+                    " esternoDedicated=" + customExterior +
+                    " internoDedicated=" + dedicatedInterior +
+                    " internoRisorsa=" + (dedicatedInterior ? dedicatedInteriorResource : "-") +
+                    " preserve=" + preserve +
+                    " via=" + prefabVia + " path=" + AppDiag.Path(inst.transform));
             }
             OsmDiag.LogDebug("[Building][Done] id=" + b.id + " scale=" + sx.ToString("F2") +
                 "x" + sy.ToString("F2") + "x" + sz.ToString("F2") +
@@ -946,18 +999,23 @@ namespace City.OSM
             // Per le case il volume copre quindi una FASCIATA lunga fino a
             // 24 m lungo il muro, senza quad/segnaposto: l'ingresso resta
             // camminare verso la casa, non un riquadro luminoso da tappare.
-            float doorT = naturalHouse ? 2.0f : 0.4f;  // spessore (mondo)
-            float protr = naturalHouse ? 0.9f : 0.15f; // sporgenza (mondo)
-            float frontage = naturalHouse ? Mathf.Min(w, 24f) : doorW;
-
             City.Interior.Visit.VisitInteriorRegistry.Spec visitSpec;
             bool haveSpec = City.Interior.Visit.VisitInteriorRegistry.TryGet(
                 b.id, out visitSpec);
+            // Case con PORTA FRONTALE DEL PREFAB (Country House): la fascia
+            // da 24 m lungo il muro e' stata tolta. Il varco e' una porta vera
+            // (~2,8 m) sul +Z del prefab: si entra solo varcandola, non
+            // avvicinandosi al lato destro della casa.
+            bool prefabFrontDoor = haveSpec && visitSpec.prefabFrontDoor;
+            float doorT = prefabFrontDoor ? 1.2f : (naturalHouse ? 2.0f : 0.4f);
+            float protr = prefabFrontDoor ? 0.25f : (naturalHouse ? 0.9f : 0.15f);
+            float frontage = prefabFrontDoor ? 2.8f
+                : (naturalHouse ? Mathf.Min(w, 24f) : doorW);
             float doorX = baseB.center.x;
             float doorZ = baseB.center.z + baseB.size.z * 0.5f + protr / sz;
             float doorYaw = 0f;
             string doorSide = "+Z";
-            if (haveSpec)
+            if (haveSpec && !prefabFrontDoor)
             {
                 float dx, dz;
                 if (City.Interior.Visit.VisitInteriorRegistry.TryDoorLocalOffset(
@@ -1038,6 +1096,8 @@ namespace City.OSM
             entrance.entryKind = City.Interior.HouseAccess.EntryKind.MainDoor;
             entrance.buildingName = FriendlyBuildingName(iType, b.id);
             entrance.osmId = b.id;
+            // Ingresso "porta vera": niente fade e niente fallback a distanza.
+            entrance.seamlessDoor = prefabFrontDoor;
             // Nessun riquadro/Stipite luminoso sulle case: si entra camminando,
             // non con un tap su un segnaposto.
             entrance.forceDoorMarker = visitConfigured && haveSpec && !naturalHouse;
@@ -1073,6 +1133,15 @@ namespace City.OSM
                 entrance.shop = shopComp;
             }
 
+            if (visitConfigured)
+                AppDiag.House("ENTRANCE_CREATA id=" + b.id + " name=" +
+                    entrance.buildingName + " natural=" + naturalHouse +
+                    " visitConfigured=" + visitConfigured +
+                    " forceMarker=" + entrance.forceDoorMarker +
+                    " portaPrefab=" + prefabFrontDoor +
+                    " lato=" + doorSide +
+                    " trigger=" + AppDiag.Collider(trig.GetComponent<Collider>()) +
+                    " pos=" + AppDiag.F(trig.transform.position));
             if (!visitConfigured) enterableBudget--;
             return entrance;
         }

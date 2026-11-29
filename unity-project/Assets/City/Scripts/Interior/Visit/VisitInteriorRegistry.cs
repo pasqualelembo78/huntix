@@ -60,6 +60,12 @@ namespace City.Interior.Visit
             /// casa Сountry House FREE e' il ramo `mainIndoor01` originale
             /// dell'Asset Store, con le 9 uova collocate nelle sue stanze.</summary>
             public string interiorPrefab = "";
+
+            /// <summary>Usa la PORTA FRONTALE del prefab (+Z locale), non il
+            /// punto GPS del registro: quest'ultimo piazzava il varco sul lato
+            /// destro della casa. Con la porta giusta il giocatore entra
+            /// camminandoci attraverso, senza fade né teleport "a distanza".</summary>
+            public bool prefabFrontDoor = false;
         }
 
         /// <summary>
@@ -143,7 +149,8 @@ namespace City.Interior.Visit
                 centerLat = 41.4554042,
                 centerLng = 15.5377034,
                 exteriorPrefab = "Houses/ViaSilvioPellico/AssetStore/CountryHouse_Prefab",
-                interiorPrefab = "Houses/ViaSilvioPellico/AssetStore/CountryHouse_Interior"
+                interiorPrefab = "Houses/ViaSilvioPellico/AssetStore/CountryHouse_Interior",
+                prefabFrontDoor = true
             },
             new Spec
             {

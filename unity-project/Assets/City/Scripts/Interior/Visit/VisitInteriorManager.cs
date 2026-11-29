@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Huntix.Diagnostics;
 
 namespace City.Interior.Visit
 {
@@ -27,9 +28,20 @@ namespace City.Interior.Visit
         /// in italiano: i quattro nascondigli restano nell'intero, non nel prompt.</summary>
         public static void OnEntered(BuildingEntrance entrance)
         {
-            if (!IsConfigured(entrance)) return;
+            if (!IsConfigured(entrance))
+            {
+                AppDiag.House("VISITA non configurata (entrance=" +
+                    (entrance != null ? entrance.buildingName + " osm=" + entrance.osmId : "null") + ")");
+                return;
+            }
             VisitInteriorRegistry.Spec spec;
-            if (!VisitInteriorRegistry.TryGet(entrance.osmId, out spec)) return;
+            if (!VisitInteriorRegistry.TryGet(entrance.osmId, out spec))
+            {
+                AppDiag.HouseWarn("VISITA spec mancante per osm=" + entrance.osmId);
+                return;
+            }
+            AppDiag.House("VISITA_REGISTRATA " + spec.label + " osm=" + entrance.osmId +
+                " type=" + entrance.buildingType);
 
             HouseInteriorState.MarkVisited(entrance.osmId, entrance.buildingType, spec.label);
             try
@@ -37,10 +49,11 @@ namespace City.Interior.Visit
                 if (Game.Instance != null && Game.Instance.ui != null)
                     Game.Instance.ui.ShowToast(
                         "Sei in " + spec.label + "! Cerca le uova in cucina, camera e bagno.");
-                Huntix.Bridge.UnityBridge.LogToAndroid(VisitInteriorRegistry.Tag,
-                    "visita casa: " + spec.label + " (OSM " + entrance.osmId + ")");
             }
-            catch (Exception) { }
+            catch (Exception e)
+            {
+                AppDiag.HouseWarn("VISITA toast exception: " + e.Message);
+            }
         }
 
         /// <summary>Chiamato da InteriorManager.MarkOutside / ExitPrefabRoutine.
@@ -50,12 +63,8 @@ namespace City.Interior.Visit
             if (!IsConfigured(entrance)) return;
             VisitInteriorRegistry.Spec spec;
             if (!VisitInteriorRegistry.TryGet(entrance.osmId, out spec)) return;
-            try
-            {
-                Huntix.Bridge.UnityBridge.LogToAndroid(VisitInteriorRegistry.Tag,
-                    "uscita casa: " + spec.label + " (visite conservate)");
-            }
-            catch (Exception) { }
+            AppDiag.House("VISITA_USCITA " + spec.label + " osm=" + entrance.osmId +
+                " (visite conservate)");
         }
 
         /// <summary>Chiamato da ContainerEgg.MarkFound per le chiavi casa-*.

@@ -52,7 +52,7 @@ namespace City.UI
     // stub di UI/OrbitZone.cs (escluso dal check)
     public class OrbitZone : MonoBehaviour
     {
-        public System.Action<float> OnDragDelta;
+        public System.Action<Vector2> OnLookDelta;
     }
 
     // stub di UI/LegalManager.cs (escluso dal check)

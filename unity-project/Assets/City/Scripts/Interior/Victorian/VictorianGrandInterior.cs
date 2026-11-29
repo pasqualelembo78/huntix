@@ -9,7 +9,7 @@ using TMPro;
 using UnityEngine;
 using City.Diagnostics;
 using City.Interior.Visit;
-using Huntix.Bridge;
+using Huntix.Diagnostics;
 
 namespace City.Interior.Victorian
 {
@@ -73,11 +73,17 @@ namespace City.Interior.Victorian
         {
             if (other == null || !other.CompareTag("Player")) return;
             var mgr = InteriorManager.Instance;
+            AppDiag.House("TRIGGER_USCITA_TASCA enter player=" +
+                AppDiag.F(other.transform.position) +
+                " grace=" + (mgr != null && mgr.CurrentEntrance != null &&
+                    mgr.CurrentEntrance.NaturalEntryGraceActive) +
+                " trigger=" + AppDiag.Collider(GetComponent<Collider>()));
             if (mgr != null && mgr.CurrentEntrance != null &&
                 mgr.CurrentEntrance.NaturalEntryGraceActive)
             {
                 // Sovrapposizione creata dal teleporto d'ingresso, non una
                 // camminata verso la porta: resta dentro.
+                AppDiag.House("TRIGGER_USCITA_TASCA IGNORATO: grazia ingresso");
                 return;
             }
             VictorianGrandInterior.Exit();
@@ -90,7 +96,10 @@ namespace City.Interior.Victorian
             // teleporto: in quel caso OnTriggerEnter non è un'uscita, ma
             // attraversare il volume verso l'ESTERNO (+Z locale) sì.
             Vector3 away = other.transform.position - transform.position;
-            if (Vector3.Dot(away, transform.forward) > 0f)
+            float dot = Vector3.Dot(away, transform.forward);
+            AppDiag.House("TRIGGER_USCITA_TASCA exit dot=" + AppDiag.F2(dot) +
+                " player=" + AppDiag.F(other.transform.position));
+            if (dot > 0f)
                 VictorianGrandInterior.Exit();
         }
     }
@@ -189,19 +198,22 @@ namespace City.Interior.Victorian
                         : new Vector3(0f, 1.1f, 51f);
 
             BuildVilla(go.transform, pocket, label);
+            AppDiag.House("DECORATE tasca creata: key=" + key +
+                " osm=" + osmId + " grand=" + grand +
+                " assetPrefab=" + (string.IsNullOrEmpty(assetInterior) ? "no" : assetInterior) +
+                " sorgente=" + AppDiag.InteriorSource(go.transform) +
+                " " + AppDiag.Counts(go.transform) +
+                " centro=" + AppDiag.F(center) +
+                " entryLocal=" + AppDiag.F(pocket.entryLocal) +
+                " exitLocal=" + AppDiag.F(pocket.exitLocal));
             go.SetActive(false); // nessun costo finché il player non entra
 
-            try
-            {
-                UnityBridge.LogToAndroid(Tag,
-                    "casa vittoriana pronta: " + label + " (" + key + ") — " +
-                    (!string.IsNullOrEmpty(assetInterior)
-                        ? "interno originale Asset Store (mainIndoor01, 9 uova)"
-                        : grand ? "villa 300 mq in 3 piani" +
-                                  " (fuori tre livelli, dentro 100 mq per piano)"
-                                : "fuori piccola, dentro salone + città interna"));
-            }
-            catch (System.Exception) { }
+            AppDiag.House("PRONTA: " + label + " (" + key + ") — " +
+                (!string.IsNullOrEmpty(assetInterior)
+                    ? "interno originale Asset Store (mainIndoor01, 9 uova)"
+                    : grand ? "villa 300 mq in 3 piani" +
+                              " (fuori tre livelli, dentro 100 mq per piano)"
+                            : "fuori piccola, dentro salone + città interna"));
         }
 
         /// <summary>Ingresso additivo chiamato da InteriorManager.MarkInside.
@@ -209,12 +221,31 @@ namespace City.Interior.Victorian
         /// con lo stesso teleporto helper usato dagli altri interni.</summary>
         public static void TryEnter(InteriorManager mgr, BuildingEntrance e)
         {
-            if (_active != null || e == null) return;
+            if (_active != null || e == null)
+            {
+                AppDiag.HouseWarn("TRY_ENTER tasca SKIP: active=" +
+                    (_active != null) + " entrance=" + (e != null));
+                return;
+            }
             var gen = e.GetComponentInParent<InteriorGenerator>();
-            if (gen == null) return;
-            if (!gen.InteriorBuilt) gen.BuildInteriorNow();
+            if (gen == null)
+            {
+                AppDiag.HouseWarn("TRY_ENTER tasca SKIP: InteriorGenerator mancante");
+                return;
+            }
+            bool builtNow = !gen.InteriorBuilt;
+            if (builtNow) gen.BuildInteriorNow();
             VictorianPocket pocket = FindPocket(gen);
-            if (pocket == null) return;
+            if (pocket == null)
+            {
+                AppDiag.HouseWarn("TRY_ENTER tasca SKIP: pocket non trovata osm=" + e.osmId);
+                return;
+            }
+            AppDiag.House("TRY_ENTER tasca: key=" + pocket.key + " osm=" + e.osmId +
+                " buildNow=" + builtNow + " asset=" + pocket.AssetInterior +
+                " grand=" + pocket.grand + " sorgente=" +
+                AppDiag.InteriorSource(pocket.transform) +
+                " " + AppDiag.Counts(pocket.transform));
 
             _active = pocket;
             // SetActive(true) sulla tasca non basta se un antenato è stato
@@ -223,10 +254,29 @@ namespace City.Interior.Victorian
             for (Transform t = pocket.transform.parent; t != null; t = t.parent)
                 if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
             pocket.gameObject.SetActive(true);
+            // Rete di sicurezza: se un ingresso precedente (o un rebuild del
+            // chunk) aveva spento i renderer della tasca, riaccendiamoli qui
+            // prima del teleporto. Nessun renderer della tasca e' spento di
+            // proposito, quindi l'operazione e' idempotente.
+            int riaccsi = 0;
+            var pocketRenderers = pocket.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < pocketRenderers.Length; i++)
+                if (!pocketRenderers[i].enabled)
+                {
+                    pocketRenderers[i].enabled = true;
+                    riaccsi++;
+                }
+            AppDiag.House("TASCA_RENDERER attivi: totali=" + pocketRenderers.Length +
+                " riaccsi=" + riaccsi + " osm=" + pocket.osmId);
             var g = Game.Instance;
             if (g != null)
             {
                 Vector3 pos = pocket.transform.TransformPoint(pocket.entryLocal);
+                AppDiag.House("TELEPORT_TASCA -> " + AppDiag.F(pos) +
+                    " da " + AppDiag.F(g.player.transform.position) +
+                    " pocketRoot=" + AppDiag.Path(pocket.transform) +
+                    " attiva=" + pocket.gameObject.activeSelf +
+                    " sorgente=" + AppDiag.InteriorSource(pocket.transform));
                 InteriorTeleport.Move(pos, Quaternion.Euler(0f, 180f, 0f), g);
                 // La casa Asset Store e' a piano unico: camera GTA piu' vicina,
                 // stessa logica di override degli altri interni. La chiamata
@@ -250,11 +300,8 @@ namespace City.Interior.Victorian
                 "città→casa→" + pocket.key + "→" +
                 (pocket.AssetInterior ? "atrio dell'interno Asset Store" :
                     pocket.grand ? "salone al piano 1" : "salone dei lampadari"));
-            try
-            {
-                UnityBridge.LogToAndroid(Tag, "ingresso tasca vittoriana: " + pocket.key);
-            }
-            catch (System.Exception) { }
+            AppDiag.House("ENTRATO in tasca: " + pocket.key +
+                " sorgente=" + AppDiag.InteriorSource(pocket.transform));
         }
 
         /// <summary>Uscita esplicita (trigger o pulsante): ritorno davanti alla
@@ -262,12 +309,20 @@ namespace City.Interior.Victorian
         public static void Exit()
         {
             VictorianPocket pocket = _active;
-            if (pocket == null) return;
+            if (pocket == null)
+            {
+                AppDiag.House("EXIT tasca SKIP: nessuna tasca attiva");
+                return;
+            }
             var g = Game.Instance;
             if (g != null)
             {
                 Vector3 outside = pocket.doorWorld + pocket.doorForward * 2.4f;
                 outside.y = pocket.doorWorld.y + 1f;
+                AppDiag.House("EXIT tasca: " + pocket.key + " teleport -> " +
+                    AppDiag.F(outside) + " da " +
+                    AppDiag.F(g.player != null ? g.player.transform.position : Vector3.zero) +
+                    " sorgente=" + AppDiag.InteriorSource(pocket.transform));
                 InteriorTeleport.Move(outside,
                     Quaternion.LookRotation(pocket.doorForward, Vector3.up), g);
             }
@@ -276,15 +331,20 @@ namespace City.Interior.Victorian
             pocket.gameObject.SetActive(false);
             var mgr = InteriorManager.Instance;
             if (mgr != null) mgr.MarkOutside(mgr.CurrentEntrance);
-            try { UnityBridge.LogToAndroid(Tag, "uscita tasca vittoriana: " + pocket.key); }
-            catch (System.Exception) { }
         }
 
         /// <summary>Chunk scaricato: stessa uscita, ma senza dipendere da un
         /// ingresso ancora valido (InteriorManager fa il reset di sicurezza).</summary>
         public static void EmergencyExit(VictorianPocket pocket)
         {
-            if (pocket == null || _active != pocket) return;
+            if (pocket == null || _active != pocket)
+            {
+                AppDiag.HouseWarn("EMERGENCY_EXIT tasca SKIP: pocket=" +
+                    (pocket != null) + " active=" + (_active == pocket));
+                return;
+            }
+            AppDiag.HouseWarn("EMERGENCY_EXIT tasca: " + pocket.key +
+                " (chunk scaricato)");
             var g = Game.Instance;
             if (g != null)
             {
@@ -336,8 +396,8 @@ namespace City.Interior.Victorian
             HouseInteriorState.MarkEgg(featureId);
             CityGlobalAreasBridge.Record("scoperte", "casa vittoriana→" + label,
                 label, place, pocket.doorWorld);
-            try { UnityBridge.LogToAndroid(Tag, "scoperto: " + place); }
-            catch (System.Exception) { }
+            AppDiag.House("UOVO_SCOPERTO: " + place + " id=" + featureId +
+                " osm=" + pocket.osmId + " porta=" + AppDiag.F(pocket.doorWorld));
         }
 
         private static VictorianPocket FindPocket(InteriorGenerator gen)
@@ -345,6 +405,15 @@ namespace City.Interior.Victorian
             if (gen == null) return null;
             VictorianPocket[] pockets = gen.GetComponentsInChildren<VictorianPocket>(true);
             return pockets != null && pockets.Length > 0 ? pockets[0] : null;
+        }
+
+        /// <summary>La tasca e' figlia del generatore, non dell'_interiorRoot:
+        /// InteriorGenerator la esclude quando nasconde il guscio esterno,
+        /// altrimenti l'ingresso mostrava solo cielo/fog blu (29/11 08:34:01).
+        /// Metodo additivo: FindPocket e la sua logica restano intatti.</summary>
+        public static VictorianPocket PocketOf(InteriorGenerator gen)
+        {
+            return FindPocket(gen);
         }
 
         private static string FeatureId(string key, string room)
@@ -380,7 +449,15 @@ namespace City.Interior.Victorian
             {
                 GameObject assetInterior = null;
                 try { assetInterior = Resources.Load<GameObject>(p.interiorPrefab); }
-                catch (System.Exception) { assetInterior = null; }
+                catch (System.Exception e)
+                {
+                    AppDiag.HouseError("ASSET_LOAD exception: " + p.interiorPrefab +
+                        " -> " + e.Message);
+                    assetInterior = null;
+                }
+                AppDiag.House("ASSET_LOAD " + p.interiorPrefab + " -> " +
+                    (assetInterior != null ? "TROVATO" : "MANCANTE") +
+                    " osm=" + (p != null ? p.osmId : 0L));
                 if (assetInterior != null)
                 {
                     var casa = UnityEngine.Object.Instantiate(assetInterior, root, false) as GameObject;
@@ -392,11 +469,14 @@ namespace City.Interior.Victorian
                         // convertiamo a URP/Lit sulla sola istanza, senza
                         // toccare i sorgenti dell'Asset Store.
                         City.OSM.BuildingPlacer.EnsureURPMaterialsOnInstance(casa);
+                        AppDiag.House("ASSET_INSTANTIATO: " + AppDiag.Path(casa.transform) +
+                            " " + AppDiag.Counts(casa.transform) +
+                            " sorgente=" + AppDiag.InteriorSource(root));
                         FinalizeCountryInterior(root, p, label);
                         return;
                     }
                 }
-                Debug.LogWarning("[CasaVittoriana] interno Asset Store mancante: " +
+                AppDiag.HouseWarn("interno Asset Store mancante: " +
                     p.interiorPrefab + " — fallback villa 300 mq");
             }
 
@@ -425,6 +505,10 @@ namespace City.Interior.Victorian
                 }
                 else prefabUsed = false;
             }
+            AppDiag.House("BUILD_VILLA fallback: prefab=" + prefabUsed +
+                " grandWanted=" + grandWanted + " grandUsed=" + grandUsed +
+                " osm=" + (p != null ? p.osmId : 0L) +
+                " sorgente=" + AppDiag.InteriorSource(root));
             if (!prefabUsed) BuildFallbackArchitecture(root, p, label);
             if (grandUsed) FinalizeGrandVilla(root, p, label);
             else FinalizePocket(root, p, label, prefabUsed);
@@ -447,6 +531,31 @@ namespace City.Interior.Victorian
             // coperto da tutta l'impronta (~13,5 x 10,5 m) per GroundSnapper.
             Box(root, "PavimentoCountryAssetStore", new Vector3(0f, 0.12f, 0.9f),
                 new Vector3(13.6f, 0.24f, 10.7f), wood, true, false);
+
+            // L'interno dell'asset non contiene LUCI (luci=0 nei log): senza
+            // illuminazione le stanze restano piatte e la casa non rende come
+            // dovrebbe. Tre point light leggere, accese solo mentre la tasca e'
+            // attiva (il root e' disattivato fuori visita: costo zero altrove).
+            Vector3[] lampPos =
+            {
+                new Vector3(-3.4f, 2.75f, -2.2f),
+                new Vector3(0f, 2.75f, 1.4f),
+                new Vector3(3.5f, 2.75f, -1.8f)
+            };
+            for (int i = 0; i < lampPos.Length; i++)
+            {
+                var lamp = new GameObject("LuceCountry_" + i);
+                lamp.transform.SetParent(root, false);
+                lamp.transform.localPosition = lampPos[i];
+                var light = lamp.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.color = new Color(1f, 0.94f, 0.82f);
+                light.intensity = 1.1f;
+                light.range = 9f;
+                Box(root, "PlafonieraCountry_" + i,
+                    lampPos[i] + new Vector3(0f, 0.28f, 0f),
+                    new Vector3(0.45f, 0.12f, 0.45f), gold, false);
+            }
 
             var exit = new GameObject("TriggerUscitaCountryAssetStore");
             exit.transform.SetParent(root, false);
@@ -508,12 +617,13 @@ namespace City.Interior.Victorian
                     spot.place, spots[i]);
             }
 
-            try
-            {
-                UnityBridge.LogToAndroid(Tag,
-                    "interno Asset Store: " + label + " — mainIndoor01, 9 uova, 9 zone");
-            }
-            catch (System.Exception) { }
+            AppDiag.House("FINALIZE_COUNTRY: " + label +
+                " — mainIndoor01, 9 uova, 9 zone, " + lampPos.Length + " luci" +
+                " osm=" + (p != null ? p.osmId : 0L) +
+                " root=" + AppDiag.Path(root) +
+                " sorgente=" + AppDiag.InteriorSource(root) +
+                " " + AppDiag.Counts(root) +
+                " exitTrigger=" + AppDiag.F(p != null ? p.exitLocal : Vector3.zero));
         }
 
         /// <summary>Zona dell'interno Asset Store: helper dedicato per non
@@ -591,12 +701,11 @@ namespace City.Interior.Victorian
                 "città→casa→" + p.key + "→terrazza al piano 3",
                 new Vector3(2f, 8.15f, 2.4f));
 
-            try
-            {
-                UnityBridge.LogToAndroid(Tag,
-                    "villa 300 mq: " + label + " — 3 piani, 9 uova, 9 zone");
-            }
-            catch (System.Exception) { }
+            AppDiag.House("FINALIZE_GRAND: " + label +
+                " — 3 piani, 9 uova, 9 zone osm=" + p.osmId +
+                " root=" + AppDiag.Path(root) +
+                " sorgente=" + AppDiag.InteriorSource(root) +
+                " " + AppDiag.Counts(root));
         }
 
         private static void AddZonaVilla(Transform root, VictorianPocket p,

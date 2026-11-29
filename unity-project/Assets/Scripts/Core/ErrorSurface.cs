@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -13,6 +14,12 @@ namespace Huntix.Core
         static readonly List<string> Log = new List<string>();
         static readonly List<string> Errors = new List<string>();
         static int _repeatCount;
+        // Dedupe del forward Android: il logcat/console Unity resta completo,
+        // ma un messaggio ripetuto ogni frame non inonda l'AppLog persistente.
+        static string _lastSource;
+        static float _lastForwardAt = -1000f;
+        static int _forwardRepeats;
+        const float RepeatWindowS = 2f;
         [System.ThreadStatic] static bool _inLogHandler;
         [System.ThreadStatic] static bool _skipAndroidOnce;
         static volatile bool _quitting;
@@ -90,17 +97,25 @@ namespace Huntix.Core
                     if (Errors.Count > 20) Errors.RemoveAt(0);
                 }
 
-                string tag = "Unity";
-                if (condition.Length > 0 && condition[0] == '[')
-                {
-                    int close = condition.IndexOf(']');
-                    if (close > 1) tag = condition.Substring(1, close - 1);
-                }
+                string tag = CategoryFrom(condition);
                 if (!skipAndroid)
                 {
-                    UnityBridge.LogToAndroid(tag, "[" + type + "] " + (condition.Length > 300 ? condition.Substring(0, 300) + "..." : condition));
-                    if (isProblem && stackTrace.Length > 0)
-                        UnityBridge.LogToAndroid(tag, "STACK: " + (stackTrace.Length > 500 ? stackTrace.Substring(0, 500) + "..." : stackTrace));
+                    string shortMsg = "[" + type + "] " +
+                        (condition.Length > 600 ? condition.Substring(0, 600) + "..." : condition);
+                    string forward = ForwardText(shortMsg);
+                    if (forward != null)
+                    {
+                        UnityBridge.LogToAndroid(tag, forward);
+                        if (isProblem && !string.IsNullOrEmpty(stackTrace))
+                        {
+                            string frames = "";
+                            var sl = stackTrace.Split('\n');
+                            for (int li = 0; li < sl.Length && li < 5; li++)
+                                frames += sl[li].TrimEnd() + "\n";
+                            UnityBridge.LogToAndroid(tag, "STACK: " +
+                                (frames.Length > 900 ? frames.Substring(0, 900) + "..." : frames));
+                        }
+                    }
                 }
 
                 try
@@ -116,6 +131,51 @@ namespace Huntix.Core
             {
                 _inLogHandler = false;
             }
+        }
+
+        /// <summary>Categoria dal prefisso tra parentesi quadre: [HOUSE_DIAG]
+        /// vince sempre; [Camera][Mode] diventa Camera/Mode.</summary>
+        static string CategoryFrom(string condition)
+        {
+            if (string.IsNullOrEmpty(condition)) return "Unity";
+            if (condition.IndexOf("[HOUSE_DIAG]", StringComparison.Ordinal) >= 0)
+                return "HOUSE_DIAG";
+            if (condition[0] != '[') return "Unity";
+            int close = condition.IndexOf(']');
+            if (close <= 1) return "Unity";
+            string tag = condition.Substring(1, close - 1);
+            // Tag annidati: [Camera][Mode] -> Camera/Mode
+            while (close + 1 < condition.Length && condition[close + 1] == '[')
+            {
+                int close2 = condition.IndexOf(']', close + 2);
+                if (close2 <= close + 2) break;
+                tag += "/" + condition.Substring(close + 2, close2 - close - 2);
+                close = close2;
+            }
+            return tag.Length > 40 ? tag.Substring(0, 40) : tag;
+        }
+
+        /// <summary>Dedupe con riepilogo: il primo evento e' sempre scritto;
+        /// i successivi identici vengono contati e riassunti al massimo ogni
+        /// 2 secondi (anche per errori, cosi' non si perde il conteggio).</summary>
+        static string ForwardText(string message)
+        {
+            float now = Time.realtimeSinceStartup;
+            bool same = string.Equals(message, _lastSource, StringComparison.Ordinal);
+            if (same)
+            {
+                _forwardRepeats++;
+                if (now - _lastForwardAt < RepeatWindowS) return null;
+                // Riepilogo periodico: il contatore resta visibile in AppLog.
+                int count = _forwardRepeats + 1;
+                _lastForwardAt = now;
+                _forwardRepeats = 0;
+                return "(ripetuto x" + count + ") " + message;
+            }
+            _lastSource = message;
+            _lastForwardAt = now;
+            _forwardRepeats = 0;
+            return message;
         }
 
         void OnGUI()

@@ -8,10 +8,14 @@ namespace City.UI
     {
         private bool active;
         private float lastX;
+        private float lastY;
 
         public bool IsActive { get { return active; } }
 
-        public event System.Action<float> OnDragDelta;
+        /// <summary>Delta del dito in pixel (X = orbita, Y = sguardo su/giù).
+        /// Il vecchio evento solo-X e' stato esteso: la zona destra dello
+        /// schermo ora muove la vista in tutte le direzioni.</summary>
+        public event System.Action<Vector2> OnLookDelta;
 
         /// <summary>
         /// Con la mappa espansa aperta lo schermo e' coperto da un overlay
@@ -28,6 +32,7 @@ namespace City.UI
             if (MapOpen()) return;
             active = true;
             lastX = eventData.position.x;
+            lastY = eventData.position.y;
         }
 
         public void OnDrag(PointerEventData eventData)
@@ -39,9 +44,12 @@ namespace City.UI
                 active = false;
                 return;
             }
-            float dx = eventData.position.x - lastX;
+            Vector2 delta = new Vector2(
+                eventData.position.x - lastX,
+                eventData.position.y - lastY);
             lastX = eventData.position.x;
-            OnDragDelta?.Invoke(dx);
+            lastY = eventData.position.y;
+            OnLookDelta?.Invoke(delta);
         }
 
         public void OnPointerUp(PointerEventData eventData)

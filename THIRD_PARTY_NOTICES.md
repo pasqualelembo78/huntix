@@ -573,3 +573,12 @@ effettivamente integrata.
 - Preferenze dedicate `huntix_veg_*`, evento `VegetationFeatureChanged` e
   ritorno `vegetationFeatures` nel JSON `setMode`: nessuna modifica ai gruppi
   `huntix_gfx_*`/`huntix_os_*`.
+
+## Città viva — asset FREE opzionali (29/11/2026)
+
+DOLLHOUSE FREE (ForgeWorks), City Traffic Lights Pack (Tarbo Studios) e
+Wooden Park Bench (NobleSavageLLC) sono asset opzionali dell'Unity Asset
+Store sotto **Standard Unity Asset Store EULA**. Non sono inclusi nel
+repository: `CityLivingAssets.cs` li carica da `Resources/CityLiving/`
+solo se l'utente li ha importati con il proprio account, e usa fallback
+procedurali altrimenti. Dettagli in `unity-project/Assets/ThirdPartyLicenses.md`.
