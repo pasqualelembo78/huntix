@@ -55,6 +55,11 @@ namespace City.Events
         private float _tick;
         private bool _promptShown;
         private Site _near;
+        // Visita guidata richiesta da Android: mostra SOLO l'impianto scelto
+        // per qualche minuto, senza toccare il pref globale "Eventi sportivi".
+        private string _visitId = "";
+        private float _visitUntil;
+        private bool _hintShown;
 
         public static VenueDirector Ensure()
         {
@@ -67,6 +72,45 @@ namespace City.Events
         private void Awake()
         {
             Instance = this;
+        }
+
+        /// <summary>Android -> Unity: apre per una visita temporanea l'impianto
+        /// georeferenziato scelto nella mappa, anche se gli eventi sportivi
+        /// sono spenti. NON cambia il valore di default: e' solo la visita
+        /// associata alla freccetta della bussola, scade dopo 5 minuti.</summary>
+        public static void RequestVisit(string id, double lat, double lng)
+        {
+            VenueDirector d = Ensure();
+            string resolved = id;
+            if (string.IsNullOrEmpty(resolved) || VenueRegistry.Find(resolved) == null)
+            {
+                VenueRegistry.Spec best = null;
+                double bestDist = double.MaxValue;
+                VenueRegistry.Spec[] all = VenueRegistry.All;
+                double cosLat = System.Math.Cos(lat * System.Math.PI / 180.0);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    double dx = (all[i].lng - lng) * 111000.0 * cosLat;
+                    double dy = (all[i].lat - lat) * 111000.0;
+                    double dist = dx * dx + dy * dy;
+                    if (dist < bestDist) { bestDist = dist; best = all[i]; }
+                }
+                // 2 km: non si apre uno stadio a caso se le coordinate non
+                // corrispondono a nessun impianto del registro.
+                resolved = best != null && bestDist < 2000.0 * 2000.0 ? best.id : "";
+            }
+            if (string.IsNullOrEmpty(resolved)) return;
+            d._visitId = resolved;
+            d._visitUntil = Time.realtimeSinceStartup + 300f;
+            d._tick = 0f;
+        }
+
+        private bool HasActiveVisit()
+        {
+            if (string.IsNullOrEmpty(_visitId)) return false;
+            if (Time.realtimeSinceStartup < _visitUntil) return true;
+            _visitId = "";
+            return false;
         }
 
         /// <summary>Chiamato dal ChunkBuilder a chunk costruito: registra gli
@@ -132,7 +176,8 @@ namespace City.Events
 
             var game = Game.Instance;
             if (game == null || game.player == null) return;
-            if (!EventsEnabled)
+            bool guided = HasActiveVisit();
+            if (!EventsEnabled && !guided)
             {
                 // I sistemi esistenti restano intatti: nessun motivo di
                 // aggiornare o mantenere attivi gli impianti se disattivati.
@@ -140,6 +185,23 @@ namespace City.Events
                     if (_sites[i].Root != null) _sites[i].Root.SetActive(false);
                 if (_promptShown && UIManager.Instance != null) UIManager.Instance.HideInteract();
                 _promptShown = false;
+                // Suggerimento una volta sola: il giocatore e' arrivato
+                // all'impianto ma non sa che la scena e' opt-in dal menu.
+                if (!_hintShown && UIManager.Instance != null)
+                {
+                    Vector3 hintPos = game.player.transform.position;
+                    for (int i = 0; i < _sites.Count; i++)
+                    {
+                        Vector3 w = WorldOrigin.ToWorld(_sites[i].Lat, _sites[i].Lng);
+                        if (Vector3.Distance(hintPos, w) > 90f) continue;
+                        string nome = _sites[i].Spec != null
+                            ? _sites[i].Spec.name : "impianto sportivo";
+                        UIManager.Instance.ShowToast(nome +
+                            " rilevato — attiva \"Eventi sportivi\" dal menu per vederlo");
+                        _hintShown = true;
+                        break;
+                    }
+                }
                 return;
             }
             Vector3 player = game.player.transform.position;
@@ -157,6 +219,16 @@ namespace City.Events
             for (int i = 0; i < _sites.Count; i++)
             {
                 Site s = _sites[i];
+                // Durante una visita guidata si costruisce e si tiene acceso
+                // soltanto l'impianto selezionato da Android, a qualunque
+                // distanza dal baricentro (la freccetta puo' fermarsi al
+                // cancello, non necessariamente al centro del campo).
+                bool target = guided && s.Id == _visitId;
+                if (guided && !target)
+                {
+                    if (s.Root != null) s.Root.SetActive(false);
+                    continue;
+                }
                 // Ricalcola dal georeferimento: dopo un rebase l'origine si
                 // sposta e il vecchio Center world non sarebbe piu' valido.
                 Vector3 world = WorldOrigin.ToWorld(s.Lat, s.Lng);
@@ -169,8 +241,10 @@ namespace City.Events
                 // impianto visitato (MAX_ACTIVE = 1).
                 if (s.Built && d < SIM_RADIUS) active++;
                 if (s.Root != null) s.Root.SetActive(d < SIM_RADIUS);
+                if (target && s.Root != null) s.Root.SetActive(true);
                 if (d < best) { best = d; nearest = s; }
-                if (!s.Built && !s.Building && d < BUILD_RADIUS && active < MAX_ACTIVE)
+                if (!s.Built && !s.Building &&
+                    (target || (d < BUILD_RADIUS && active < MAX_ACTIVE)))
                 {
                     s.Building = true;
                     active++;
@@ -313,6 +387,12 @@ namespace City.Events
             if (real > 0)
             {
                 OsmDiag.Log("[VenueDirector] stadio KCISA attivo: " + real + " pezzi reali");
+                // I 42 pezzi KCISA sono campo, gradinate e ingressi: mancano
+                // pero' porte, torri faro e tabellone. Li aggiungiamo con i
+                // prefab CC0 GIA' nella build (nessun MB nuovo, nessuna
+                // texture extra): e' lo stadio completo che ci si aspetta
+                // arrivando a Pino Zaccheria.
+                CompleteStadium(root);
                 return;
             }
 
@@ -340,6 +420,31 @@ namespace City.Events
             Place(root, "stadium", "SixSeatTeamDugout", new Vector3(0, 0, 36f), 180f, 1f);
             Place(root, "stadium", "GroundEntranceTicketBooth", new Vector3(-92f, 0, 0), 90f, 1f);
             Place(root, "stadium", "TripodEntranceTurnstile", new Vector3(-86f, 0, 0), 90f, 1f);
+        }
+
+        /// <summary>Completa il campo KCISA con gli elementi mancanti usando
+        /// solo prefab CC0 gia' inclusi per il fallback: porte, fari, tabellone,
+        /// panchina e tornelli. Nessun nuovo asset, nessun costo APK.</summary>
+        private static void CompleteStadium(GameObject root)
+        {
+            Place(root, "stadium", "FullSizeOpenNetSoccerGoal",
+                new Vector3(52.5f, 0, 0), 90f, 1f);
+            Place(root, "stadium", "FullSizeOpenNetSoccerGoal",
+                new Vector3(-52.5f, 0, 0), -90f, 1f);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * Mathf.PI * 0.5f + Mathf.PI * 0.25f;
+                Place(root, "stadium", "FourLampFloodlightMast",
+                    new Vector3(Mathf.Cos(a) * 82f, 0, Mathf.Sin(a) * 58f), 0f, 1f);
+            }
+            Place(root, "stadium", "ClubNeutralElevatedScoreboard",
+                new Vector3(0, 0, 52f), 180f, 1f);
+            Place(root, "stadium", "SixSeatTeamDugout",
+                new Vector3(0, 0, 36f), 180f, 1f);
+            Place(root, "stadium", "GroundEntranceTicketBooth",
+                new Vector3(-92f, 0, 0), 90f, 1f);
+            Place(root, "stadium", "TripodEntranceTurnstile",
+                new Vector3(-86f, 0, 0), 90f, 1f);
         }
 
         private void BuildRacecourse(GameObject root, VenueSimulation sim)
@@ -403,6 +508,10 @@ namespace City.Events
                     s.Center + new Vector3(53f, 0.6f, -6f), "stadio→ingresso KCISA");
                 g.GrantCompanionEgg("stadio-tribuna-kcisa", "Uovo in tribuna",
                     s.Center + new Vector3(-22.8f, 0.6f, 22.2f), "stadio→tribuna KCISA");
+                // Riflesso uova della visita guidata da Android: il gol e'
+                // nel centro del campo reale, posizione registrata.
+                g.GrantCompanionEgg("stadio-gol-kcisa", "Uovo del gol a Zaccheria",
+                    s.Center + new Vector3(0f, 0.6f, 0f), "stadio→centro campo KCISA");
             }
             else
             {

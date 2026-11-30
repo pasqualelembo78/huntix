@@ -500,6 +500,7 @@ namespace Huntix.Core
             if (mKind.Success) kind = mKind.Groups[1].Value;
             var mId = System.Text.RegularExpressions.Regex.Match(
                 json, "\"id\"\\s*:\\s*\"([^\"]+)\"");
+            string venueId = mId.Success ? mId.Groups[1].Value : "";
 
             double lat = 0, lng = 0;
             bool ok = TryCoord(json, "lat", out lat) &&
@@ -517,9 +518,13 @@ namespace Huntix.Core
                 lng = spec.lng;
                 label = spec.name;
                 kind = spec.kind;
+                venueId = spec.id;
             }
             if (string.IsNullOrEmpty(kind)) kind = City.Events.VenueRegistry.KindStadio;
             City.Vehicle.NavigationState.Set(label, kind, lat, lng);
+            // La freccetta da sola non basta: apre anche una visita temporanea
+            // dell'impianto, senza cambiare il pref "Eventi sportivi".
+            City.Events.VenueDirector.RequestVisit(venueId, lat, lng);
             Debug.Log("[GameManager] navigazione impianto da Android: " + label +
                 " (" + lat.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 "," + lng.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");

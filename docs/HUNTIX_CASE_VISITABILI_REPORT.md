@@ -571,3 +571,25 @@ fallback procedurali restano additivi. Dettagli in `THIRD_PARTY_NOTICES.md` e
   `CN=Huntix`. L'APK contiene 2.684 voci in `assets/bin/Data`.
 - Artefatti riscritti da Unity (`link.xml.meta`, `PlayerHero.prefab`,
   `PlayerLocomotion.controller`) ripristinati a `HEAD`. Nessun commit eseguito.
+
+---
+
+## Aggiornamento 30/11/2026 — visita guidata allo stadio reale
+
+Il pulsante **STADIO 🏟️** della mappa Android non si limita più a puntare la
+bussola: `GameManager.HandleNavigateToVenue` chiama
+`VenueDirector.RequestVisit(id, lat, lng)`, che apre per 5 minuti solo
+l'impianto selezionato dal registro OSM (Zaccheria: `stadio-osm-69969260`),
+anche con `huntix_venue_events_enabled = 0`. Il pref globale resta invariato:
+la visita è temporanea e non sostituisce la voce "Eventi sportivi" del menu.
+Se il giocatore è già vicino all'impianto con gli eventi spenti, compare un
+suggerimento una tantum per attivare la scena dal menu.
+
+I 42 prefab KCISA restano i pezzi reali del campo; mancavano porte, torri
+faro e tabellone: `CompleteStadium` li aggiunge con i prefab CC0 **già
+inclusi nella build** per il fallback, senza nuovi MB di texture. Terzo
+uovo posizionale: `stadio-gol-kcisa` ("Uovo del gol a Zaccheria") al centro
+campo, sul solito ponte `FeatureEggHidden` → `EggCapturedInCity`.
+
+Verifiche: 35 test sportivi + 11 test asset + 17 test streaming OK,
+`cscheck` OK, `:app:compileDebugKotlin` OK. Nessun asset rimosso.

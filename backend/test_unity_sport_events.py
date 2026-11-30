@@ -349,5 +349,47 @@ class TestWaypointImpianti(unittest.TestCase):
         self.assertIn('addVenueButton("IPPODROMO', CITY_MAP_ACTIVITY)
 
 
+class TestVisitaStadioReale(unittest.TestCase):
+    """La visita da Android risolve il problema dello stadio invisibile senza
+    cambiare il default 'Eventi sportivi' ne' aggiungere asset alla build."""
+
+    def test_visita_temporanea_senza_cambiare_default(self):
+        self.assertIn(
+            "public static void RequestVisit(string id, double lat, double lng)",
+            DIRECTOR)
+        self.assertIn("private bool HasActiveVisit()", DIRECTOR)
+        self.assertIn('PlayerPrefs.GetInt("huntix_venue_events_enabled", 0)',
+                      DIRECTOR)
+        self.assertIn("Time.realtimeSinceStartup + 300f", DIRECTOR)
+        self.assertIn(
+            "City.Events.VenueDirector.RequestVisit(venueId, lat, lng)",
+            GAME_MANAGER)
+        self.assertIn(
+            'string venueId = mId.Success ? mId.Groups[1].Value : "";',
+            GAME_MANAGER)
+        self.assertIn("si apre per 5 minuti", CITY_MAP_ACTIVITY)
+
+    def test_visita_non_richiede_di_stare_al_centro_campo(self):
+        self.assertIn("bool target = guided && s.Id == _visitId", DIRECTOR)
+        self.assertIn(
+            "(target || (d < BUILD_RADIUS && active < MAX_ACTIVE))", DIRECTOR)
+        self.assertIn(
+            "if (target && s.Root != null) s.Root.SetActive(true)", DIRECTOR)
+        self.assertIn(r'attiva \"Eventi sportivi\" dal menu', DIRECTOR)
+
+    def test_stadio_completato_con_prefab_gia_in_build(self):
+        self.assertIn("CompleteStadium(root)", DIRECTOR)
+        for name in ("FullSizeOpenNetSoccerGoal", "FourLampFloodlightMast",
+                     "ClubNeutralElevatedScoreboard", "SixSeatTeamDugout",
+                     "TripodEntranceTurnstile"):
+            self.assertIn('"' + name + '"', DIRECTOR)
+
+    def test_uovo_del_gol_riflesso_sul_ponte(self):
+        self.assertIn('"stadio-gol-kcisa"', DIRECTOR)
+        self.assertIn("Uovo del gol a Zaccheria", DIRECTOR)
+        self.assertIn("stadio→centro campo KCISA", DIRECTOR)
+        self.assertIn("FeatureEggHidden", GAME)
+
+
 if __name__ == "__main__":
     unittest.main()

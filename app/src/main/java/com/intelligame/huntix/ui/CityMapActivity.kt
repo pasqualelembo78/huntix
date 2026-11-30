@@ -131,7 +131,8 @@ class CityMapActivity : AppCompatActivity() {
                     Toast.makeText(
                         this@CityMapActivity,
                         if (label != null) "Freccetta impostata: $label (MiCittà). " +
-                            "Per arrivarci davvero premi TELEPORTA nella mappa di MiCittà."
+                            "L'impianto si apre per 5 minuti anche se gli eventi sportivi sono spenti; " +
+                            "per arrivarci premi TELEPORTA nella mappa di MiCittà."
                         else "Apri prima MiCittà per sincronizzare l'impianto",
                         if (label != null) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                     ).show()
