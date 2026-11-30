@@ -25,7 +25,10 @@ case "$TARGET" in
 esac
 
 # Guardia anti-build sovrapposte (serve anche quando si lanciano due terminali).
-exec 9>/tmp/huntix-build.lock
+# ATTENZIONE: build_release.sh avvia il backend in background (uvicorn). Se il
+# figlio eredita il fd 9, il lock resta preso per sempre dal demone anche dopo
+# la fine della build. Il fd viene quindi chiuso nei figli (vedi run_isolated).
+exec 9>/tmp/huntix-build.lock.v2
 if ! command -v flock >/dev/null 2>&1; then
     echo "!! flock non disponibile: impossibile garantire una build alla volta." >&2
     exit 1
@@ -34,6 +37,13 @@ if ! flock -n 9; then
     echo "!! Un'altra build Huntix è già in corso. Attendere e ripetere." >&2
     exit 1
 fi
+
+# Esegue un target in un subshell che NON eredita il fd del lock: i servizi
+# avviati in background (backend Real Life) non devono trattenere il lock.
+# Il processo principale lo mantiene aperto fino al termine del subshell.
+run_isolated() {
+    ( exec 9>&- ; "$@" )
+}
 
 mkdir -p build/android build/webgl
 
@@ -58,9 +68,9 @@ build_webgl() {
 }
 
 case "$TARGET" in
-    android) build_android ;;
-    webgl)   build_webgl ;;
-    all)     build_android; build_webgl ;;
+    android) run_isolated build_android ;;
+    webgl)   run_isolated build_webgl ;;
+    all)     run_isolated build_android; run_isolated build_webgl ;;
 esac
 
 echo "============================================================"
