@@ -192,6 +192,80 @@ namespace Huntix.EditorTools
             Debug.Log("[HuntixBuild] Addressables content build completata.");
         }
 
+        /// <summary>
+        /// Build WebGL dello STESSO progetto Unity usato per Android: nessuna
+        /// copia di scene, script o UI. Le scene sono quelle già configurate per
+        /// Android (un solo universo, Mandato §2). L'output va in build/webgl,
+        /// fuori dal repository (artefatto generato).
+        /// Richiede il modulo WebGL Support per questa versione di Unity.
+        /// </summary>
+        public static void BuildWebGL()
+        {
+            AssetDatabase.Refresh();
+
+            // Stessi setup additivi dell'export Android: i registry e i prefab
+            // generati devono esistere anche nella build browser.
+            ShopPrefabSetup.EnsurePrefab();
+            HousePrefabSetup.EnsurePrefab();
+            CuteAssetsSetup.Populate();
+            KenneyAssetsSetup.Populate();
+            CityKitAssetsSetup.Populate();
+            CinematicAssetsSetup.Populate();
+            CinematicRawAssetsSetup.Populate();
+
+            PlayerSettings.companyName = "IntelliGame";
+            PlayerSettings.productName = "Huntix";
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.WebGL, AndroidPackage);
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.WebGL, ScriptingImplementation.IL2CPP);
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+            // decompressionFallback: il browser scompatta da solo, quindi la
+            // build gira anche su un semplice server statico senza header ad hoc.
+            PlayerSettings.WebGL.decompressionFallback = true;
+            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.gcIncremental = false;
+
+            string[] scenes = {
+                "Assets/Scenes/Menu.unity",
+                "Assets/Scenes/Outdoor.unity",
+                "Assets/Scenes/Indoor.unity",
+                "Assets/ThirdParty/LaughLittleLamb/Scenes/Preload.unity",
+                "Assets/ThirdParty/ARDice/Scenes/MainScene.unity",
+                "Assets/Scenes/Room.unity",
+                "Assets/City/Scenes/City.unity",
+                "Assets/City/Scenes/InfernoScene.unity",
+                "Assets/City/Scenes/PurgatorioScene.unity",
+                "Assets/City/Scenes/ParadisoScene.unity"
+            };
+            EditorBuildSettings.scenes = Array.ConvertAll(scenes, s => new EditorBuildSettingsScene(s, true));
+
+            // Il target va attivato PRIMA del content build degli Addressables:
+            // i bundle sono specifici della piattaforma.
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
+            {
+                if (!EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL))
+                    throw new InvalidOperationException("Switch a WebGL non riuscito.");
+            }
+            BuildAddressablesContent();
+
+            string rootDir = Directory.GetParent(Directory.GetParent(Application.dataPath).FullName).FullName;
+            string outDir = Path.Combine(rootDir, "build", "webgl");
+            Directory.CreateDirectory(outDir);
+
+            BuildPlayerOptions options = new BuildPlayerOptions
+            {
+                scenes = scenes,
+                locationPathName = outDir,
+                target = BuildTarget.WebGL,
+                options = BuildOptions.None
+            };
+
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            if (report.summary.result != BuildResult.Succeeded)
+                throw new InvalidOperationException("Build WebGL fallita: " + report.summary.result);
+
+            Debug.Log("[HuntixBuild] WebGL pronto in: " + outDir);
+        }
+
         // Unity 2022.3 non genera strings.xml in unityLibrary quando l'evento
         // androidProjectConfiguration fallisce. Lo creiamo noi per evitare
         // errori AAPT (resource string/app_name not found) durante la build.

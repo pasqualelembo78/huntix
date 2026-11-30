@@ -110,3 +110,7 @@ kit/afterlife/
 # ── Crash dump Unity (rumore, non codice) ─────────────────────
 unity-project/mono_crash.*
 unity-project/*.blob
+
+# ── Artefatti di build multi-target (generati da build_all.sh) ─
+# Sorgente e script di build restano versionati; solo gli output no.
+/build/
