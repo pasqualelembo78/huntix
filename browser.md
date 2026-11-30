@@ -169,6 +169,10 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
   funzione `.jslib` `HuntixWebProgress` (polling di `PercentComplete` in
   `HuntixVenuePack`). Chiusura su `ready()`/`done()`, errore del loader segnalato
   nella barra. Il testo ricorda che il diario uova è nel primo blocco.
+  La barra indica anche i **MB scaricati**: `build_webgl.sh` scrive nel template
+  le dimensioni reali dei file (`Build/*`, glue e bundle remoto) e la barra le
+  moltiplica per il progresso, mostrando `~X / Y MB` durante il download e i
+  MB totali a fine caricamento.
 - [ ] Verifica runtime in browser del caricamento del venue remoto e delle
   uova con posizione (richiede sessione giocatore).
 - [ ] Rivedere costi noti: ~400 auto, ~29 MB texture Quaternius, ~15.700 edifici a Roma.

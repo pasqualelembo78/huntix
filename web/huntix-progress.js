@@ -14,6 +14,20 @@
   var root = null, fill = null, phaseEl = null, pctEl = null, detailEl = null;
   var hideTimer = null;
 
+  // Dimensioni reali scritte nel template dalla build (Build/* + bundle remoto).
+  // I valori di ripiego servono solo se la pagina e' servita senza build_webgl.sh.
+  function sizes() {
+    var s = window.HuntixProgressSizes || {};
+    return {
+      initial: Number(s.initial) > 0 ? Number(s.initial) : 237 * 1048576,
+      remote: Number(s.remote) > 0 ? Number(s.remote) : 304 * 1048576
+    };
+  }
+
+  function mb(bytes) {
+    return Math.round((Number(bytes) || 0) / 1048576);
+  }
+
   function ensure() {
     if (root) return;
     var css = document.createElement('style');
@@ -74,16 +88,26 @@
 
   window.HuntixProgress = {
     initial: function (p) {
-      set('Caricamento dei dati iniziali', p, 'Mondo, profilo e diario uova · 224 MB');
+      var s = sizes();
+      var f = Math.max(0, Math.min(1, Number(p) || 0));
+      set('Caricamento dei dati iniziali', p,
+        'Scaricati ~' + mb(s.initial * f) + ' / ' + mb(s.initial) +
+        ' MB · diario uova');
     },
     remote: function (p) {
-      set('Caricamento del pacco stadio KCISA', p, 'Pacco remoto · 304 MB');
+      var s = sizes();
+      var f = Math.max(0, Math.min(1, Number(p) || 0));
+      set('Caricamento del pacco stadio KCISA', p,
+        'Scaricati ~' + mb(s.remote * f) + ' / ' + mb(s.remote) + ' MB');
     },
     ready: function () {
-      finish('Mondo pronto', 'Il diario uova è disponibile');
+      finish('Mondo pronto',
+        'Scaricati ' + mb(sizes().initial) + ' MB · diario uova disponibile');
     },
     done: function () {
-      finish('Venue pronta', 'Stadio KCISA caricato');
+      var s = sizes();
+      finish('Venue pronta', 'Scaricati ' + mb(s.initial + s.remote) +
+        ' MB in totale · uova stadio registrate');
     },
     error: function (message) {
       set('Caricamento interrotto', 0, message || 'Riprova ricaricando la pagina');

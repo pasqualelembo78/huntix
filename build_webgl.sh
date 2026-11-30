@@ -89,11 +89,25 @@ if [ ! -f "$ROOT/web/huntix-progress.js" ]; then
 fi
 cp "$ROOT/web/huntix-progress.js" "$OUT_DIR/huntix-progress.js"
 
-python3 - "$OUT_DIR/index.html" <<'PY'
+python3 - "$OUT_DIR/index.html" "$OUT_DIR" "$REMOTE_DIR" <<'PY'
+import glob
+import json
+import os
 import re
 import sys
-path = sys.argv[1]
+path, out_dir, remote_dir = sys.argv[1:4]
 html = open(path, encoding="utf-8").read()
+
+# Dimensioni reali dei file scaricati, riscritte a ogni build: la barra mostra
+# i MB effettivi invece di un numero fisso. Include il loader e i glue.
+initial_bytes = sum(os.path.getsize(p) for p in glob.glob(os.path.join(out_dir, "Build", "*"))
+                    if os.path.isfile(p))
+for name in ("index.html", "huntix-bridge.js", "huntix-progress.js"):
+    initial_bytes += os.path.getsize(os.path.join(out_dir, name))
+remote_bytes = sum(os.path.getsize(p) for p in glob.glob(os.path.join(remote_dir, "*.bundle"))
+                   if os.path.isfile(p))
+sizes_js = '<script>window.HuntixProgressSizes = ' + json.dumps(
+    {"initial": initial_bytes, "remote": remote_bytes}, separators=(",", ":")) + ';</script>'
 
 # 1) Carica glue e barra prima del loader di Unity (idempotente).
 #    I tag vanno in <head>: dentro lo <script> inline di Unity un </script>
@@ -103,18 +117,27 @@ tags = ['<script src="huntix-bridge.js"></script>',
 for tag in tags:
     # Rimuove l'intera riga, qualunque sia l'indentazione ereditata da build precedenti.
     html = re.sub(r'^[ \t]*' + re.escape(tag) + r'[ \t]*\n?', '', html, flags=re.M)
+# Rimuove anche i valori della build precedente (idempotenza).
+html = re.sub(r'^[ \t]*<script>window\.HuntixProgressSizes = .*</script>[ \t]*\n?',
+              '', html, flags=re.M)
 head = re.search(r'^([ \t]*)</head>', html, flags=re.M)
 if not head:
     raise SystemExit("!! template Unity cambiato: </head> non trovata")
 indent = head.group(1)
-head_tags = ''.join(indent + '  ' + tag + '\n' for tag in tags)
+head_tags = indent + '  ' + sizes_js + '\n'
+head_tags += ''.join(indent + '  ' + tag + '\n' for tag in tags)
 html = html[:head.start()] + head_tags + html[head.start():]
 
 # Guardia: i tag non devono mai finire dentro lo script inline del template.
-inline_start = html.find('<script>')
-inline_end = html.find('</script>', inline_start)
+# Si cerca lo script di Unity dal suo marker, non dal primo <script>: quello
+# delle dimensioni e' anch'esso nella head ed e' innocuo.
+marker = 'var container = document.querySelector("#unity-container");'
+marker_at = html.find(marker)
+inline_start = html.rfind('<script>', 0, marker_at) if marker_at >= 0 else -1
+inline_end = html.find('</script>', inline_start) if inline_start >= 0 else -1
+inline_index = html[inline_start:inline_end] if inline_end > inline_start else ""
 if inline_start >= 0 and inline_end > inline_start and any(
-        tag in html[inline_start:inline_end] for tag in tags):
+        tag in inline_index for tag in tags + [sizes_js]):
     raise SystemExit("!! script iniettati dentro lo script inline di Unity")
 
 # 2) Espone l'istanza al bridge e scarica gli eventi accodati prima che
