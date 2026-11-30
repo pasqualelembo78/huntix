@@ -107,9 +107,10 @@
       var key = phase === 'remote' ? 'remote' : 'initial';
       resume[key] = true;
       var label = fromCache ? ' · già in cache' : ' · riprendibile';
+      var done = Math.min(Math.max(0, Number(bytes) || 0), Math.max(0, Number(total) || 0));
       set(key === 'remote' ? 'Caricamento del pacco stadio KCISA'
                           : 'Caricamento dei dati iniziali',
-        p, 'Scaricati ' + mb(bytes) + ' / ' + mb(total) + ' MB' + label);
+        p, 'Scaricati ' + mb(done) + ' / ' + mb(total) + ' MB' + label);
     },
     ready: function () {
       finish('Mondo pronto',

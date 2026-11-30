@@ -16,7 +16,9 @@
 (function () {
   'use strict';
 
-  var DB_NAME = 'huntix-resume';
+  // v2: la versione 1 salvava byte decompressi per colpa del path relativo
+  // "Build/..." (senza slash iniziale): quei record vanno scartati.
+  var DB_NAME = 'huntix-resume-v2';
   var STORE = 'files';
   var nativeFetch = window.fetch ? window.fetch.bind(window) : null;
   var meta = {};
@@ -61,7 +63,10 @@
 
   function classify(url) {
     if (/\.unityweb(?:[?#]|$)/.test(url)) {
-      return { kind: 'unityweb', fetchUrl: url.replace('/Build/', '/raw/Build/') };
+      // Il template usa URL relativi ("Build/..."), non assoluti ("/Build/...").
+      // La regex deve funzionare in entrambi i casi, altrimenti si scarica il
+      // file gzip normale: il browser lo decomprime e i byte non tornano più.
+      return { kind: 'unityweb', fetchUrl: url.replace(/(^|\/)Build\//, '$1raw/Build/') };
     }
     if (/\.bundle(?:[?#]|$)/.test(url)) return { kind: 'bundle', fetchUrl: url };
     return null;
@@ -85,7 +90,10 @@
   // I tre file iniziali (data, framework, wasm) arrivano in parallelo: la
   // barra deve mostrare la somma, non ripartire da zero a ogni file.
   function setProgress(url, phase, done, total, fromCache) {
-    progressState[url] = { phase: phase, done: done, total: total, cache: !!fromCache };
+    // Un record vecchio o una risposta decompressa non deve mai superare il
+    // totale: mostrare 55/13 MB e 100% e' sempre un errore, non un progresso.
+    var safeDone = Math.min(Math.max(0, done), Math.max(0, total));
+    progressState[url] = { phase: phase, done: safeDone, total: total, cache: !!fromCache };
     var sumDone = 0, sumTotal = 0, allCache = true;
     for (var k in progressState) {
       var s = progressState[k];

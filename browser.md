@@ -181,7 +181,9 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
   `no-store` per non duplicare gli stessi byte nella UnityCache. La barra
   mostra i byte esatti del resume e l'etichetta `già in cache`.
   La configurazione Apache richiesta e' versionata in
-  `web/huntix-webgl-apache.conf`.
+  `web/huntix-webgl-apache.conf`. Il path `/raw/` copre anche gli URL relativi
+  del template (`Build/...`): la versione 1 del DB, che salvava byte già
+  decompressi, viene scartata (`huntix-resume-v2`).
 - [ ] Verifica runtime in browser del caricamento del venue remoto e delle
   uova con posizione (richiede sessione giocatore).
 - [ ] Rivedere costi noti: ~400 auto, ~29 MB texture Quaternius, ~15.700 edifici a Roma.
