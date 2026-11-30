@@ -14,7 +14,7 @@ namespace City.Diagnostics
     /// </summary>
     public static class PerfProbe
     {
-        private const int SlotCount = 22;
+        private const int SlotCount = 23;
         // "spawn" = istanziazione NPC/veicoli, "roads" = meshing asfalto e
         // marciapiedi. Aggiunti dopo il log 23/11: move/camera/ik/chunk/input
         // sommavano 6-13 ms mentre il frame era a 266-300 ms, quindi il tempo
@@ -37,8 +37,10 @@ namespace City.Diagnostics
         // (adattamento EventBus.SubscribeOnce da rob1997/Controller, MIT).
         // "hybrid" copre la generazione dei lotti grandi lungo le strade OSM
         // reali (opzione disattivata di default: nessun costo se non attiva).
+        // "remote-pack" copre la struttura del pacco venue scaricato dal CDN
+        // nella Fase 6 (solo WebGL, una volta per sessione).
         private static readonly string[] Names =
-            { "move", "camera", "ik", "chunk", "anim", "input", "spawn", "roads", "traffic", "fictional", "mount", "menu", "console", "companion", "diary", "bait", "harvest", "craft", "inventory", "recipe", "egg-hint", "hybrid" };
+            { "move", "camera", "ik", "chunk", "anim", "input", "spawn", "roads", "traffic", "fictional", "mount", "menu", "console", "companion", "diary", "bait", "harvest", "craft", "inventory", "recipe", "egg-hint", "hybrid", "remote-pack" };
         private static readonly float[] Sum = new float[SlotCount];
         private static readonly float[] Peak = new float[SlotCount];
         private static readonly int[] Samples = new int[SlotCount];

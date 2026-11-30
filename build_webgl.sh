@@ -56,6 +56,22 @@ if [ ! -f "$OUT_DIR/index.html" ]; then
     exit 1
 fi
 
+# ── Fase 6: pacco venue remoto (fuori dal primo download) ────────────────
+# Gli Addressables scrivono in build/webgl-remote/WebGL, servito come
+# /remote/WebGL sul sito. Il catalogo resta locale e piccolo; i bundle del
+# venue non devono mai finire dentro build/webgl/Build/webgl.data.unityweb.
+REMOTE_DIR="$ROOT/build/webgl-remote/WebGL"
+if [ ! -d "$REMOTE_DIR" ] || ! find "$REMOTE_DIR" -maxdepth 1 -name '*.bundle' | grep -q .; then
+    echo "!! bundle remoto venue mancante in $REMOTE_DIR (Fase 6 non attiva)." >&2
+    exit 1
+fi
+REMOTE_MB=$(du -sm "$REMOTE_DIR" | cut -f1)
+echo ">> pacco remoto venue: $REMOTE_MB MB in $REMOTE_DIR"
+if ! grep -q 'remote/WebGL/' "$OUT_DIR/StreamingAssets/aa/catalog.json"; then
+    echo "!! il catalogo Addressables non punta a remote/WebGL/." >&2
+    exit 1
+fi
+
 # ── Bridge universale: stesso canale Android ↔ Unity, lato browser ─────
 # Il glue della pagina e il .jslib (compilato in Build/webgl.framework.js)
 # completano il percorso bidirezionale richiesto dal Mandato §3.

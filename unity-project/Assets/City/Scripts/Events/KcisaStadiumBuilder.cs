@@ -86,7 +86,9 @@ namespace City.Events
             for (int i = 0; i < Pieces.Length; i++)
             {
                 Piece piece = Pieces[i];
-                GameObject prefab = Resources.Load<GameObject>(Folder + piece.Name);
+                // Fase 6: su WebGL i prefab arrivano dal pacco remoto; su
+                // Android HuntixVenuePack ricade su questo stesso Resources.Load.
+                GameObject prefab = HuntixVenuePack.Get(piece.Name);
                 if (prefab == null) continue;
                 GameObject go = Object.Instantiate(prefab, parent, false);
                 go.name = "KCISA_" + piece.Name;

@@ -245,48 +245,60 @@ namespace Huntix.EditorTools
                 if (!EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL))
                     throw new InvalidOperationException("Switch a WebGL non riuscito.");
             }
-            BuildAddressablesContent();
-
-            string rootDir = Directory.GetParent(Directory.GetParent(Application.dataPath).FullName).FullName;
-            string outDir = Path.Combine(rootDir, "build", "webgl");
-            Directory.CreateDirectory(outDir);
-
-            BuildPlayerOptions options = new BuildPlayerOptions
-            {
-                scenes = scenes,
-                locationPathName = outDir,
-                target = BuildTarget.WebGL,
-                options = BuildOptions.None
-            };
-
-            // Il .jslib del bridge (Assets/Plugins/WebGL) espone funzioni JS che
-            // IL2CPP deve chiamare come simboli diretti: su WebGL la risoluzione
-            // dinamica passa da __dlsym_js, che ritorna sempre 0. Il define
-            // "FORCE_PINVOKE___Internal___INTERNAL" (nome libreria "__Internal__")
-            // abilita la chiamata diretta e fa includere le funzioni al linker.
-            // Nessun altro P/Invoke del progetto usa "__Internal__": il define e'
-            // quindi inoffensivo e viene ripristinato subito dopo la build.
-            const string pinvokeDefine = "--additional-defines=FORCE_PINVOKE___Internal___INTERNAL";
-            string previousIl2CppArgs = PlayerSettings.GetAdditionalIl2CppArgs() ?? "";
-            string buildIl2CppArgs = previousIl2CppArgs.Contains(pinvokeDefine)
-                ? previousIl2CppArgs
-                : (string.IsNullOrEmpty(previousIl2CppArgs)
-                    ? pinvokeDefine
-                    : previousIl2CppArgs + " " + pinvokeDefine);
-            PlayerSettings.SetAdditionalIl2CppArgs(buildIl2CppArgs);
-
+            // Fase 6: i prefab del venue escono da Resources solo per questa
+            // build e il gruppo remoto viene pubblicato in build/webgl-remote.
+            // Il ripristino e' in finally: Android ritrova sempre i file
+            // originali, anche se la build si interrompe.
+            HuntixWebGLPayload.Prepare();
             try
             {
-                BuildReport report = BuildPipeline.BuildPlayer(options);
-                if (report.summary.result != BuildResult.Succeeded)
-                    throw new InvalidOperationException("Build WebGL fallita: " + report.summary.result);
+                BuildAddressablesContent();
+
+                string rootDir = Directory.GetParent(Directory.GetParent(Application.dataPath).FullName).FullName;
+                string outDir = Path.Combine(rootDir, "build", "webgl");
+                Directory.CreateDirectory(outDir);
+
+                BuildPlayerOptions options = new BuildPlayerOptions
+                {
+                    scenes = scenes,
+                    locationPathName = outDir,
+                    target = BuildTarget.WebGL,
+                    options = BuildOptions.None
+                };
+
+                // Il .jslib del bridge (Assets/Plugins/WebGL) espone funzioni JS che
+                // IL2CPP deve chiamare come simboli diretti: su WebGL la risoluzione
+                // dinamica passa da __dlsym_js, che ritorna sempre 0. Il define
+                // "FORCE_PINVOKE___Internal___INTERNAL" (nome libreria "__Internal__")
+                // abilita la chiamata diretta e fa includere le funzioni al linker.
+                // Nessun altro P/Invoke del progetto usa "__Internal__": il define e'
+                // quindi inoffensivo e viene ripristinato subito dopo la build.
+                const string pinvokeDefine = "--additional-defines=FORCE_PINVOKE___Internal___INTERNAL";
+                string previousIl2CppArgs = PlayerSettings.GetAdditionalIl2CppArgs() ?? "";
+                string buildIl2CppArgs = previousIl2CppArgs.Contains(pinvokeDefine)
+                    ? previousIl2CppArgs
+                    : (string.IsNullOrEmpty(previousIl2CppArgs)
+                        ? pinvokeDefine
+                        : previousIl2CppArgs + " " + pinvokeDefine);
+                PlayerSettings.SetAdditionalIl2CppArgs(buildIl2CppArgs);
+
+                try
+                {
+                    BuildReport report = BuildPipeline.BuildPlayer(options);
+                    if (report.summary.result != BuildResult.Succeeded)
+                        throw new InvalidOperationException("Build WebGL fallita: " + report.summary.result);
+                }
+                finally
+                {
+                    PlayerSettings.SetAdditionalIl2CppArgs(previousIl2CppArgs);
+                }
+
+                Debug.Log("[HuntixBuild] WebGL pronto in: " + outDir);
             }
             finally
             {
-                PlayerSettings.SetAdditionalIl2CppArgs(previousIl2CppArgs);
+                HuntixWebGLPayload.Restore();
             }
-
-            Debug.Log("[HuntixBuild] WebGL pronto in: " + outDir);
         }
 
         // Unity 2022.3 non genera strings.xml in unityLibrary quando l'evento

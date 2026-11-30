@@ -1,0 +1,124 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+#if UNITY_WEBGL
+using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
+#endif
+
+namespace City.Events
+{
+    /// <summary>
+    /// Fase 6 — pacco venue remoto. Su WebGL i 42 prefab dello stadio KCISA non
+    /// sono piu' nel primo download: vengono presi dal gruppo Addressables
+    /// remoto e tenuti in cache per la sessione. Su Android il percorso storico
+    /// Resources.Load resta quello di default e non viene mai toccato.
+    ///
+    /// Riflesso uova: quando il pacco remoto si carica, VenueDirector costruisce
+    /// lo stadio reale e GrantEggs registra ingresso, tribuna e centro campo
+    /// con posizione e coordinate nello stesso EggWhereLog di Android.
+    /// </summary>
+    public static class HuntixVenuePack
+    {
+        private const string Label = "venue_kcisa";
+
+        private static readonly Dictionary<string, GameObject> Prefabs =
+            new Dictionary<string, GameObject>(64);
+#if UNITY_WEBGL
+        private static AsyncOperationHandle<IList<GameObject>> _handle;
+        private static Host _host;
+#endif
+
+        /// <summary>True quando il tentativo di caricamento e' terminato, anche
+        /// in caso di fallimento (cosi' il direttore non resta in attesa).</summary>
+        public static bool Settled { get; private set; }
+
+        public static bool RemoteReady { get; private set; }
+
+        public static int Count { get { return Prefabs.Count; } }
+
+        /// <summary>Avvia il preload una sola volta. Chiamato da VenueDirector
+        /// all'avvio; su Android non fa nulla (Resources resta sincrono).</summary>
+        public static void BeginPreload()
+        {
+#if UNITY_WEBGL
+            if (Settled || _host != null) return;
+            var go = new GameObject("HuntixVenuePack");
+            Object.DontDestroyOnLoad(go);
+            _host = go.AddComponent<Host>();
+            _host.StartCoroutine(_host.Load());
+#else
+            Settled = true;
+#endif
+        }
+
+        /// <summary>Sostituisce il Resources.Load dei pezzi KCISA: usa la cache
+        /// remota solo se il bundle e' pronto, altrimenti ricade sul percorso
+        /// esistente. Nessun sistema veniva rimosso o disattivato.</summary>
+        public static GameObject Get(string name)
+        {
+#if UNITY_WEBGL
+            GameObject prefab;
+            if (Prefabs.TryGetValue(name, out prefab)) return prefab;
+#endif
+            return Resources.Load<GameObject>("EventVenues/KcisaStadium/" + name);
+        }
+
+#if UNITY_WEBGL
+        private static void Release()
+        {
+            if (_handle.IsValid() &&
+                (_handle.Status == AsyncOperationStatus.Succeeded ||
+                 _handle.Status == AsyncOperationStatus.Failed))
+                Addressables.Release(_handle);
+            Prefabs.Clear();
+            _host = null;
+        }
+
+        private class Host : MonoBehaviour
+        {
+            public IEnumerator Load()
+            {
+                float t0 = Time.realtimeSinceStartup;
+                _handle = Addressables.LoadAssetsAsync<GameObject>(Label, null);
+                yield return _handle;
+
+                using (City.Diagnostics.PerfProbe.Measure("remote-pack"))
+                {
+                    if (_handle.Status == AsyncOperationStatus.Succeeded &&
+                        _handle.Result != null)
+                    {
+                        var list = _handle.Result;
+                        for (int i = 0; i < list.Count; i++)
+                        {
+                            if (list[i] == null) continue;
+                            Prefabs[list[i].name] = list[i];
+                        }
+                        RemoteReady = Prefabs.Count > 0;
+                    }
+                    else
+                    {
+                        RemoteReady = false;
+                    }
+                }
+
+                Settled = true;
+                float seconds = Time.realtimeSinceStartup - t0;
+                string esito = RemoteReady
+                    ? "pronto pezzi=" + Count
+                    : "non disponibile — fallback procedurale";
+                City.OSM.OsmDiag.Log("[HuntixVenuePack] pacco remoto " + esito +
+                            " in " + seconds.ToString("F2") + "s");
+                City.Diagnostics.SessionTelemetry.Ensure().Mark(
+                    "PACK remoto {0} in {1:F2}s (uova stadio con posizione)",
+                    esito, seconds);
+            }
+
+            private void OnDestroy()
+            {
+                Release();
+            }
+        }
+#endif
+    }
+}

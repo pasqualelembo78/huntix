@@ -72,6 +72,9 @@ namespace City.Events
         private void Awake()
         {
             Instance = this;
+            // Fase 6: sul browser il pacco venue parte subito, in parallelo con
+            // il caricamento dei chunk. Su Android e' un no-op.
+            HuntixVenuePack.BeginPreload();
         }
 
         /// <summary>Android -> Unity: apre per una visita temporanea l'impianto
@@ -321,7 +324,16 @@ namespace City.Events
             audio.Setup(audioGo.transform);
             sim.Audio = audio;
 
-            if (s.Kind == VenueKind.Stadio) BuildStadium(root, sim);
+            if (s.Kind == VenueKind.Stadio)
+            {
+                // Il bundle remoto puo' ancora essere in volo: si attende al
+                // massimo 20 s, poi si usa comunque il fallback esistente.
+                // Nessun blocco su Android (HuntixVenuePack e' gia' pronto).
+                float deadline = Time.realtimeSinceStartup + 20f;
+                while (!HuntixVenuePack.Settled && Time.realtimeSinceStartup < deadline)
+                    yield return null;
+                BuildStadium(root, sim);
+            }
             else BuildRacecourse(root, sim);
 
             s.Built = true;

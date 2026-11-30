@@ -15,7 +15,7 @@ MonoBehaviour:
   m_DefaultGroup: 29afa70c6b7a7464ab5a8bba6d44f510
   m_currentHash:
     serializedVersion: 2
-    Hash: 5c9f1ac1d8b312667f5bf2bf42f65e4f
+    Hash: 00000000000000000000000000000000
   m_OptimizeCatalogSize: 0
   m_BuildRemoteCatalog: 0
   m_BundleLocalCatalog: 0
@@ -46,6 +46,7 @@ MonoBehaviour:
   m_GroupAssets:
   - {fileID: 11400000, guid: 7566e12bd2860014e9bce053dbfe2f5d, type: 2}
   - {fileID: 11400000, guid: 3cf1634448d9b9d4b9b0acd140a6081e, type: 2}
+  - {fileID: 11400000, guid: b6a3c5b134d1806bfb00f2a7d9a75525, type: 2}
   m_BuildSettings:
     m_CompileScriptsInVirtualMode: 0
     m_CleanupStreamingAssetsAfterBuilds: 1
@@ -87,6 +88,7 @@ MonoBehaviour:
   m_LabelTable:
     m_LabelNames:
     - default
+    - venue_kcisa
   m_SchemaTemplates: []
   m_GroupTemplateObjects:
   - {fileID: 11400000, guid: 8a813bf18fba10d42a468b9791f6583f, type: 2}

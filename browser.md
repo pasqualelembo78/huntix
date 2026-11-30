@@ -145,7 +145,20 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
 - [ ] CI matrix: un commit → tutti i build, con cscheck e Gradle come oggi.
 
 ### Fase 6 — Payload e prestazioni
-- [ ] Addressables/CDN per non scaricare 1,1 GB in un colpo solo.
+- [x] Separare il primo download: i 42 prefab KCISA escono da `Assets/Resources`
+  **solo durante la build WebGL** (`HuntixWebGLPayload`), vengono pubblicati in
+  un gruppo Addressables remoto (`Huntix WebGL Remoto`, LZ4) servito da
+  `/remote/WebGL/` e ripristinati in `finally`. Android non cambia percorso.
+- [x] Caricamento additivo in `HuntixVenuePack`: preload su WebGL, cache di
+  sessione, fallback al `Resources.Load` storico e poi allo stadio procedurale.
+  `VenueDirector` attende al massimo 20 s il bundle prima di costruire il venue.
+- [x] Misure: nuovo scope `PerfProbe` `remote-pack` e marker `SessionTelemetry`
+  `PACK remoto …`. Nessun predefinito di qualità, traffico o chunk toccato.
+- [x] Diario uova nel primo blocco: glue nella `<head>`, `huntix_eggs` attivo e
+  `GrantEggs` dello stadio (ingresso, tribuna, centro campo con posizione e
+  coordinate) invariato: il bundle remoto non sposta il registro uova.
+- [ ] Misurare il peso finale dopo la build e verificare in browser il
+  caricamento del venue remoto e le uova con posizione.
 - [ ] Rivedere costi noti: ~400 auto, ~29 MB texture Quaternius, ~15.700 edifici a Roma.
 - [ ] Misurare con `PerfProbe`/`SessionTelemetry` prima di cambiare predefiniti.
 
