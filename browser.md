@@ -1,7 +1,14 @@
 # browser.md — Universo Huntix su browser, con un solo codebase
 
-**Stato:** documento di lavoro (bozza), 28/11/2026.
-**Decisione già presa:** sì, fattibile. Un solo progetto/progetto logico, più build target. Nessun file di codice è stato modificato per creare questo documento.
+**Stato:** piano in esecuzione, aggiornato il 30/11/2026.
+**Decisione già presa:** sì, fattibile. Un solo progetto/progetto logico, più build target.
+
+**Avanzamento al 30/11/2026:** Fase 0 completata (modulo WebGL installato e
+verificato per Unity 2022.3.52f1); Fase 1 implementata (`build_all.sh`,
+`build_webgl.sh`, metodo `HuntixBuild.BuildWebGL`, artefatti in `build/*`
+gitignorati). Restano da fare lo smoke build completo e la Fase 2 (bridge
+universale). Valgono senza eccezioni il Mandato §14 (mai pulire cache/Gradle
+se rallenta i build futuri) e il §7 (conservazione: solo aggiunte).
 
 ---
 
@@ -35,8 +42,8 @@
 | Voce | Realtà nel repo oggi |
 |---|---|
 | Unity | 2022.3.52f1, URP 14.0.11, Addressables, Input System, AR Foundation/ARCore. |
-| Moduli editor installati | Solo `AndroidPlayer` e `LinuxStandaloneSupport`. **Il modulo WebGL non è installato.** |
-| Build | `build_release.sh` genera un **AAR Unity** (`app/libs/unityLibrary-release.aar`) per Gradle. Nessuna pipeline WebGL/iOS/Windows. |
+| Moduli editor installati | `AndroidPlayer`, `LinuxStandaloneSupport` e, dal 30/11/2026, `WebGLSupport` (2,7 GB, installato senza toccare gli altri moduli). |
+| Build | `build_release.sh` genera l'**AAR Unity** per Gradle; `build_all.sh` (nuovo) produce APK in `build/android/` e WebGL in `build/webgl/` dallo stesso sorgente. iOS/Windows/Linux restano da fare. |
 | Cartella `web/` | Contiene solo pagine legali (privacy, deletion, loot box odds). Non è un client di gioco. |
 | App Android | 107 Activity, 281 file Kotlin. UI nativa: menu/profilo/inventario non esistono in un browser. |
 | Bridge | `Assets/Scripts/Bridge/UnityBridge.cs`: centinaia di chiamate `AndroidJavaClass` sotto `#if UNITY_ANDROID`. In WebGL compilano vuote (`SaveData` no-op, `LoadData` → `{}`). Il flusso inverso usa `UnitySendMessage` da `StoreUnityBridge.kt`. |
@@ -44,7 +51,7 @@
 | Asset | ~1,1 GB in `Assets/` (Art 390 MB, ThirdParty 355 MB, Resources 184 MB, ALP 100 MB). |
 | Server | `backend/traffic/tile_server.py` espone già `/api/tiles`; backend preprocessing separato. |
 
-**Conseguenza:** spuntare “WebGL” in Build Settings non basta. Il lavoro vero è portare UI e servizi dietro un contratto comune.
+**Conseguenza:** spuntare “WebGL” in Build Settings non basta. Il lavoro vero è portare UI e servizi dietro un contratto comune. In particolare alcune chiamate JNI (`CityChunkedWorld`, `CityOSMWorld`, `TileClient`, `IndoorManager`, `RewardedAdHelper`) non sono protette da `#if UNITY_ANDROID`: compilano per WebGL ma a runtime sono no-op o logged error. Vanno coperte dall'adapter della Fase 2 senza cancellare `UnityBridge.cs`.
 
 ---
 
@@ -64,7 +71,8 @@
 ├── app/                           ← shell Android sempre più sottile (permessi, servizi)
 ├── backend/                       ← profilo autorevole, uova, tile, sync
 ├── build_release.sh               ← rimane per Android; esteso, non sostituito
-├── build_all.sh                   ← NUOVO: un comando, tutti i target
+├── build_webgl.sh                 ← NUOVO: build WebGL con lo stesso Assets/
+├── build_all.sh                   ← NUOVO: un comando, tutti i target disponibili
 ├── build/android/                 ← artefatto APK/AAB (generato, gitignorato)
 ├── build/webgl/                   ← artefatto browser (generato, gitignorato)
 ├── build/ios/ build/windows/ build/linux/   ← futuri (generati, gitignorati)
@@ -78,16 +86,17 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
 ## 5. Piano di lavoro per fasi
 
 ### Fase 0 — Baseline e sicurezza
-- [ ] Confermare questo documento come piano approvato.
-- [ ] Backup completo prima di toccare il codice (come già fatto per la diagnostica).
-- [ ] Tenere separato il lavoro non committato su AppLog/`[HOUSE_DIAG]` (non mischiarlo con la migrazione).
-- [ ] Installare il modulo WebGL per Unity 2022.3.52f1.
+- [x] Confermare questo documento come piano approvato (richiesta dell'utente del 30/11/2026).
+- [x] Backup dei file toccati (`browser.md`, `.gitignore`, `HuntixBuild.cs`) in `/tmp/opencode/huntix-browser-backup-20261130/`.
+- [x] Tenere separato il lavoro su AppLog/`[HOUSE_DIAG]`: già committato in `4c69c9ad`, non mischiato con la migrazione.
+- [x] Installare il modulo WebGL per Unity 2022.3.52f1 (download 538 MB, MD5 verificato, estratto in `PlaybackEngines/WebGLSupport`).
 
 ### Fase 1 — Build unico, stessa cartella
-- [ ] Aggiungere `build_all.sh` che invoca i build target e scrive in `build/<target>/`.
-- [ ] Mantenere `build_release.sh` e il flusso AAR Android intatti.
-- [ ] Aggiungere le cartelle `build/*` a `.gitignore` (artefatti non committati).
-- [ ] Primo smoke build: APK + WebGL dallo stesso commit.
+- [x] Aggiungere `build_all.sh` che invoca i build target e scrive in `build/<target>/`.
+- [x] Mantenere `build_release.sh` e il flusso AAR Android intatti (chiamato, non modificato).
+- [x] Aggiungere `build/` a `.gitignore` (artefatti non committati).
+- [x] Aggiungere `HuntixBuild.BuildWebGL()` e `build_webgl.sh`: stesse scene, output `build/webgl/`.
+- [ ] Primo smoke build: APK + WebGL dallo stesso commit (APK già valido; WebGL da eseguire).
 
 ### Fase 2 — Bridge universale (additivo)
 - [ ] Definire `IHuntixPlatform` con contratto JSON: eventi, snapshot profilo, storage, toast, navigazione, posizione, log.
@@ -167,10 +176,14 @@ Proposta da confermare esplicitamente:
 - **Prestazioni**: il mondo è già costoso su Android; WebGL2 ha margine inferiore. Misurare, non stimare.
 - **107 Activity**: la migrazione UI è il vero costo del progetto; procedere a grouppi, non in un colpo solo.
 - **Parità AR/pagamenti**: non garantita in browser;serve una policy esplicita (modalità simulata/disabilitata) approvata dal proprietario.
-- **Stato git attuale**: diagnostica AppLog/`[HOUSE_DIAG]` non ancora committata; va saldata separatamente prima di iniziare la Fase 0.
+- **Stato git attuale**: diagnostica AppLog (`4c69c9ad`) e fix stadio (`81afc9fb`) già committati e pushati; la migrazione browser parte da `origin/main` pulito per quanto riguarda il codice. Restano riserializzazioni Unity non committate (`PlayerLocomotion.controller`, `PlayerHero.prefab`, `link.xml.meta`) e log non tracciati: da saldare a parte.
+- **Cache di build**: la ricostruzione IL2CPP del 30/11 è stata causata da `rm -rf unity-export.gradle` nello script di build, non da pulizie manuali. Il Mandato §14 vieta di ripeterla; il prossimo intervento allinea anche `build_release.sh`/`HuntixBuild.cs` a percorsi incrementali.
 
 ---
 
 ## 10. Prossimo passo
 
-In attesa di conferma del proprietario: Fase 0 (backup + modulo WebGL + baseline) e Fase 1 (`build_all.sh` con output in `build/`). Nessun file di codice viene toccato finché non dai il via.
+1. Verificare la compilazione dei nuovi script (`cscheck` + `CompileCheck` in Unity) e lanciare il primo smoke build WebGL con `./build_all.sh webgl`.
+2. Se il compilatore WebGL segnala API non supportate, aggiungere guardie `#if UNITY_WEBGL` **in aggiunta** al codice esistente: nessun sistema rimosso.
+3. Eseguire `./build_all.sh` completo (APK + WebGL dallo stesso commit) e chiudere la Fase 1.
+4. Fase 2: contratto `IHuntixPlatform` + adapter Android/WebGL, con parità evento → profilo → ripristino e uova con posizione registrata su entrambi i target.
