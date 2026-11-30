@@ -66,17 +66,28 @@ fi
 cp "$ROOT/web/huntix-bridge.js" "$OUT_DIR/huntix-bridge.js"
 
 python3 - "$OUT_DIR/index.html" <<'PY'
+import re
 import sys
 path = sys.argv[1]
 html = open(path, encoding="utf-8").read()
 
 # 1) Carica il glue prima del loader di Unity (idempotente).
+#    Il tag va in <head>: dentro lo <script> inline di Unity un </script>
+#    chiuderebbe anticipatamente il blocco e il codice apparirebbe come testo.
 tag = '<script src="huntix-bridge.js"></script>'
-if tag not in html:
-    anchor = '      var script = document.createElement("script");'
-    if anchor not in html:
-        raise SystemExit("!! template Unity cambiato: ancora del loader non trovata")
-    html = html.replace(anchor, '      ' + tag + '\n' + anchor, 1)
+# Rimuove l'intera riga, qualunque sia l'indentazione ereditata da build precedenti.
+html = re.sub(r'^[ \t]*' + re.escape(tag) + r'[ \t]*\n?', '', html, flags=re.M)
+head = re.search(r'^([ \t]*)</head>', html, flags=re.M)
+if not head:
+    raise SystemExit("!! template Unity cambiato: </head> non trovata")
+indent = head.group(1)
+html = html[:head.start()] + indent + '  ' + tag + '\n' + html[head.start():]
+
+# Guardia: il glue non deve mai finire dentro lo script inline del template.
+inline_start = html.find('<script>')
+inline_end = html.find('</script>', inline_start)
+if inline_start >= 0 and inline_end > inline_start and tag in html[inline_start:inline_end]:
+    raise SystemExit("!! glue iniettato dentro lo script inline di Unity")
 
 # 2) Espone l'istanza al bridge e scarica gli eventi accodati prima che
 #    HuntixWebSendToUnity riceva la prima chiamata (idempotente).
