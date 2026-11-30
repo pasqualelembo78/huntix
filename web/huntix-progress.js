@@ -13,6 +13,7 @@
 
   var root = null, fill = null, phaseEl = null, pctEl = null, detailEl = null;
   var hideTimer = null;
+  var resume = { initial: false, remote: false };
 
   // Dimensioni reali scritte nel template dalla build (Build/* + bundle remoto).
   // I valori di ripiego servono solo se la pagina e' servita senza build_webgl.sh.
@@ -88,6 +89,7 @@
 
   window.HuntixProgress = {
     initial: function (p) {
+      if (resume.initial) return; // il downloader riprendibile ha i byte esatti
       var s = sizes();
       var f = Math.max(0, Math.min(1, Number(p) || 0));
       set('Caricamento dei dati iniziali', p,
@@ -95,10 +97,19 @@
         ' MB · diario uova');
     },
     remote: function (p) {
+      if (resume.remote) return;
       var s = sizes();
       var f = Math.max(0, Math.min(1, Number(p) || 0));
       set('Caricamento del pacco stadio KCISA', p,
         'Scaricati ~' + mb(s.remote * f) + ' / ' + mb(s.remote) + ' MB');
+    },
+    download: function (phase, p, bytes, total, fromCache) {
+      var key = phase === 'remote' ? 'remote' : 'initial';
+      resume[key] = true;
+      var label = fromCache ? ' · già in cache' : ' · riprendibile';
+      set(key === 'remote' ? 'Caricamento del pacco stadio KCISA'
+                          : 'Caricamento dei dati iniziali',
+        p, 'Scaricati ' + mb(bytes) + ' / ' + mb(total) + ' MB' + label);
     },
     ready: function () {
       finish('Mondo pronto',
@@ -119,6 +130,12 @@
     var d = e.detail || {};
     var p = typeof d === 'number' ? d : Number(d.progress) || 0;
     var phase = typeof d === 'number' ? '' : (d.phase || '');
+    // Il downloader riprendibile manda i byte esatti e vince sul progresso
+    // approssimato del loader Unity.
+    if (d.source === 'resume' && typeof d.bytes === 'number') {
+      window.HuntixProgress.download(phase, p, d.bytes, d.total, d.fromCache);
+      return;
+    }
     if (phase === 'remote') window.HuntixProgress.remote(p);
     else if (phase === 'done') window.HuntixProgress.done();
     else if (phase === 'error') window.HuntixProgress.error(d.message);

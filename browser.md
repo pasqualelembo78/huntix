@@ -173,6 +173,15 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
   le dimensioni reali dei file (`Build/*`, glue e bundle remoto) e la barra le
   moltiplica per il progresso, mostrando `~X / Y MB` durante il download e i
   MB totali a fine caricamento.
+- [x] Resume dei download: il vhost espone `/raw/` (stessi file, senza
+  `Content-Encoding`) e `web/huntix-resume.js` avvolge `fetch` solo per
+  `.unityweb`/`.bundle`, salvando i chunk in IndexedDB con il loro ETag. Se la
+  pagina viene chiusa a metà, riparte con `Range: bytes=N-` e `If-Range`;
+  se l'ETag cambia riparte da zero. `config.cacheControl` del loader e' messo a
+  `no-store` per non duplicare gli stessi byte nella UnityCache. La barra
+  mostra i byte esatti del resume e l'etichetta `già in cache`.
+  La configurazione Apache richiesta e' versionata in
+  `web/huntix-webgl-apache.conf`.
 - [ ] Verifica runtime in browser del caricamento del venue remoto e delle
   uova con posizione (richiede sessione giocatore).
 - [ ] Rivedere costi noti: ~400 auto, ~29 MB texture Quaternius, ~15.700 edifici a Roma.

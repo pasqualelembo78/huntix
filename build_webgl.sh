@@ -89,6 +89,13 @@ if [ ! -f "$ROOT/web/huntix-progress.js" ]; then
 fi
 cp "$ROOT/web/huntix-progress.js" "$OUT_DIR/huntix-progress.js"
 
+# Download riprendibile: Range + chunk in IndexedDB per i file grossi.
+if [ ! -f "$ROOT/web/huntix-resume.js" ]; then
+    echo "!! web/huntix-resume.js mancante: resume non installato." >&2
+    exit 1
+fi
+cp "$ROOT/web/huntix-resume.js" "$OUT_DIR/huntix-resume.js"
+
 python3 - "$OUT_DIR/index.html" "$OUT_DIR" "$REMOTE_DIR" <<'PY'
 import glob
 import json
@@ -102,7 +109,7 @@ html = open(path, encoding="utf-8").read()
 # i MB effettivi invece di un numero fisso. Include il loader e i glue.
 initial_bytes = sum(os.path.getsize(p) for p in glob.glob(os.path.join(out_dir, "Build", "*"))
                     if os.path.isfile(p))
-for name in ("index.html", "huntix-bridge.js", "huntix-progress.js"):
+for name in ("index.html", "huntix-bridge.js", "huntix-progress.js", "huntix-resume.js"):
     initial_bytes += os.path.getsize(os.path.join(out_dir, name))
 remote_bytes = sum(os.path.getsize(p) for p in glob.glob(os.path.join(remote_dir, "*.bundle"))
                    if os.path.isfile(p))
@@ -113,7 +120,8 @@ sizes_js = '<script>window.HuntixProgressSizes = ' + json.dumps(
 #    I tag vanno in <head>: dentro lo <script> inline di Unity un </script>
 #    chiuderebbe anticipatamente il blocco e il codice apparirebbe come testo.
 tags = ['<script src="huntix-bridge.js"></script>',
-        '<script src="huntix-progress.js"></script>']
+        '<script src="huntix-progress.js"></script>',
+        '<script src="huntix-resume.js"></script>']
 for tag in tags:
     # Rimuove l'intera riga, qualunque sia l'indentazione ereditata da build precedenti.
     html = re.sub(r'^[ \t]*' + re.escape(tag) + r'[ \t]*\n?', '', html, flags=re.M)
@@ -189,12 +197,22 @@ if 'HuntixProgress.error(' not in html:
         '                if (window.HuntixProgress) window.HuntixProgress.error(String(message));\n'
         '                alert(message);', 1)
 
+# 4) UnityCache vedrebbe i file come già salvati e non chiamerebbe il nostro
+#    fetch con Range: si disattiva solo la cache interna del loader. I byte
+#    restano nel nostro IndexedDB, con ETag e ripresa parziale.
+anchor7 = '        createUnityInstance(canvas, config, (progress) => {'
+if 'config.cacheControl' not in html:
+    if anchor7 not in html:
+        raise SystemExit("!! template Unity cambiato: createUnityInstance non trovata")
+    html = html.replace(anchor7,
+        '        config.cacheControl = function () { return "no-store"; };\n' + anchor7, 1)
+
 open(path, "w", encoding="utf-8").write(html)
 print(">> bridge e barra di caricamento iniettati in index.html")
 PY
 
 # Il template WebGL comprime gli artefatti in *.unityweb (Gzip con fallback):
 # l'elenco va preso da tutto Build/, non da *.wasm/*.js "nudi".
-( cd "$OUT_DIR" && sha256sum index.html Build/* huntix-bridge.js huntix-progress.js > webgl.sha256 )
+( cd "$OUT_DIR" && sha256sum index.html Build/* huntix-bridge.js huntix-progress.js huntix-resume.js > webgl.sha256 )
 echo ">> WebGL pronto: $OUT_DIR/index.html"
 echo ">> Per provarlo in locale: cd $OUT_DIR && python3 -m http.server 8080"
