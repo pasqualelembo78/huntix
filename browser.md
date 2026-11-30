@@ -125,6 +125,7 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
 - [x] Copia degli artefatti WebGL e verifica degli asset chiave dopo il passaggio di `verify_webgl_bridge.py` (16/16 funzioni, marker `huntix_eggs` presente).
 - [x] Ripristino delle pagine legali (`privacy.html`, `data-removal.html`, `account-deletion.html`, `support.html`, `style.css`) dal backup, così gli URL già pubblicizzati restano validi.
 - [x] Verifica finale: titolo servito `Unity WebGL Player | Huntix`, `loader/framework/wasm/data/glue` rispondono `206`, pagine legali `200`.
+- [x] **Peso del client e decompressione:** il browser scarica ~503 MB (`webgl.data.unityweb` 489,5 MB, `webgl.wasm.unityweb` 12,5 MB, framework 85 KB, loader 44 KB, glue 4 KB; ~623 MB una volta decompressi). I vhost inviano `Content-Encoding: gzip` e `Content-Type: application/octet-stream` per `*.unityweb`: il browser decomprime nativamente invece di usare il `Decompression Fallback` JavaScript, che rallentava la barra di caricamento. Resta aperta la Fase 6 (Addressables/CDN) per ridurre il payload iniziale.
 
 ### Fase 3 — UI condivisa
 - [ ] Portare il **menu** in Unity UI Toolkit (prima schermata di prova: una modifica → APK + browser).
