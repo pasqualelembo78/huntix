@@ -117,10 +117,10 @@ namespace Huntix.EditorTools
             string rootDir = Directory.GetParent(Directory.GetParent(Application.dataPath).FullName).FullName;
             string exportBase = Path.Combine(rootDir, "unity-export");
             string exportDir = exportBase + ".gradle"; // dir reale che Unity crea
-            if (Directory.Exists(exportDir))
-            {
-                Directory.Delete(exportDir, true);
-            }
+            // Mandato §14: nessuna cancellazione dell'export. Il vecchio
+            // Directory.Delete gettava via la cache IL2CPP/Gradle a ogni
+            // rebuild; Unity sovrascrive i file generati e il build resta
+            // incrementale. Nessun file sorgente o asset viene rimosso.
 
             string[] scenes = Array.ConvertAll(EditorBuildSettings.scenes, s => s.path);
 

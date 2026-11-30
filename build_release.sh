@@ -517,7 +517,12 @@ build_unity_aar() {
     find_unity_editor || return 1
 
     echo ">> [Unity] Export del gradle project in $UNITY_EXPORT_DIR (può richiedere minuti)..."
-    rm -rf "$UNITY_EXPORT_DIR"
+    # Mandato §14: NON cancellare l'export. La vecchia riga `rm -rf` gettava
+    # via la cache IL2CPP/Gradle a ogni modifica delle fonti Unity, facendo
+    # ricompilare da zero (~40 min) anche per una minima modifica. Unity
+    # sovrascrive i file generati e Gradle/IL2CPP rilevano da soli cosa è
+    # cambiato: l'incrementale è la regola, la pulizia completa è un'eccezione
+    # solo su richiesta esplicita o corruzione dimostrata.
     local JDKROOT="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
     local JDK_ARGS=""
     [ -d "$JDKROOT" ] && JDK_ARGS="-jdkRoot $JDKROOT"
