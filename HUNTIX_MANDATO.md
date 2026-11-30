@@ -305,3 +305,39 @@ Regole obbligatorie:
 
 Criterio di verifica: **se un evento di MiCittà non è visibile dalla Home o dal
 profilo Android, il lavoro non è finito.**
+
+## 14 · CACHE E GRADLE: MAI PULIRE SE RALLENTA I BUILD FUTURI (30/11/2026)
+
+Le cache di build (Gradle, IL2CPP, export Unity, `~/.gradle`, `.gradle/`
+del progetto, `Library/` e `Temp/` di Unity, cache Unity Hub, cartelle
+intermediate di compilazione) sono **patrimonio di velocità del progetto**:
+cancellarle obbliga a rifare da zero lavoro già pagato in minuti o ore e
+rallenta **tutti** i build successivi.
+
+**Regola obbligatoria:** non pulire mai cache, directory Gradle, export o file
+derivati di compilazione quando questo rallenta il build futuro. In
+particolare:
+
+- non eseguire `rm -rf` di routine su `.gradle`, `build/`, `Library/`,
+  `Temp/`, `unity-export.gradle/`, `Il2CppOutputProject/`, `obj/`,
+  `~/.gradle/caches` o cartelle equivalenti come "pulizia" di routine;
+- non cancellare artefatti grandi di build solo per liberare spazio senza
+  aver prima valutato il costo di ricostruzione e ottenuto il via libera;
+- gli script di build devono privilegiare percorsi **incrementali**: se le
+  fonti Unity cambiano, aggiornare l'export esistente e il suo fingerprint
+  conservando la cache IL2CPP/Gradle; la ricostruzione completa va evitata
+  quando è solo una comodità;
+- dopo una pulizia già avvenuta, non ripeterla: la ricostruzione si paga una
+  volta sola e i build seguenti devono riusare il risultato.
+
+Eccezioni ammesse: (a) corruzione dimostrata della cache che blocca il build,
+oppure (b) richiesta esplicita e preventiva del proprietario del progetto.
+Anche in questi casi va documentato **cosa** si cancella, **perché** e quanto
+costa ricostruirlo; se la ricostruzione supera pochi minuti, occorre chiedere
+conferma prima di procedere.
+
+Questa regola riguarda solo cache e derivati di build: non autorizza a
+cancellare asset, sorgenti o dati di gioco e non modifica la REGOLA
+OBBLIGATORIA DI CONSERVAZIONE del §7 né il Riflesso della caccia alle uova
+del §4. Ogni eventuale nuovo flusso di build dovrà comunque conservare il
+ponte Unity ↔ Android e il riflesso uova delle feature coinvolte.
