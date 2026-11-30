@@ -157,8 +157,14 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
 - [x] Diario uova nel primo blocco: glue nella `<head>`, `huntix_eggs` attivo e
   `GrantEggs` dello stadio (ingresso, tribuna, centro campo con posizione e
   coordinate) invariato: il bundle remoto non sposta il registro uova.
-- [ ] Misurare il peso finale dopo la build e verificare in browser il
-  caricamento del venue remoto e le uova con posizione.
+- [x] Peso misurato dopo la build: `webgl.data.unityweb` **224 MB** (era
+  489,5 MB, −54%), bundle remoto venue **304 MB**, catalogo locale 593 KB.
+  Primo blocco = loader + framework + wasm (13 MB) + data (224 MB): il diario
+  uova e il bridge restano dentro questo blocco.
+- [x] Deploy su `huntix.it`: `/remote/WebGL/<bundle>.bundle` risponde 200 con
+  `Content-Type: application/octet-stream` e `Cache-Control: public, max-age=86400`.
+- [ ] Verifica runtime in browser del caricamento del venue remoto e delle
+  uova con posizione (richiede sessione giocatore).
 - [ ] Rivedere costi noti: ~400 auto, ~29 MB texture Quaternius, ~15.700 edifici a Roma.
 - [ ] Misurare con `PerfProbe`/`SessionTelemetry` prima di cambiare predefiniti.
 
