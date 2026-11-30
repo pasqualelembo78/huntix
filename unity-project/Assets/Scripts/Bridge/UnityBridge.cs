@@ -1,6 +1,7 @@
 using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
+using Huntix.Platform;
 
 namespace Huntix.Bridge
 {
@@ -25,6 +26,9 @@ namespace Huntix.Bridge
                 _bridge = null;
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.Init();
+            #endif
         }
 
         // Modalità con cui è stata lanciata l'Activity Unity (extra "unity_mode"
@@ -46,13 +50,20 @@ namespace Huntix.Bridge
                 Debug.LogWarning("[UnityBridge] GetMode: " + e.Message);
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetPreference("huntix_mode");
+            #else
             return "";
+            #endif
         }
 
         public static void SaveData(string json)
         {
             #if UNITY_ANDROID && !UNITY_EDITOR
             _bridge?.Call("saveData", json);
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SaveProfile(json);
             #endif
         }
 
@@ -61,13 +72,20 @@ namespace Huntix.Bridge
             #if UNITY_ANDROID && !UNITY_EDITOR
             return _bridge?.Call<string>("loadData");
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.LoadProfile();
+            #else
             return "{}";
+            #endif
         }
 
         public static void ShowToast(string message)
         {
             #if UNITY_ANDROID && !UNITY_EDITOR
             _bridge?.Call("showToast", message);
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.ShowToast(message);
             #endif
         }
 
@@ -76,6 +94,9 @@ namespace Huntix.Bridge
             #if UNITY_ANDROID && !UNITY_EDITOR
             _bridge?.Call("openAndroidActivity", className);
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.OpenActivity(className);
+            #endif
         }
 
         public static string GetSharedPreference(string key)
@@ -83,13 +104,20 @@ namespace Huntix.Bridge
             #if UNITY_ANDROID && !UNITY_EDITOR
             return _bridge?.Call<string>("getSharedPreference", key);
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetPreference(key);
+            #else
             return "";
+            #endif
         }
 
         public static void SetSharedPreference(string key, string value)
         {
             #if UNITY_ANDROID && !UNITY_EDITOR
             _bridge?.Call("setSharedPreference", key, value);
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SetPreference(key, value);
             #endif
         }
 
@@ -99,12 +127,18 @@ namespace Huntix.Bridge
             var jc = new AndroidJavaClass("com.intelligame.huntix.bridge.Bridge");
             jc.CallStatic("onUnityMessage", eventName, jsonData);
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SendEvent(eventName, jsonData);
+            #endif
         }
 
         public static void QuitToAndroid()
         {
             #if UNITY_ANDROID && !UNITY_EDITOR
             OpenAndroidActivity("com.intelligame.huntix.HomeActivity");
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.ExitToHome();
             #endif
         }
 
@@ -119,7 +153,11 @@ namespace Huntix.Bridge
                 return jc.CallStatic<string>("getCurrentLocation") ?? "{\"lat\":0.0,\"lng\":0.0,\"mock\":false}";
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetCurrentLocation();
+            #else
             return "{\"lat\":0.0,\"lng\":0.0,\"mock\":false}";
+            #endif
         }
 
         // ── MiAcitma: città OSM reale (scena City) ──────────────────
@@ -142,6 +180,9 @@ namespace Huntix.Bridge
                 UnityEngine.Debug.LogWarning("[UnityBridge] LogToAndroid: " + e.Message);
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.Log(tag, message);
+            #endif
         }
 
         // Avvia il tracking GPS (legacy OutdoorManager) così la città OSM
@@ -160,6 +201,9 @@ namespace Huntix.Bridge
             {
                 UnityEngine.Debug.LogWarning("[UnityBridge] StartLocationTracking: " + e.Message);
             }
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SendEvent("StartLocationTracking", "{}");
             #endif
         }
 
@@ -181,6 +225,9 @@ namespace Huntix.Bridge
                 UnityEngine.Debug.LogWarning("[UnityBridge] ExitCityToHome: " + e.Message);
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.ExitToHome();
+            #endif
         }
 
         // Richiede l'envelope OSM completo (strade/edifici/alberi/parchi) per
@@ -201,6 +248,11 @@ namespace Huntix.Bridge
                 UnityEngine.Debug.LogWarning("[UnityBridge] RequestOsmCity: " + e.Message);
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            string payload = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "{{\"lat\":{0},\"lng\":{1},\"radius\":{2}}}", lat, lng, radiusMeters);
+            HuntixPlatform.Current.SendEvent("RequestOsmCity", payload);
+            #endif
         }
 
         // Attiva/disattiva la simulazione di camminata (levetta "cammina senza muoversi").
@@ -208,6 +260,10 @@ namespace Huntix.Bridge
         {
             #if UNITY_ANDROID && !UNITY_EDITOR
             _bridge?.Call("setMockWalk", enable);
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SendEvent("SetMockWalk",
+                "{\"enable\":" + (enable ? "true" : "false") + "}");
             #endif
         }
 
@@ -218,6 +274,10 @@ namespace Huntix.Bridge
         {
             #if UNITY_ANDROID && !UNITY_EDITOR
             _bridge?.Call("tryCatch", storeId);
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SendEvent("TryCatch",
+                "{\"storeId\":" + JsonString(storeId) + "}");
             #endif
         }
 
@@ -231,6 +291,11 @@ namespace Huntix.Bridge
             {
                 jc.CallStatic("requestPoisNearby", lat, lng, radiusMeters);
             }
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            string payload = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "{{\"lat\":{0},\"lng\":{1},\"radius\":{2}}}", lat, lng, radiusMeters);
+            HuntixPlatform.Current.SendEvent("RequestPoisNearby", payload);
             #endif
         }
 
@@ -254,6 +319,10 @@ namespace Huntix.Bridge
                 Debug.LogWarning("[UnityBridge] GeocodeAddress: " + e.Message);
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SendEvent("GeocodeAddress",
+                "{\"query\":" + JsonString(query ?? "") + "}");
+            #endif
         }
 
         // ── Esplora: bisogni (LocalNeeds). Ritorna JSON {"hunger":..,"sleep":..,"hygiene":..,"fun":..,"thirst":..}.
@@ -273,7 +342,12 @@ namespace Huntix.Bridge
                 Debug.LogWarning("[UnityBridge] GetNeedsJson: " + e.Message);
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            string needs = HuntixPlatform.Current.GetPreference("huntix_needs");
+            return string.IsNullOrEmpty(needs) ? "{}" : needs;
+            #else
             return "{}";
+            #endif
         }
 
         // Applica un'azione a un bisogno (needKey: hunger/sleep/hygiene/fun/thirst) e
@@ -293,7 +367,14 @@ namespace Huntix.Bridge
                 Debug.LogWarning("[UnityBridge] ApplyNeedAction: " + e.Message);
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            string payload = "{\"need\":" + JsonString(needKey) +
+                ",\"gain\":" + gain.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
+            HuntixPlatform.Current.SendEvent("ApplyNeedAction", payload);
             return "{}";
+            #else
+            return "{}";
+            #endif
         }
 
         // Apre la pagina del POI (custom JSON / web / JSON sintetico OSM).
@@ -370,6 +451,18 @@ namespace Huntix.Bridge
                               url, pageType, lat, lng, category);
             }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SendEvent("OpenPoiPage",
+                "{\"osmId\":" + JsonString(osmId) +
+                ",\"name\":" + JsonString(name) +
+                ",\"buildingType\":" + JsonString(buildingType) +
+                ",\"poiType\":" + JsonString(poiType) +
+                ",\"pageType\":" + JsonString(pageType) +
+                ",\"url\":" + JsonString(url) +
+                ",\"lat\":" + lat.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                ",\"lng\":" + lng.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                ",\"category\":" + JsonString(category) + "}");
+            #endif
         }
 
         // ── Unified player profile (unico giocatore, unico universo) ──
@@ -389,7 +482,11 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] GetPlayerName: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetPlayerName();
+            #else
             return "Giocatore";
+            #endif
         }
 
         /// <summary>JWT di accesso corrente (Fase 3 multiplayer): identita'
@@ -423,7 +520,11 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] GetPlayerXp: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetPlayerXp();
+            #else
             return 0L;
+            #endif
         }
 
         /// <summary>Livello del player Huntix (dalla XP).</summary>
@@ -439,7 +540,11 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] GetPlayerLevel: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetPlayerLevel();
+            #else
             return 1;
+            #endif
         }
 
         /// <summary>Potere totale del player Huntix.</summary>
@@ -455,7 +560,11 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] GetPlayerPower: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetPlayerPower();
+            #else
             return 0L;
+            #endif
         }
 
         /// <summary>Gemme premium del player Huntix.</summary>
@@ -471,7 +580,11 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] GetPlayerGems: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetPlayerGems();
+            #else
             return 0;
+            #endif
         }
 
         /// <summary>Energia corrente del player Huntix (0..100).</summary>
@@ -487,7 +600,11 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] GetPlayerEnergy: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetPlayerEnergy();
+            #else
             return 100;
+            #endif
         }
 
         /// <summary>Conteggio uova nell'inventario Huntix del player.</summary>
@@ -503,7 +620,11 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] GetEggCount: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetEggCount();
+            #else
             return 0;
+            #endif
         }
 
         /// <summary>Snapshot completo del profilo Huntix come JSON.</summary>
@@ -519,7 +640,11 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] GetPlayerProfileJson: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.LoadProfile();
+            #else
             return "{}";
+            #endif
         }
 
         /// <summary>Accredita XP guadagnati in Miacitta al profilo Huntix.</summary>
@@ -534,6 +659,9 @@ namespace Huntix.Bridge
                 }
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] AddXpFromCity: " + e.Message); }
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.AddXpFromCity(xpAmount);
             #endif
         }
 
@@ -550,6 +678,9 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] AddPowerFromCity: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.AddPowerFromCity(powerAmount);
+            #endif
         }
 
         /// <summary>Accredita gemme guadagnate in Miacitta al profilo Huntix.</summary>
@@ -564,6 +695,9 @@ namespace Huntix.Bridge
                 }
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] AddGemsFromCity: " + e.Message); }
+            #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.AddGemsFromCity(amount);
             #endif
         }
 
@@ -580,6 +714,9 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] SyncEnergyFromCity: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SyncEnergyFromCity(energy);
+            #endif
         }
 
         /// <summary>Cambia il nome del player da Miacitta (es. reincarnazione) sul profilo Huntix.</summary>
@@ -595,6 +732,9 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] SetPlayerNameFromCity: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.SetPlayerNameFromCity(newName);
+            #endif
         }
 
         // ── City State Sync (snapshot bidirezionale stato città) ─────────
@@ -608,7 +748,11 @@ namespace Huntix.Bridge
         public static void PushCityStateSnapshot(string json)
         {
             if (string.IsNullOrEmpty(json)) return;
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            HuntixPlatform.Current.PushCityStateSnapshot(json);
+            #else
             SendMessageToAndroid("CityStateSync", json);
+            #endif
         }
 
         /// <summary>Restituisce l'ultimo snapshot città conservato lato Android
@@ -625,7 +769,18 @@ namespace Huntix.Bridge
             }
             catch (System.Exception e) { Debug.LogWarning("[UnityBridge] GetCityStateSnapshot: " + e.Message); }
             #endif
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            return HuntixPlatform.Current.GetCityStateSnapshot();
+            #else
             return "";
+            #endif
+        }
+
+        /// <summary>Escape JSON minimo per i payload WebGL (nessuna dipendenza
+        /// da JsonUtility per valori già stringa).</summary>
+        private static string JsonString(string value)
+        {
+            return "\"" + (value ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
         }
 
         /// <summary>Verifica di allineamento dello snapshot (evento

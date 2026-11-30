@@ -259,9 +259,32 @@ namespace Huntix.EditorTools
                 options = BuildOptions.None
             };
 
-            BuildReport report = BuildPipeline.BuildPlayer(options);
-            if (report.summary.result != BuildResult.Succeeded)
-                throw new InvalidOperationException("Build WebGL fallita: " + report.summary.result);
+            // Il .jslib del bridge (Assets/Plugins/WebGL) espone funzioni JS che
+            // IL2CPP deve chiamare come simboli diretti: su WebGL la risoluzione
+            // dinamica passa da __dlsym_js, che ritorna sempre 0. Il define
+            // "FORCE_PINVOKE___Internal___INTERNAL" (nome libreria "__Internal__")
+            // abilita la chiamata diretta e fa includere le funzioni al linker.
+            // Nessun altro P/Invoke del progetto usa "__Internal__": il define e'
+            // quindi inoffensivo e viene ripristinato subito dopo la build.
+            const string pinvokeDefine = "--additional-defines=FORCE_PINVOKE___Internal___INTERNAL";
+            string previousIl2CppArgs = PlayerSettings.GetAdditionalIl2CppArgs() ?? "";
+            string buildIl2CppArgs = previousIl2CppArgs.Contains(pinvokeDefine)
+                ? previousIl2CppArgs
+                : (string.IsNullOrEmpty(previousIl2CppArgs)
+                    ? pinvokeDefine
+                    : previousIl2CppArgs + " " + pinvokeDefine);
+            PlayerSettings.SetAdditionalIl2CppArgs(buildIl2CppArgs);
+
+            try
+            {
+                BuildReport report = BuildPipeline.BuildPlayer(options);
+                if (report.summary.result != BuildResult.Succeeded)
+                    throw new InvalidOperationException("Build WebGL fallita: " + report.summary.result);
+            }
+            finally
+            {
+                PlayerSettings.SetAdditionalIl2CppArgs(previousIl2CppArgs);
+            }
 
             Debug.Log("[HuntixBuild] WebGL pronto in: " + outDir);
         }

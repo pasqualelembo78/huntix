@@ -64,10 +64,14 @@ se rallenta i build futuri) e il §7 (conservazione: solo aggiunte).
 │   ├── Domain/                    ← profilo, uova, rarità, eventi (logica pura C#)
 │   └── Platform/
 │       ├── IHuntixPlatform.cs     ← contratto JSON unico (eventi + snapshot)
-│       ├── AndroidAdapter.cs      ← avvolge il bridge JNI esistente (non rimosso)
-│       ├── WebAdapter.cs          ← .jslib → JS → API backend + IndexedDB/localStorage
+│       ├── HuntixPlatform.cs      ← selettore compile-time (Android/WebGL/futuri)
+│       ├── AndroidHuntixPlatform.cs ← avvolge il bridge JNI esistente (non rimosso)
+│       ├── WebHuntixPlatform.cs   ← .jslib → localStorage + coda eventi → JS/backend
 │       ├── IosAdapter.cs          ← futuro
 │       └── DesktopAdapter.cs      ← futuro (Win/Linux)
+│   ├── Plugins/WebGL/
+│   │   └── HuntixWebBridge.jslib ← ponte C# ↔ JS (stesso canale di UnitySendMessage)
+├── web/huntix-bridge.js           ← glue pagina: toast, profilo, geolocazione, istanza
 ├── app/                           ← shell Android sempre più sottile (permessi, servizi)
 ├── backend/                       ← profilo autorevole, uova, tile, sync
 ├── build_release.sh               ← rimane per Android; esteso, non sostituito
@@ -96,14 +100,30 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
 - [x] Mantenere `build_release.sh` e il flusso AAR Android intatti (chiamato, non modificato).
 - [x] Aggiungere `build/` a `.gitignore` (artefatti non committati).
 - [x] Aggiungere `HuntixBuild.BuildWebGL()` e `build_webgl.sh`: stesse scene, output `build/webgl/`.
-- [ ] Primo smoke build: APK + WebGL dallo stesso commit (APK già valido; WebGL da eseguire).
+- [x] Smoke build: APK firmato (4m34, incrementale) e WebGL (Success, 513 MB data) dallo stesso sorgente; HTTP 200 su index/loader/wasm/data. Ultimo passo: committare entrambi gli script nello stesso commit.
+
+**Bug del lock (trovato e corretto il 30/11):** `build_all.sh` teneva il file descriptor del lock `flock` aperto; il backend `uvicorn` avviato da `build_release.sh` lo ereditava e impediva ogni build successiva (`Un'altra build Huntix è già in corso` anche senza build attive). Ora il fd viene chiuso nei subshell (`run_isolated`) e il lock usa `/tmp/huntix-build.lock.v2`. Nessun processo è stato ucciso a scopo di pulizia: solo il backend Huntix è stato riavviato (ping 200) per liberare il vecchio fd.
 
 ### Fase 2 — Bridge universale (additivo)
-- [ ] Definire `IHuntixPlatform` con contratto JSON: eventi, snapshot profilo, storage, toast, navigazione, posizione, log.
-- [ ] `AndroidAdapter` delega alle chiamate JNI già esistenti.
-- [ ] `WebAdapter`: `.jslib` + JS glue + `fetch` verso backend; cache in IndexedDB.
-- [ ] Migrate i call site gradualmente da `UnityBridge` all’interfaccia, senza cancellare `UnityBridge.cs`.
-- [ ] Verificare parità evento → profilo → ripristino su Android e browser.
+- [x] Definire `IHuntixPlatform` con contratto JSON: eventi, snapshot profilo, storage, toast, navigazione, posizione, log, profilo/XP/uova.
+- [x] `AndroidHuntixPlatform` delega alle chiamate JNI già esistenti (`UnityBridge` non rimosso).
+- [x] `WebHuntixPlatform` + `HuntixWebBridge.jslib` + `web/huntix-bridge.js`: localStorage, coda eventi, geolocazione, `SendMessage` inverso. `fetch` verso `/api/unity/events` **solo se** la pagina configura `window.HUNTIX_API` (endpoint backend non ancora creato: Fase 4).
+- [x] Migrate i call site di `UnityBridge.cs`: 37 guardie `#if UNITY_WEBGL` aggiunte, **155 righe inserite e 0 rimosse** — i percorsi Android restano byte-identici.
+- [x] `build_webgl.sh` copia il glue in `build/webgl/` e inietta in `index.html` il tag script e `window.huntixUnityInstance` (idempotente).
+- [x] **Link del `.jslib`:** `--js-library` era nella riga emcc ma le funzioni venivano eliminate: IL2CPP generava `il2cpp_codegen_resolve_pinvoke` e su WebGL `__dlsym_js` ritorna sempre `0`. `HuntixBuild.BuildWebGL()` aggiunge ora `--additional-defines=FORCE_PINVOKE___Internal___INTERNAL` (chiamata diretta ai simboli JS) e lo rimuove a build finita, così Android resta identico. Verifica: `gzip -dc build/webgl/Build/webgl.framework.js.unityweb | grep HuntixWebInit`.
+- [x] **Riflesso uova:** `SendEggToHuntix` invia `EggCapturedInCity` anche da WebGL (guard `#if (UNITY_ANDROID || UNITY_WEBGL)`); il `.jslib` salva `eggId`, rarità, `lat/lng`, luogo in `huntix_eggs` e aggiorna `eggCount`/gems/xp/power nel profilo, con idempotenza per `eggId`.
+- [x] **Fix helper `.jslib` (dopo il primo smoke):** Emscripten incorpora solo le funzioni dichiarate dentro `mergeInto`; le helper definite fuori (`HuntixWebBridgeEmit`, `HuntixWebApplyMutation`, `HuntixWebRecordEgg`) venivano eliminate e l'evento uovo lanciava `ReferenceError`. Ora sono funzioni locali dentro `HuntixWebSendEvent`: il framework generato contiene `huntix_eggs` e le tre helper.
+- [ ] Verificare parità evento → profilo → ripristino su Android e browser (prova nel browser con profilo/uovo dopo la build).
+
+### Deploy WebGL su `huntix.it` (30/11/2026)
+- [x] Backup del vecchio sito (12 file, 92 KB) in `/tmp/opencode/huntix.it-old-site-backup-20261130` **prima** dello svuotamento autorizzato di `/var/www/huntix.it`.
+- [x] Causa del reindirizzamento a `camslive.it`: i vhost `huntix.it.conf` e `huntix.it-le-ssl.conf` esistevano in `sites-available` ma non erano abilitati; il vhost di default 80/443 era `camslive.it`. Ora sono abilitati e Apache è stato ricaricato (`configtest: Syntax OK`).
+- [x] DNS `huntix.it` e `www.huntix.it` → `82.165.218.56`; whois: dominio `ok`, scadenza **2027-04-13**, registrar `REGISTER-REG`, `Signed: no`.
+- [x] Certificato Let's Encrypt `CN=huntix.it` valido dal 13/10/2026 all'**11/01/2027**: programmare il rinnovo prima di quella data.
+- [x] Verifica raggiungibilità: `http://huntix.it/` → `301 https://huntix.it/`; `https://huntix.it/` → `200`, `ssl_verify_result=0`.
+- [x] Copia degli artefatti WebGL e verifica degli asset chiave dopo il passaggio di `verify_webgl_bridge.py` (16/16 funzioni, marker `huntix_eggs` presente).
+- [x] Ripristino delle pagine legali (`privacy.html`, `data-removal.html`, `account-deletion.html`, `support.html`, `style.css`) dal backup, così gli URL già pubblicizzati restano validi.
+- [x] Verifica finale: titolo servito `Unity WebGL Player | Huntix`, `loader/framework/wasm/data/glue` rispondono `206`, pagine legali `200`.
 
 ### Fase 3 — UI condivisa
 - [ ] Portare il **menu** in Unity UI Toolkit (prima schermata di prova: una modifica → APK + browser).

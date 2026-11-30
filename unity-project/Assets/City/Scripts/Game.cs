@@ -826,13 +826,14 @@ namespace City
             SendEggToHuntix(egg);
         }
 
-        /// <summary>Invia l'uovo catturato nell'inventario Huntix (Android).
+        /// <summary>Invia l'uovo catturato nell'inventario Huntix (Android e
+        /// browser: stesso evento, stesso payload, un solo universo).
         /// Payload: rarita' (5 livelli: common..legendary), gems (premio
         /// premium della caccia), power/xp derivati, e POSIZIONE del ritrovamento
         /// (lat/lng + luogo testuale) per il futuro "DOVE HO TROVATO L'UOVO".</summary>
         private void SendEggToHuntix(EggController egg)
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_WEBGL) && !UNITY_EDITOR
             string rarityId;
             switch (egg.rarity)
             {

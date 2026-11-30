@@ -56,8 +56,51 @@ if [ ! -f "$OUT_DIR/index.html" ]; then
     exit 1
 fi
 
+# ── Bridge universale: stesso canale Android ↔ Unity, lato browser ─────
+# Il glue della pagina e il .jslib (compilato in Build/webgl.framework.js)
+# completano il percorso bidirezionale richiesto dal Mandato §3.
+if [ ! -f "$ROOT/web/huntix-bridge.js" ]; then
+    echo "!! web/huntix-bridge.js mancante: bridge browser non installato." >&2
+    exit 1
+fi
+cp "$ROOT/web/huntix-bridge.js" "$OUT_DIR/huntix-bridge.js"
+
+python3 - "$OUT_DIR/index.html" <<'PY'
+import sys
+path = sys.argv[1]
+html = open(path, encoding="utf-8").read()
+
+# 1) Carica il glue prima del loader di Unity (idempotente).
+tag = '<script src="huntix-bridge.js"></script>'
+if tag not in html:
+    anchor = '      var script = document.createElement("script");'
+    if anchor not in html:
+        raise SystemExit("!! template Unity cambiato: ancora del loader non trovata")
+    html = html.replace(anchor, '      ' + tag + '\n' + anchor, 1)
+
+# 2) Espone l'istanza al bridge e scarica gli eventi accodati prima che
+#    HuntixWebSendToUnity riceva la prima chiamata (idempotente).
+anchor2 = '                loadingBar.style.display = "none";'
+if 'window.huntixUnityInstance' not in html:
+    if anchor2 not in html:
+        raise SystemExit("!! template Unity cambiato: callback createUnityInstance non trovata")
+    inject = (
+        '                window.huntixUnityInstance = unityInstance;\n'
+        '                if (window.huntixWebBridge && window.huntixWebBridge.pending) {\n'
+        '                  window.huntixWebBridge.pending.forEach(function (p) {\n'
+        '                    unityInstance.SendMessage(p.go, p.method, p.json);\n'
+        '                  });\n'
+        '                  window.huntixWebBridge.pending = [];\n'
+        '                }\n'
+    )
+    html = html.replace(anchor2, inject + anchor2, 1)
+
+open(path, "w", encoding="utf-8").write(html)
+print(">> bridge browser iniettato in index.html")
+PY
+
 # Il template WebGL comprime gli artefatti in *.unityweb (Gzip con fallback):
 # l'elenco va preso da tutto Build/, non da *.wasm/*.js "nudi".
-( cd "$OUT_DIR" && sha256sum index.html Build/* > webgl.sha256 )
+( cd "$OUT_DIR" && sha256sum index.html Build/* huntix-bridge.js > webgl.sha256 )
 echo ">> WebGL pronto: $OUT_DIR/index.html"
 echo ">> Per provarlo in locale: cd $OUT_DIR && python3 -m http.server 8080"
