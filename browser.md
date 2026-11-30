@@ -184,6 +184,13 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
   `web/huntix-webgl-apache.conf`. Il path `/raw/` copre anche gli URL relativi
   del template (`Build/...`): la versione 1 del DB, che salvava byte già
   decompressi, viene scartata (`huntix-resume-v2`).
+- [x] Velocità di download nella barra: il resume calcola la velocità istantanea
+  sugli ultimi 2 secondi e la media della sessione e le manda nell'evento
+  `huntix-progress`; `mbps()` le formatta in MB (MiB) con virgola italiana
+  (`20,0 MB/s`). Senza resume la velocità è stimata dal progresso del loader
+  Unity. `ready()`/`done()` mostrano `· X,Y MB/s medio`. Le etichette
+  `diario uova` e `uova stadio registrate` restano: la velocità non sposta il
+  registro uova.
 - [ ] Verifica runtime in browser del caricamento del venue remoto e delle
   uova con posizione (richiede sessione giocatore).
 - [ ] Rivedere costi noti: ~400 auto, ~29 MB texture Quaternius, ~15.700 edifici a Roma.

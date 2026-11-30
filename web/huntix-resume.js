@@ -24,6 +24,7 @@
   var meta = {};
   var inflight = {};
   var progressState = {};
+  var speedState = {};
   var installed = false;
   var CHUNK_SAVE = 4 * 1048576; // salva in IDB ogni ~4 MB
 
@@ -72,7 +73,7 @@
     return null;
   }
 
-  function report(phase, done, total, fromCache) {
+  function report(phase, done, total, fromCache, speed, average) {
     try {
       window.dispatchEvent(new CustomEvent('huntix-progress', {
         detail: {
@@ -81,6 +82,8 @@
           bytes: done,
           total: total,
           fromCache: !!fromCache,
+          speed: speed || 0,
+          average: average || 0,
           source: 'resume'
         }
       }));
@@ -102,7 +105,23 @@
       sumTotal += s.total;
       allCache = allCache && s.cache;
     }
-    report(phase, sumDone, sumTotal, allCache);
+    // Velocita' sugli ultimi 2 secondi (istantanea) e media dall'inizio.
+    var now = Date.now();
+    var st = speedState[phase] || (speedState[phase] = {
+      samples: [], start: now, startDone: sumDone
+    });
+    if (st.startDone === 0 && sumDone > 0) {
+      st.start = now;
+      st.startDone = sumDone;
+    }
+    st.samples.push({ t: now, done: sumDone });
+    while (st.samples.length > 2 && now - st.samples[0].t > 2000) st.samples.shift();
+    var first = st.samples[0];
+    var span = (now - first.t) / 1000;
+    var instant = span > 0.05 ? (sumDone - first.done) / span : 0;
+    var avgSpan = (now - st.start) / 1000;
+    var average = avgSpan > 0.1 ? Math.max(0, sumDone - st.startDone) / avgSpan : 0;
+    report(phase, sumDone, sumTotal, allCache, Math.max(0, instant), average);
   }
 
   function head(url) {

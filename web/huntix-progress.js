@@ -29,6 +29,29 @@
     return Math.round((Number(bytes) || 0) / 1048576);
   }
 
+  function mbps(bytesPerSecond) {
+    var v = (Number(bytesPerSecond) || 0) / 1048576;
+    return v.toFixed(1).replace('.', ',') + ' MB/s';
+  }
+
+  // Quando il resume non e' disponibile, la velocita' si stima dal progresso
+  // del loader Unity (con smoothing per non sfarfallare).
+  var speedFallback = { initial: { t: 0, p: 0, s: 0 }, remote: { t: 0, p: 0, s: 0 } };
+  var lastAverage = { initial: 0, remote: 0 };
+
+  function progressSpeed(key, p, totalBytes) {
+    var now = Date.now();
+    var st = speedFallback[key];
+    if (!st.t) { st.t = now; st.p = p; return 0; }
+    var dt = (now - st.t) / 1000;
+    if (dt < 0.2) return st.s;
+    var v = Math.max(0, (p - st.p) * totalBytes / dt);
+    st.s = st.s ? st.s * 0.6 + v * 0.4 : v;
+    st.t = now;
+    st.p = p;
+    return st.s;
+  }
+
   function ensure() {
     if (root) return;
     var css = document.createElement('style');
@@ -92,34 +115,42 @@
       if (resume.initial) return; // il downloader riprendibile ha i byte esatti
       var s = sizes();
       var f = Math.max(0, Math.min(1, Number(p) || 0));
+      var v = progressSpeed('initial', f, s.initial);
       set('Caricamento dei dati iniziali', p,
         'Scaricati ~' + mb(s.initial * f) + ' / ' + mb(s.initial) +
-        ' MB · diario uova');
+        ' MB' + (v > 0 ? ' · ' + mbps(v) : '') + ' · diario uova');
     },
     remote: function (p) {
       if (resume.remote) return;
       var s = sizes();
       var f = Math.max(0, Math.min(1, Number(p) || 0));
+      var v = progressSpeed('remote', f, s.remote);
       set('Caricamento del pacco stadio KCISA', p,
-        'Scaricati ~' + mb(s.remote * f) + ' / ' + mb(s.remote) + ' MB');
+        'Scaricati ~' + mb(s.remote * f) + ' / ' + mb(s.remote) +
+        ' MB' + (v > 0 ? ' · ' + mbps(v) : ''));
     },
-    download: function (phase, p, bytes, total, fromCache) {
+    download: function (phase, p, bytes, total, fromCache, speed, average) {
       var key = phase === 'remote' ? 'remote' : 'initial';
       resume[key] = true;
-      var label = fromCache ? ' · già in cache' : ' · riprendibile';
       var done = Math.min(Math.max(0, Number(bytes) || 0), Math.max(0, Number(total) || 0));
+      var v = Math.max(0, Number(speed) || 0);
+      if (v > 0) lastAverage[key] = Math.max(0, Number(average) || 0);
+      var label = fromCache ? ' · già in cache'
+                            : (v > 0 ? ' · ' + mbps(v) : ' · riprendibile');
       set(key === 'remote' ? 'Caricamento del pacco stadio KCISA'
                           : 'Caricamento dei dati iniziali',
         p, 'Scaricati ' + mb(done) + ' / ' + mb(total) + ' MB' + label);
     },
     ready: function () {
+      var avg = lastAverage.initial > 0 ? ' · ' + mbps(lastAverage.initial) + ' medio' : '';
       finish('Mondo pronto',
-        'Scaricati ' + mb(sizes().initial) + ' MB · diario uova disponibile');
+        'Scaricati ' + mb(sizes().initial) + ' MB' + avg + ' · diario uova disponibile');
     },
     done: function () {
       var s = sizes();
+      var avg = lastAverage.remote > 0 ? ' · ' + mbps(lastAverage.remote) + ' medio' : '';
       finish('Venue pronta', 'Scaricati ' + mb(s.initial + s.remote) +
-        ' MB in totale · uova stadio registrate');
+        ' MB in totale' + avg + ' · uova stadio registrate');
     },
     error: function (message) {
       set('Caricamento interrotto', 0, message || 'Riprova ricaricando la pagina');
@@ -134,7 +165,8 @@
     // Il downloader riprendibile manda i byte esatti e vince sul progresso
     // approssimato del loader Unity.
     if (d.source === 'resume' && typeof d.bytes === 'number') {
-      window.HuntixProgress.download(phase, p, d.bytes, d.total, d.fromCache);
+      window.HuntixProgress.download(phase, p, d.bytes, d.total, d.fromCache,
+        d.speed, d.average);
       return;
     }
     if (phase === 'remote') window.HuntixProgress.remote(p);
