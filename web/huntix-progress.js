@@ -1,0 +1,103 @@
+/*
+ * huntix-progress.js — barra di avanzamento del client WebGL di HUNTIX.
+ *
+ * Due fasi, entrambe visibili senza guardare la console:
+ *  1) dati iniziali (webgl.data/wasm), progresso dato dal loader Unity;
+ *  2) pacco venue KCISA remoto, progresso dato da HuntixVenuePack via bridge.
+ *
+ * Il file viene copiato in build/webgl/ e caricato nella <head> insieme al
+ * glue del profilo. Non tocca i sistemi di gioco: solo DOM e CustomEvent.
+ */
+(function () {
+  'use strict';
+
+  var root = null, fill = null, phaseEl = null, pctEl = null, detailEl = null;
+  var hideTimer = null;
+
+  function ensure() {
+    if (root) return;
+    var css = document.createElement('style');
+    css.textContent =
+      '#huntix-progress{position:fixed;inset:0;z-index:10000;display:flex;' +
+      'align-items:center;justify-content:center;background:#0b0f14;' +
+      'color:#f7f3e8;font:15px/1.5 system-ui,sans-serif;transition:opacity .45s;' +
+      'pointer-events:none}' +
+      '#huntix-progress.huntix-hidden{opacity:0}' +
+      '#huntix-progress .hx-card{width:min(560px,84vw);text-align:center}' +
+      '#huntix-progress .hx-egg{font-size:44px;line-height:1;filter:drop-shadow(0 0 14px #ffd166)}' +
+      '#huntix-progress .hx-title{margin:10px 0 2px;font-size:22px;font-weight:700;' +
+      'letter-spacing:.04em;color:#ffd166}' +
+      '#huntix-progress .hx-sub{margin-bottom:20px;opacity:.75;font-size:13px}' +
+      '#huntix-progress .hx-track{height:12px;border-radius:99px;overflow:hidden;' +
+      'background:#26313d;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}' +
+      '#huntix-progress .hx-fill{height:100%;width:0%;border-radius:99px;' +
+      'background:linear-gradient(90deg,#ffb703,#ffd166,#8ac926);' +
+      'transition:width .18s linear}' +
+      '#huntix-progress .hx-row{display:flex;justify-content:space-between;' +
+      'margin-top:10px;font-size:13px;opacity:.9}';
+    document.head.appendChild(css);
+
+    root = document.createElement('div');
+    root.id = 'huntix-progress';
+    root.innerHTML =
+      '<div class="hx-card">' +
+      '<div class="hx-egg">🥚</div>' +
+      '<div class="hx-title">HUNTIX · Caccia alle uova</div>' +
+      '<div class="hx-sub" id="hx-phase">Preparazione del mondo…</div>' +
+      '<div class="hx-track"><div class="hx-fill" id="hx-fill"></div></div>' +
+      '<div class="hx-row"><span id="hx-detail"></span><span id="hx-pct">0%</span></div>' +
+      '</div>';
+    document.body.appendChild(root);
+    fill = root.querySelector('#hx-fill');
+    phaseEl = root.querySelector('#hx-phase');
+    pctEl = root.querySelector('#hx-pct');
+    detailEl = root.querySelector('#hx-detail');
+  }
+
+  function set(phase, progress, detail) {
+    ensure();
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    var p = Math.max(0, Math.min(1, Number(progress) || 0));
+    phaseEl.textContent = phase;
+    detailEl.textContent = detail || '';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    fill.style.width = (p * 100).toFixed(1) + '%';
+    root.classList.remove('huntix-hidden');
+  }
+
+  function finish(phase, detail) {
+    set(phase, 1, detail);
+    hideTimer = setTimeout(function () {
+      if (root) root.classList.add('huntix-hidden');
+    }, 700);
+  }
+
+  window.HuntixProgress = {
+    initial: function (p) {
+      set('Caricamento dei dati iniziali', p, 'Mondo, profilo e diario uova · 224 MB');
+    },
+    remote: function (p) {
+      set('Caricamento del pacco stadio KCISA', p, 'Pacco remoto · 304 MB');
+    },
+    ready: function () {
+      finish('Mondo pronto', 'Il diario uova è disponibile');
+    },
+    done: function () {
+      finish('Venue pronta', 'Stadio KCISA caricato');
+    },
+    error: function (message) {
+      set('Caricamento interrotto', 0, message || 'Riprova ricaricando la pagina');
+    }
+  };
+
+  // Direzione Unity → browser: stesso canale CustomEvent del bridge profilo/uova.
+  window.addEventListener('huntix-progress', function (e) {
+    var d = e.detail || {};
+    var p = typeof d === 'number' ? d : Number(d.progress) || 0;
+    var phase = typeof d === 'number' ? '' : (d.phase || '');
+    if (phase === 'remote') window.HuntixProgress.remote(p);
+    else if (phase === 'done') window.HuntixProgress.done();
+    else if (phase === 'error') window.HuntixProgress.error(d.message);
+    else if (phase === 'ready') window.HuntixProgress.ready();
+  });
+})();

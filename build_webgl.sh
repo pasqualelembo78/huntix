@@ -81,29 +81,41 @@ if [ ! -f "$ROOT/web/huntix-bridge.js" ]; then
 fi
 cp "$ROOT/web/huntix-bridge.js" "$OUT_DIR/huntix-bridge.js"
 
+# Barra di avanzamento: primo blocco (loader Unity) + pacco venue remoto
+# (evento huntix-progress dal .jslib). Stesso sorgente di Android/browser.
+if [ ! -f "$ROOT/web/huntix-progress.js" ]; then
+    echo "!! web/huntix-progress.js mancante: barra di caricamento non installata." >&2
+    exit 1
+fi
+cp "$ROOT/web/huntix-progress.js" "$OUT_DIR/huntix-progress.js"
+
 python3 - "$OUT_DIR/index.html" <<'PY'
 import re
 import sys
 path = sys.argv[1]
 html = open(path, encoding="utf-8").read()
 
-# 1) Carica il glue prima del loader di Unity (idempotente).
-#    Il tag va in <head>: dentro lo <script> inline di Unity un </script>
+# 1) Carica glue e barra prima del loader di Unity (idempotente).
+#    I tag vanno in <head>: dentro lo <script> inline di Unity un </script>
 #    chiuderebbe anticipatamente il blocco e il codice apparirebbe come testo.
-tag = '<script src="huntix-bridge.js"></script>'
-# Rimuove l'intera riga, qualunque sia l'indentazione ereditata da build precedenti.
-html = re.sub(r'^[ \t]*' + re.escape(tag) + r'[ \t]*\n?', '', html, flags=re.M)
+tags = ['<script src="huntix-bridge.js"></script>',
+        '<script src="huntix-progress.js"></script>']
+for tag in tags:
+    # Rimuove l'intera riga, qualunque sia l'indentazione ereditata da build precedenti.
+    html = re.sub(r'^[ \t]*' + re.escape(tag) + r'[ \t]*\n?', '', html, flags=re.M)
 head = re.search(r'^([ \t]*)</head>', html, flags=re.M)
 if not head:
     raise SystemExit("!! template Unity cambiato: </head> non trovata")
 indent = head.group(1)
-html = html[:head.start()] + indent + '  ' + tag + '\n' + html[head.start():]
+head_tags = ''.join(indent + '  ' + tag + '\n' for tag in tags)
+html = html[:head.start()] + head_tags + html[head.start():]
 
-# Guardia: il glue non deve mai finire dentro lo script inline del template.
+# Guardia: i tag non devono mai finire dentro lo script inline del template.
 inline_start = html.find('<script>')
 inline_end = html.find('</script>', inline_start)
-if inline_start >= 0 and inline_end > inline_start and tag in html[inline_start:inline_end]:
-    raise SystemExit("!! glue iniettato dentro lo script inline di Unity")
+if inline_start >= 0 and inline_end > inline_start and any(
+        tag in html[inline_start:inline_end] for tag in tags):
+    raise SystemExit("!! script iniettati dentro lo script inline di Unity")
 
 # 2) Espone l'istanza al bridge e scarica gli eventi accodati prima che
 #    HuntixWebSendToUnity riceva la prima chiamata (idempotente).
@@ -122,12 +134,44 @@ if 'window.huntixUnityInstance' not in html:
     )
     html = html.replace(anchor2, inject + anchor2, 1)
 
+# 3) Barra di caricamento: copertura del primo blocco, esito e errori del loader.
+#    Il pacco remoto arriva invece come evento huntix-progress dal .jslib.
+anchor3 = '      script.onload = () => {\n'
+if 'HuntixProgress.initial(0)' not in html:
+    if anchor3 not in html:
+        raise SystemExit("!! template Unity cambiato: script.onload non trovato")
+    html = html.replace(anchor3,
+        anchor3 + '        if (window.HuntixProgress) window.HuntixProgress.initial(0);\n', 1)
+
+anchor4 = '          progressBarFull.style.width = 100 * progress + "%";'
+if 'HuntixProgress.initial(progress)' not in html:
+    if anchor4 not in html:
+        raise SystemExit("!! template Unity cambiato: callback progresso non trovata")
+    html = html.replace(anchor4,
+        anchor4 + '\n          if (window.HuntixProgress) window.HuntixProgress.initial(progress);', 1)
+
+anchor5 = '                window.huntixUnityInstance = unityInstance;'
+if 'HuntixProgress.ready()' not in html:
+    if anchor5 not in html:
+        raise SystemExit("!! template Unity cambiato: callback successo non trovata")
+    html = html.replace(anchor5,
+        anchor5 + '\n                if (window.HuntixProgress) window.HuntixProgress.ready();', 1)
+
+anchor6 = '              }).catch((message) => {\n                alert(message);'
+if 'HuntixProgress.error(' not in html:
+    if anchor6 not in html:
+        raise SystemExit("!! template Unity cambiato: callback errore non trovata")
+    html = html.replace(anchor6,
+        '              }).catch((message) => {\n'
+        '                if (window.HuntixProgress) window.HuntixProgress.error(String(message));\n'
+        '                alert(message);', 1)
+
 open(path, "w", encoding="utf-8").write(html)
-print(">> bridge browser iniettato in index.html")
+print(">> bridge e barra di caricamento iniettati in index.html")
 PY
 
 # Il template WebGL comprime gli artefatti in *.unityweb (Gzip con fallback):
 # l'elenco va preso da tutto Build/, non da *.wasm/*.js "nudi".
-( cd "$OUT_DIR" && sha256sum index.html Build/* huntix-bridge.js > webgl.sha256 )
+( cd "$OUT_DIR" && sha256sum index.html Build/* huntix-bridge.js huntix-progress.js > webgl.sha256 )
 echo ">> WebGL pronto: $OUT_DIR/index.html"
 echo ">> Per provarlo in locale: cd $OUT_DIR && python3 -m http.server 8080"

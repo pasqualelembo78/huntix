@@ -163,6 +163,12 @@ Principio: **Unity è lo strato di presentazione condiviso**. Le Activity Androi
   uova e il bridge restano dentro questo blocco.
 - [x] Deploy su `huntix.it`: `/remote/WebGL/<bundle>.bundle` risponde 200 con
   `Content-Type: application/octet-stream` e `Cache-Control: public, max-age=86400`.
+- [x] Barra di avanzamento in `web/huntix-progress.js` (iniettata nella `<head>`
+  dal template): prima mostra il download iniziale dal callback del loader Unity,
+  poi il pacco remoto tramite l'evento `huntix-progress` emesso dalla nuova
+  funzione `.jslib` `HuntixWebProgress` (polling di `PercentComplete` in
+  `HuntixVenuePack`). Chiusura su `ready()`/`done()`, errore del loader segnalato
+  nella barra. Il testo ricorda che il diario uova è nel primo blocco.
 - [ ] Verifica runtime in browser del caricamento del venue remoto e delle
   uova con posizione (richiede sessione giocatore).
 - [ ] Rivedere costi noti: ~400 auto, ~29 MB texture Quaternius, ~15.700 edifici a Roma.

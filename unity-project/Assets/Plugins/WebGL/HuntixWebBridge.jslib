@@ -181,5 +181,17 @@ mergeInto(LibraryManager.library, {
     }
   },
 
+  // Fase 6: avanzamento del caricamento dati verso la barra della pagina.
+  // Stesso canale CustomEvent gia' usato per profilo, eventi e uova.
+  HuntixWebProgress: function (progress, phasePtr) {
+    try {
+      window.dispatchEvent(new CustomEvent('huntix-progress', {
+        detail: { progress: progress, phase: UTF8ToString(phasePtr) }
+      }));
+    } catch (e) {
+      console.warn('[HuntixWeb] dispatch huntix-progress:', e);
+    }
+  },
+
   HuntixWebFree: function (ptr) { _free(ptr); }
 });

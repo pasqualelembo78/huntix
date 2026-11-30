@@ -27,6 +27,12 @@ namespace City.Events
 #if UNITY_WEBGL
         private static AsyncOperationHandle<IList<GameObject>> _handle;
         private static Host _host;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal__")]
+        private static extern void HuntixWebProgress(float progress, string phase);
+#else
+        private static void HuntixWebProgress(float progress, string phase) { }
+#endif
 #endif
 
         /// <summary>True quando il tentativo di caricamento e' terminato, anche
@@ -81,7 +87,20 @@ namespace City.Events
             {
                 float t0 = Time.realtimeSinceStartup;
                 _handle = Addressables.LoadAssetsAsync<GameObject>(Label, null);
-                yield return _handle;
+                // Barra del browser: avanzamento del bundle remoto (Fase 6).
+                // Si aggiorna solo sui cambi >=1% per non intasare il canale.
+                float lastSent = -1f;
+                HuntixWebProgress(0f, "remote");
+                while (!_handle.IsDone)
+                {
+                    float p = _handle.PercentComplete;
+                    if (p > lastSent + 0.01f)
+                    {
+                        HuntixWebProgress(p, "remote");
+                        lastSent = p;
+                    }
+                    yield return null;
+                }
 
                 using (City.Diagnostics.PerfProbe.Measure("remote-pack"))
                 {
@@ -103,6 +122,7 @@ namespace City.Events
                 }
 
                 Settled = true;
+                HuntixWebProgress(1f, "done");
                 float seconds = Time.realtimeSinceStartup - t0;
                 string esito = RemoteReady
                     ? "pronto pezzi=" + Count
