@@ -7,6 +7,10 @@
 // dal linker e generano ReferenceError a runtime. Per questo gli helper stanno
 // DENTRO il corpo delle funzioni esportate (funzioni locali, non simboli JS
 // separati). Il framework generato deve contenere huntix_eggs e le tre helper.
+//
+// Le stringhe restituite a C# usano allocateUTF8 MINUSCOLO: e' l'helper del
+// runtime Emscripten di Unity 2022.3. "AllocateUTF8" maiuscolo non esiste e
+// produce ReferenceError appena il gioco legge una preferenza.
 
 mergeInto(LibraryManager.library, {
   HuntixWebInit: function () {
@@ -30,7 +34,7 @@ mergeInto(LibraryManager.library, {
   },
 
   HuntixWebLoadProfile: function () {
-    return AllocateUTF8(localStorage.getItem('huntix_profile') || '{}');
+    return allocateUTF8(localStorage.getItem('huntix_profile') || '{}');
   },
 
   HuntixWebSendEvent: function (namePtr, jsonPtr) {
@@ -142,7 +146,7 @@ mergeInto(LibraryManager.library, {
   },
 
   HuntixWebGetPref: function (keyPtr) {
-    return AllocateUTF8(localStorage.getItem('huntix_pref_' + UTF8ToString(keyPtr)) || '');
+    return allocateUTF8(localStorage.getItem('huntix_pref_' + UTF8ToString(keyPtr)) || '');
   },
 
   HuntixWebSetPref: function (keyPtr, valPtr) {
@@ -150,7 +154,7 @@ mergeInto(LibraryManager.library, {
   },
 
   HuntixWebGetLocation: function () {
-    return AllocateUTF8(localStorage.getItem('huntix_location') ||
+    return allocateUTF8(localStorage.getItem('huntix_location') ||
       '{"lat":0.0,"lng":0.0,"mock":false}');
   },
 
