@@ -3,9 +3,14 @@
 #include "Huntix.h"
 #include "HuntixEggActor.h"
 #include "HuntixEggSubsystem.h"
+#include "HuntixGeo.h"
 #include "HuntixTileSubsystem.h"
 #include "HuntixWorldBuilder.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerStart.h"
 #include "GameFramework/SpectatorPawn.h"
 
 AHuntixGameMode::AHuntixGameMode()
@@ -36,7 +41,69 @@ void AHuntixGameMode::BeginPlay()
 	UGameInstance* GameInstance = GetGameInstance();
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
-	if (Tiles != nullptr) Tiles->LoadArea(OriginLat, OriginLng, 1);
+	if (Tiles != nullptr)
+	{
+		Tiles->OnTilesLoaded.AddUObject(
+			this, &AHuntixGameMode::HandleTilesReady);
+		Tiles->LoadArea(OriginLat, OriginLng, 1);
+	}
+}
+
+void AHuntixGameMode::HandleTilesReady()
+{
+	AlignPlayerToTerrain();
+	SpawnStadiumEggs();
+}
+
+void AHuntixGameMode::AlignPlayerToTerrain()
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr) return;
+
+	UGameInstance* GameInstance = GetGameInstance();
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Tiles == nullptr) return;
+
+	const double OriginZ = Tiles->GetElevationAt(
+		Tiles->GetRefLat(), Tiles->GetRefLng()) * 100.0 + 100.0;
+	for (TActorIterator<APlayerStart> It(World); It; ++It)
+	{
+		FVector Location = It->GetActorLocation();
+		Location.Z = OriginZ;
+		It->SetActorLocation(Location);
+	}
+
+	APlayerController* Controller = World->GetFirstPlayerController();
+	APawn* Pawn = Controller != nullptr ? Controller->GetPawn() : nullptr;
+	if (Pawn == nullptr) return;
+
+	FVector Location = Pawn->GetActorLocation();
+	double Lat = Tiles->GetRefLat();
+	double Lng = Tiles->GetRefLng();
+	HuntixGeo::ToGeo(Location / 100.0,
+		Tiles->GetRefLat(), Tiles->GetRefLng(), Lat, Lng);
+	const double GroundZ = Tiles->GetElevationAt(Lat, Lng) * 100.0;
+	if (Location.Z < GroundZ + 50.0)
+	{
+		Location.Z = GroundZ + 100.0;
+		Pawn->SetActorLocation(Location);
+	}
+}
+
+void AHuntixGameMode::SpawnStadiumEggs()
+{
+	if (bStadiumEggsSpawned) return;
+
+	UWorld* World = GetWorld();
+	if (World == nullptr) return;
+
+	UGameInstance* GameInstance = GetGameInstance();
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	const double GroundZ = Tiles != nullptr
+		? Tiles->GetElevationAt(OriginLat, OriginLng) * 100.0 + 100.0
+		: 100.0;
 
 	// Riflesso visivo delle tre uova posizionali nello stadio di calcio.
 	struct FVisualEgg
@@ -62,15 +129,18 @@ void AHuntixGameMode::BeginPlay()
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride =
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		AHuntixEggActor* Actor = GetWorld()->SpawnActor<AHuntixEggActor>(
+		AHuntixEggActor* Actor = World->SpawnActor<AHuntixEggActor>(
 			AHuntixEggActor::StaticClass(),
-			FVector(Visual.X * 100.f, Visual.Y * 100.f, 100.f), FRotator::ZeroRotator, Params);
+			FVector(Visual.X * 100.f, Visual.Y * 100.f, GroundZ),
+			FRotator::ZeroRotator, Params);
 		if (Actor != nullptr)
 		{
 			Actor->Configure(Visual.Id, Visual.Label, Visual.Place, Visual.Rarity);
 		}
 	}
 
+	bStadiumEggsSpawned = true;
 	UE_LOG(LogHuntix, Log,
-		TEXT("Stadio Unreal pronto: 3 uova con posizione registrata e bridge Android."));
+		TEXT("Stadio Unreal pronto: 3 uova sulla quota DEM (%.1f m) e bridge Android."),
+		GroundZ / 100.0);
 }

@@ -26,6 +26,10 @@ struct FHuntixBuildingRec
 	FString Name;
 	FHuntixGeoPoint Center;
 	TArray<FHuntixGeoPoint> Outline;
+	/** Dimensioni del rettangolo minimo OSM (metri) e rotazione in gradi. */
+	float Width = 0.0f;
+	float Depth = 0.0f;
+	float Rotation = 0.0f;
 };
 
 struct FHuntixParkRec

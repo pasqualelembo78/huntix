@@ -7,7 +7,9 @@
 
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UProceduralMeshComponent;
 class USceneComponent;
+struct FHuntixTileGeo;
 
 /**
  * Costruisce e aggiorna la geometria 3D dei chunk OSM attorno al giocatore.
@@ -50,11 +52,13 @@ private:
 	void BuildFromTiles();
 	void UpdateStreaming();
 	void RebuildAround(int32 I, int32 J);
+	bool BuildTerrainSection(const FHuntixTileGeo& Geo, int32 SectionIndex);
 	void RunStreamingSelfTest();
 	void ClearInstances();
 	void SetupMaterials();
 
 	FVector ToLocal(double Lat, double Lng, float Z = 0.f) const;
+	float ElevationAt(double Lat, double Lng) const;
 	bool InBuildRing(int32 I, int32 J) const;
 	bool TryGetPlayerGeo(double& OutLat, double& OutLng) const;
 	float BuildingHeight(const FString& Type, int64 Id) const;
@@ -64,13 +68,16 @@ private:
 	TObjectPtr<USceneComponent> Root;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> Ground;
+	TObjectPtr<UProceduralMeshComponent> Terrain;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UInstancedStaticMeshComponent> Roads;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UInstancedStaticMeshComponent> Buildings;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UInstancedStaticMeshComponent> Roofs;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UInstancedStaticMeshComponent> Parks;
@@ -91,7 +98,10 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> TreeMaterial;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> GroundMaterial;
+	TObjectPtr<UMaterialInstanceDynamic> RoofMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TerrainMaterial;
 
 	bool bBuilt = false;
 	bool bHasCenter = false;

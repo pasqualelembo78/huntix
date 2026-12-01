@@ -112,6 +112,19 @@ bool UHuntixTileSubsystem::IsTileLoaded(double Lat, double Lng) const
 	return LoadedTiles.Contains(HuntixGeo::TileKey(Lat, Lng));
 }
 
+double UHuntixTileSubsystem::GetElevationAt(double Lat, double Lng) const
+{
+	for (const FHuntixTileGeo& Geo : LoadedGeos)
+	{
+		if (Geo.EleRows < 2 || Geo.EleCols < 2) continue;
+		if (Geo.Elevation.Num() != Geo.EleRows * Geo.EleCols) continue;
+		if (Lat < Geo.LatMin || Lat > Geo.LatMax) continue;
+		if (Lng < Geo.LngMin || Lng > Geo.LngMax) continue;
+		return Geo.ElevationAt(Lat, Lng);
+	}
+	return 0.0;
+}
+
 FString UHuntixTileSubsystem::CacheFilePath(const FString& Key) const
 {
 	return FPaths::Combine(CacheDirectory,
@@ -345,6 +358,19 @@ bool UHuntixTileSubsystem::ParseGeo(const FString& Json, FHuntixTileGeo& Out) co
 			Item->TryGetStringField(TEXT("t"), Building.Type);
 			Item->TryGetStringField(TEXT("nm"), Building.Name);
 
+			const TArray<TSharedPtr<FJsonValue>>* Dimensions = nullptr;
+			if (Item->TryGetArrayField(TEXT("d"), Dimensions) &&
+				Dimensions != nullptr && Dimensions->Num() >= 2)
+			{
+				Building.Width = static_cast<float>((*Dimensions)[0]->AsNumber());
+				Building.Depth = static_cast<float>((*Dimensions)[1]->AsNumber());
+			}
+			double Rotation = 0.0;
+			if (Item->TryGetNumberField(TEXT("r"), Rotation))
+			{
+				Building.Rotation = static_cast<float>(Rotation);
+			}
+
 			const TArray<TSharedPtr<FJsonValue>>* Center = nullptr;
 			if (Item->TryGetArrayField(TEXT("c"), Center) && Center != nullptr && Center->Num() >= 2)
 			{
@@ -447,7 +473,8 @@ void UHuntixTileSubsystem::RegisterPoiEggs(const FHuntixTileGeo& Geo)
 		Spawned++;
 
 		if (World == nullptr) continue;
-		FVector Local = HuntixGeo::ToLocalUE(Poi.Lat, Poi.Lng, RefLat, RefLng, 100.0);
+		const double EggZ = GetElevationAt(Poi.Lat, Poi.Lng) * 100.0 + 100.0;
+		FVector Local = HuntixGeo::ToLocalUE(Poi.Lat, Poi.Lng, RefLat, RefLng, EggZ);
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride =
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

@@ -23,4 +23,11 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Mondo")
 	double OriginLng = 12.4964;
+
+private:
+	void HandleTilesReady();
+	void AlignPlayerToTerrain();
+	void SpawnStadiumEggs();
+
+	bool bStadiumEggsSpawned = false;
 };

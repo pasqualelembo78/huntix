@@ -21,13 +21,13 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "MaterialDomain.h"
+#include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
 {
 	constexpr float RoadZ = 5.f;
 	constexpr float RoadThickness = 0.2f;
-	constexpr double GroundOverlap = 1.02;
 }
 
 AHuntixWorldBuilder::AHuntixWorldBuilder()
@@ -48,23 +48,27 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		return ISM;
 	};
 
-	Ground = MakeISM(TEXT("Ground"));
+	Terrain = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Terrain"));
+	Terrain->SetupAttachment(Root);
+	Terrain->SetMobility(EComponentMobility::Movable);
+	Terrain->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Terrain->SetCastShadow(false);
+
 	Roads = MakeISM(TEXT("Roads"));
 	Buildings = MakeISM(TEXT("Buildings"));
+	Roofs = MakeISM(TEXT("Roofs"));
 	Parks = MakeISM(TEXT("Parks"));
 	Trees = MakeISM(TEXT("Trees"));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(
-		TEXT("/Engine/BasicShapes/Plane.Plane"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(
 		TEXT("/Engine/BasicShapes/Cone.Cone"));
-	if (PlaneMesh.Succeeded()) Ground->SetStaticMesh(PlaneMesh.Object);
 	if (CubeMesh.Succeeded())
 	{
 		Roads->SetStaticMesh(CubeMesh.Object);
 		Buildings->SetStaticMesh(CubeMesh.Object);
+		Roofs->SetStaticMesh(CubeMesh.Object);
 		Parks->SetStaticMesh(CubeMesh.Object);
 	}
 	if (ConeMesh.Succeeded()) Trees->SetStaticMesh(ConeMesh.Object);
@@ -173,21 +177,24 @@ void AHuntixWorldBuilder::SetupMaterials()
 
 	MakeColor(RoadMaterial, FLinearColor(0.04f, 0.04f, 0.05f));
 	MakeColor(BuildingMaterial, FLinearColor(0.55f, 0.55f, 0.60f));
+	MakeColor(RoofMaterial, FLinearColor(0.24f, 0.19f, 0.16f));
 	MakeColor(ParkMaterial, FLinearColor(0.10f, 0.42f, 0.12f));
 	MakeColor(TreeMaterial, FLinearColor(0.05f, 0.28f, 0.06f));
-	MakeColor(GroundMaterial, FLinearColor(0.16f, 0.20f, 0.13f));
+	MakeColor(TerrainMaterial, FLinearColor(0.16f, 0.20f, 0.13f));
 
 	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
 	if (BuildingMaterial != nullptr) Buildings->SetMaterial(0, BuildingMaterial);
+	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
 	if (TreeMaterial != nullptr) Trees->SetMaterial(0, TreeMaterial);
-	if (GroundMaterial != nullptr) Ground->SetMaterial(0, GroundMaterial);
 }
 
 void AHuntixWorldBuilder::ClearInstances()
 {
+	if (Terrain != nullptr) Terrain->ClearAllMeshSections();
+
 	UInstancedStaticMeshComponent* Components[] =
-		{ Ground.Get(), Roads.Get(), Buildings.Get(), Parks.Get(), Trees.Get() };
+		{ Roads.Get(), Buildings.Get(), Roofs.Get(), Parks.Get(), Trees.Get() };
 	for (UInstancedStaticMeshComponent* ISM : Components)
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
@@ -268,6 +275,106 @@ void AHuntixWorldBuilder::BuildFromTiles()
 	RebuildAround(CenterI, CenterJ);
 }
 
+float AHuntixWorldBuilder::ElevationAt(double Lat, double Lng) const
+{
+	UGameInstance* GameInstance = GetWorld() != nullptr
+		? GetWorld()->GetGameInstance() : nullptr;
+	const UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	return Tiles != nullptr
+		? static_cast<float>(Tiles->GetElevationAt(Lat, Lng)) : 0.f;
+}
+
+bool AHuntixWorldBuilder::BuildTerrainSection(const FHuntixTileGeo& Geo,
+	int32 SectionIndex)
+{
+	if (Geo.LatMax <= Geo.LatMin || Geo.LngMax <= Geo.LngMin) return false;
+
+	int32 Rows = Geo.EleRows;
+	int32 Cols = Geo.EleCols;
+	const bool bHasGrid = Rows >= 2 && Cols >= 2 &&
+		Geo.Elevation.Num() == Rows * Cols;
+	if (!bHasGrid)
+	{
+		Rows = 2;
+		Cols = 2;
+	}
+
+	const int32 VertexCount = Rows * Cols;
+	TArray<FVector> Vertices;
+	TArray<FVector> Normals;
+	TArray<FVector2D> UVs;
+	Vertices.SetNumUninitialized(VertexCount);
+	Normals.SetNumUninitialized(VertexCount);
+	UVs.SetNumUninitialized(VertexCount);
+
+	for (int32 Row = 0; Row < Rows; ++Row)
+	{
+		const double Alpha = Rows > 1
+			? static_cast<double>(Row) / static_cast<double>(Rows - 1) : 0.0;
+		const double Lat = FMath::Lerp(Geo.LatMin, Geo.LatMax, Alpha);
+		for (int32 Col = 0; Col < Cols; ++Col)
+		{
+			const double Beta = Cols > 1
+				? static_cast<double>(Col) / static_cast<double>(Cols - 1) : 0.0;
+			const double Lng = FMath::Lerp(Geo.LngMin, Geo.LngMax, Beta);
+			const double Elevation = bHasGrid
+				? Geo.ElevationAt(Lat, Lng) : 0.0;
+			const int32 Index = Row * Cols + Col;
+			Vertices[Index] = ToLocal(Lat, Lng,
+				static_cast<float>(Elevation * 100.0));
+			UVs[Index] = FVector2D(Beta, Alpha);
+		}
+	}
+
+	for (int32 Row = 0; Row < Rows; ++Row)
+	{
+		const int32 RowPrev = FMath::Max(0, Row - 1);
+		const int32 RowNext = FMath::Min(Rows - 1, Row + 1);
+		for (int32 Col = 0; Col < Cols; ++Col)
+		{
+			const int32 ColPrev = FMath::Max(0, Col - 1);
+			const int32 ColNext = FMath::Min(Cols - 1, Col + 1);
+			const FVector DX = Vertices[Row * Cols + ColNext] -
+				Vertices[Row * Cols + ColPrev];
+			const FVector DY = Vertices[RowNext * Cols + Col] -
+				Vertices[RowPrev * Cols + Col];
+			FVector Normal = FVector::CrossProduct(DX, DY).GetSafeNormal();
+			if (Normal.IsNearlyZero()) Normal = FVector::UpVector;
+			Normals[Row * Cols + Col] = Normal;
+		}
+	}
+
+	TArray<int32> Triangles;
+	Triangles.Reserve((Rows - 1) * (Cols - 1) * 6);
+	for (int32 Row = 0; Row < Rows - 1; ++Row)
+	{
+		for (int32 Col = 0; Col < Cols - 1; ++Col)
+		{
+			const int32 A = Row * Cols + Col;
+			const int32 B = A + 1;
+			const int32 C = A + Cols;
+			const int32 D = C + 1;
+			Triangles.Add(A);
+			Triangles.Add(B);
+			Triangles.Add(C);
+			Triangles.Add(B);
+			Triangles.Add(D);
+			Triangles.Add(C);
+		}
+	}
+
+	TArray<FLinearColor> Colors;
+	TArray<FProcMeshTangent> Tangents;
+	Terrain->CreateMeshSection_LinearColor(SectionIndex, Vertices, Triangles,
+		Normals, UVs, Colors, Tangents, false);
+	if (TerrainMaterial != nullptr)
+	{
+		Terrain->SetMaterial(SectionIndex, TerrainMaterial);
+	}
+	return true;
+}
+
 void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 {
 	UGameInstance* GameInstance = GetWorld() != nullptr
@@ -285,31 +392,18 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 
 	ClearInstances();
 
+	int32 TerrainSections = 0;
+	for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
+	{
+		if (BuildTerrainSection(Geo, TerrainSections)) ++TerrainSections;
+	}
+
 	const double RefLat = Tiles->GetRefLat();
 	const double RefLng = Tiles->GetRefLng();
 
-	const double ChunkSizeX = HuntixGeo::ChunkLngStep *
-		HuntixGeo::MetersPerDegLonBase *
-		FMath::Cos(FMath::DegreesToRadians(RefLat)) * GroundOverlap;
-	const double ChunkSizeY = HuntixGeo::ChunkLatStep *
-		HuntixGeo::MetersPerDegLat * GroundOverlap;
-
-	for (int32 DI = -BuildRadiusChunks; DI <= BuildRadiusChunks; ++DI)
-	{
-		for (int32 DJ = -BuildRadiusChunks; DJ <= BuildRadiusChunks; ++DJ)
-		{
-			double Lat = 0.0;
-			double Lng = 0.0;
-			HuntixGeo::ChunkCenter(CenterI + DI, CenterJ + DJ, Lat, Lng);
-			const FTransform Transform(FRotator::ZeroRotator,
-				ToLocal(Lat, Lng, 0.f),
-				FVector(ChunkSizeX, ChunkSizeY, 1.f));
-			Ground->AddInstance(Transform);
-		}
-	}
-
 	int32 RoadSegments = 0;
 	int32 BuildingCount = 0;
+	int32 RoofCount = 0;
 	int32 ParkCount = 0;
 	int32 TreeCount = 0;
 
@@ -328,13 +422,16 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					(P0.Lng + P1.Lng) * 0.5, I, J);
 				if (!InBuildRing(I, J)) continue;
 
-				const FVector A = ToLocal(P0.Lat, P0.Lng, RoadZ);
-				const FVector B = ToLocal(P1.Lat, P1.Lng, RoadZ);
+				const FVector A = ToLocal(P0.Lat, P0.Lng, 0.f);
+				const FVector B = ToLocal(P1.Lat, P1.Lng, 0.f);
 				const FVector Delta = B - A;
 				const float Length = Delta.Size2D();
 				if (Length < 100.f) continue;
 
-				const FVector Mid = (A + B) * 0.5f;
+				FVector Mid = (A + B) * 0.5f;
+				const double MidLat = (P0.Lat + P1.Lat) * 0.5;
+				const double MidLng = (P0.Lng + P1.Lng) * 0.5;
+				Mid.Z = ElevationAt(MidLat, MidLng) * 100.f + RoadZ;
 				const float Yaw = FMath::RadiansToDegrees(
 					FMath::Atan2(Delta.Y, Delta.X));
 				const FTransform Transform(FRotator(0.f, Yaw, 0.f), Mid,
@@ -360,27 +457,42 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				LngMax = FMath::Max(LngMax, Point.Lng);
 			}
 
-			const double Lat = (LatMin + LatMax) * 0.5;
-			const double Lng = (LngMin + LngMax) * 0.5;
+			const double Lat = Building.Center.Lat != 0.0
+				? Building.Center.Lat : (LatMin + LatMax) * 0.5;
+			const double Lng = Building.Center.Lng != 0.0
+				? Building.Center.Lng : (LngMin + LngMax) * 0.5;
 			int32 I = 0;
 			int32 J = 0;
 			HuntixGeo::ChunkIndex(Lat, Lng, I, J);
 			if (!InBuildRing(I, J)) continue;
 
 			const double CosLat = FMath::Cos(FMath::DegreesToRadians(Lat));
-			const float Width = FMath::Clamp(
+			const float BBoxWidth = FMath::Clamp(
 				static_cast<float>((LngMax - LngMin) *
-					HuntixGeo::MetersPerDegLonBase * CosLat), 4.f, 80.f);
-			const float Depth = FMath::Clamp(
+					HuntixGeo::MetersPerDegLonBase * CosLat), 4.f, 300.f);
+			const float BBoxDepth = FMath::Clamp(
 				static_cast<float>((LatMax - LatMin) *
-					HuntixGeo::MetersPerDegLat), 4.f, 80.f);
+					HuntixGeo::MetersPerDegLat), 4.f, 300.f);
+			const float Width = Building.Width > 0.5f
+				? FMath::Clamp(Building.Width, 3.f, 300.f) : BBoxWidth;
+			const float Depth = Building.Depth > 0.5f
+				? FMath::Clamp(Building.Depth, 3.f, 300.f) : BBoxDepth;
+			const float Yaw = FMath::Fmod(
+				180.f - Building.Rotation + 360.f, 360.f);
 			const float Height = BuildingHeight(Building.Type, Building.Id);
+			const float GroundZ = ElevationAt(Lat, Lng) * 100.f;
 
-			const FTransform Transform(FRotator::ZeroRotator,
-				ToLocal(Lat, Lng, Height * 50.f),
+			const FTransform Transform(FRotator(0.f, Yaw, 0.f),
+				ToLocal(Lat, Lng, GroundZ + Height * 50.f),
 				FVector(Width, Depth, Height));
 			Buildings->AddInstance(Transform);
 			++BuildingCount;
+
+			const FTransform RoofTransform(FRotator(0.f, Yaw, 0.f),
+				ToLocal(Lat, Lng, GroundZ + Height * 100.f + 15.f),
+				FVector(Width + 0.8f, Depth + 0.8f, 0.3f));
+			Roofs->AddInstance(RoofTransform);
+			++RoofCount;
 		}
 
 		for (const FHuntixParkRec& Park : Geo.ParkShapes)
@@ -414,8 +526,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				static_cast<float>((LatMax - LatMin) *
 					HuntixGeo::MetersPerDegLat), 4.f, 120.f);
 
+			const float GroundZ = ElevationAt(Lat, Lng) * 100.f;
 			const FTransform Transform(FRotator::ZeroRotator,
-				ToLocal(Lat, Lng, 2.f), FVector(Width, Depth, 0.04f));
+				ToLocal(Lat, Lng, GroundZ + 2.f),
+				FVector(Width, Depth, 0.04f));
 			Parks->AddInstance(Transform);
 			++ParkCount;
 		}
@@ -427,8 +541,9 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			HuntixGeo::ChunkIndex(Tree.Lat, Tree.Lng, I, J);
 			if (!InBuildRing(I, J)) continue;
 
+			const float GroundZ = ElevationAt(Tree.Lat, Tree.Lng) * 100.f;
 			const FTransform Transform(FRotator::ZeroRotator,
-				ToLocal(Tree.Lat, Tree.Lng, 200.f),
+				ToLocal(Tree.Lat, Tree.Lng, GroundZ + 200.f),
 				FVector(3.f, 3.f, 4.f));
 			Trees->AddInstance(Transform);
 			++TreeCount;
@@ -451,10 +566,11 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	}
 
 	UE_LOG(LogHuntix, Log,
-		TEXT("Mondo Unreal %s (raggio %d chunk, centro %d,%d): %d strade, %d edifici, %d parchi, %d alberi."),
+		TEXT("Mondo Unreal %s (raggio %d chunk, centro %d,%d): %d strade, %d edifici, %d tetti, %d parchi, %d alberi, %d sezioni terreno."),
 		bWasBuilt ? TEXT("aggiornato") : TEXT("costruito"),
 		BuildRadiusChunks, CenterI, CenterJ,
-		RoadSegments, BuildingCount, ParkCount, TreeCount);
+		RoadSegments, BuildingCount, RoofCount, ParkCount, TreeCount,
+		TerrainSections);
 
 	bBuilt = true;
 	LastRebuildTime = GetWorld() != nullptr

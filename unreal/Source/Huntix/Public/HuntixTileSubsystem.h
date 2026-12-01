@@ -41,6 +41,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Huntix|Tile")
 	bool IsTileLoaded(double Lat, double Lng) const;
 
+	/** Quota DEM assoluta in metri alla coordinata (0 se non disponibile). */
+	UFUNCTION(BlueprintPure, Category = "Huntix|Tile")
+	double GetElevationAt(double Lat, double Lng) const;
+
 	/**
 	 * Carica le tile attorno a una coordinata. RadiusTiles=1 => 3x3 tile.
 	 * Cache-first: la rete viene usata solo per i file mancanti.

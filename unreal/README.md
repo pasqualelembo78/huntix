@@ -17,9 +17,13 @@ con uova posizionali nei POI e nei quartieri. Il progetto **compila e si avvia**
 con Unreal Engine 5.4.4 (CL 35576357): la mappa
 `/Game/Huntix/Maps/HuntixStadium` è creata e il `AHuntixWorldBuilder` genera
 strade, edifici, parchi e alberi OSM sui chunk attorno allo stadio (raggio
-configurabile, default 5x5 km). Lo streaming segue il chunk del giocatore:
-quando cambia chunk la fascia viene ricostruita, i chunk fuori raggio vengono
-scaricati e, se serve, vengono ricaricate le tile OSM dell'area (cache-first).
+configurabile, default 5x5 km). Il terreno è una mesh DEM 51x51 per tile:
+strade, edifici, parchi e alberi poggiano sulla quota reale, gli edifici usano
+il rettangolo minimo OSM (`d`/`r`) e ricevono un tetto. Lo streaming segue il
+chunk del giocatore: quando cambia chunk la fascia viene ricostruita, i chunk
+fuori raggio vengono scaricati e, se serve, vengono ricaricate le tile OSM
+dell'area (cache-first). Uova, `PlayerStart` e pawn vengono allineati alla
+quota DEM quando l'area è pronta.
 
 ## Struttura
 
@@ -35,7 +39,7 @@ scaricati e, se serve, vengono ricaricate le tile OSM dell'area (cache-first).
 | `Source/Huntix/Public/HuntixGeo.h` | griglia IT, conversioni e cache v5 (uguali a Unity) |
 | `Source/Huntix/Private/HuntixTileSubsystem.cpp` | client tile/POI: HTTP, cache, progresso, uova POI |
 | `Source/Huntix/Private/HuntixChunkSubsystem.cpp` | indice chunk 1 km, statistiche e uova di quartiere |
-| `Source/Huntix/Private/HuntixWorldBuilder.cpp` | geometria e streaming OSM dei chunk: strade, edifici, parchi, alberi |
+| `Source/Huntix/Private/HuntixWorldBuilder.cpp` | terreno DEM e streaming OSM: strade, edifici, tetti, parchi, alberi |
 | `Source/Huntix/Android/java/.../UnrealBridge.java` | shim Android verso `Bridge.kt` |
 
 ## Comandi di debug del mondo
@@ -91,9 +95,11 @@ Anche queste passano dai canali canonici `FeatureEggHidden` /
    e alberi OSM generati da `AHuntixWorldBuilder` nel raggio configurato.
    ~~Streaming~~ **Fatto**: il centro segue il chunk del giocatore, la fascia
    viene ricostruita, i chunk lontani vengono scaricati e le tile mancanti
-   ricaricate su richiesta. **Da fare**: raffinare la geometria (tetti,
-   altezze reali, DEM) → traffico → interni → eventi sportivi → AR indoor.
-   Ogni portazione mantiene il bridge e il riflesso uova.
+   ricaricate su richiesta. ~~DEM, tetti e impronte~~ **Fatto**: mesh del
+   terreno DEM per tile, geometria alla quota reale, rettangolo minimo OSM
+   ruotato e tetto per edificio. **Da fare**: altezze da `building:levels`
+   (non presenti nella cache v5) → traffico → interni → eventi sportivi →
+   AR indoor. Ogni portazione mantiene il bridge e il riflesso uova.
 4. Aggiornare la build Android: sostituire l'AAR Unity con l'APK/AAR Unreal,
    conservando `Bridge.kt` e `PlayerProfile` esistenti. `Bridge.kt` importa
    ancora `com.unity3d.player.UnityPlayer`: andrà scollegato solo in questa
