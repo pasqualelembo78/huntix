@@ -13,9 +13,11 @@ tile, uova posizionali e bridge bidirezionale.
 
 Fondazione del progetto: modulo C++ `Huntix`, registro uova, bridge JNI,
 shim Android, **client tile/POI OSM** con cache v5 e **indice chunk IIS 1 km**,
-con uova posizionali nei POI e nei quartieri.
-**Non ancora compilato**: Unreal Engine non è installato su questa macchina
-(spazio libero insufficiente per l'installazione completa).
+con uova posizionali nei POI e nei quartieri. Il progetto **compila e si avvia**
+con Unreal Engine 5.4.4 (CL 35576357): la mappa
+`/Game/Huntix/Maps/HuntixStadium` è creata e il `AHuntixWorldBuilder` genera
+strade, edifici, parchi e alberi OSM sui chunk attorno allo stadio (raggio
+configurabile, default 5x5 km).
 
 ## Struttura
 
@@ -31,6 +33,7 @@ con uova posizionali nei POI e nei quartieri.
 | `Source/Huntix/Public/HuntixGeo.h` | griglia IT, conversioni e cache v5 (uguali a Unity) |
 | `Source/Huntix/Private/HuntixTileSubsystem.cpp` | client tile/POI: HTTP, cache, progresso, uova POI |
 | `Source/Huntix/Private/HuntixChunkSubsystem.cpp` | indice chunk 1 km, statistiche e uova di quartiere |
+| `Source/Huntix/Private/HuntixWorldBuilder.cpp` | geometria OSM dei chunk: strade, edifici, parchi, alberi |
 | `Source/Huntix/Android/java/.../UnrealBridge.java` | shim Android verso `Bridge.kt` |
 
 ## Contratto del bridge (invariato rispetto a Unity)
@@ -71,13 +74,15 @@ Anche queste passano dai canali canonici `FeatureEggHidden` /
 
 ## Prossimi passi della migrazione
 
-1. Installare UE 5.4+ (serve spazio: liberarne altro prima di procedere) e
-   aprire `Huntix.uproject`: UE genererà i file `.umap` e la soluzione.
-2. Creare `/Game/Huntix/Maps/HuntixStadium` e impostare i dati del campo.
-3. Portare i sistemi Unity in ordine di dipendenze. **Fatto**: client tile/POI
-   con cache v5, uova nei POI e progresso Android. **Da fare**: geometria dei
-   chunk (strade, edifici, DEM) → traffico → interni → eventi sportivi →
-   AR indoor. Ogni portazione mantiene il bridge e il riflesso uova.
+1. ~~Installare UE 5.4+~~ **Fatto**: UE 5.4.4 (CL 35576357) installato e build
+   `HuntixEditor` verificata.
+2. ~~Creare `/Game/Huntix/Maps/HuntixStadium`~~ **Fatto**: mappa creata,
+   avviata in headless e collegata al `AHuntixGameMode`.
+3. ~~Geometria dei chunk~~ **Fatto (prima versione)**: strade, edifici, parchi
+   e alberi OSM generati da `AHuntixWorldBuilder` nel raggio configurato
+   attorno all'origine. **Da fare**: raffinare la geometria (tetti, altezze
+   reali, DEM) → traffico → interni → eventi sportivi → AR indoor. Ogni
+   portazione mantiene il bridge e il riflesso uova.
 4. Aggiornare la build Android: sostituire l'AAR Unity con l'APK/AAR Unreal,
    conservando `Bridge.kt` e `PlayerProfile` esistenti. `Bridge.kt` importa
    ancora `com.unity3d.player.UnityPlayer`: andrà scollegato solo in questa

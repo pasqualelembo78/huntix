@@ -6,7 +6,7 @@ public class Huntix : ModuleRules
 	{
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "InputCore", "Http",
+			"Core", "CoreUObject", "Engine", "InputCore", "HTTP",
 			"Json", "JsonUtilities"
 		});
 	}

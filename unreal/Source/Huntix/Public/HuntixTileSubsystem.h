@@ -12,6 +12,8 @@
  * Riflesso della caccia alle uova (Mandato §4): ogni tile caricata registra
  * uova con id stabile, luogo e coordinate, e le notifica via bridge Android.
  */
+DECLARE_MULTICAST_DELEGATE(FHuntixTilesLoaded);
+
 UCLASS()
 class HUNTIX_API UHuntixTileSubsystem : public UGameInstanceSubsystem
 {
@@ -19,6 +21,13 @@ class HUNTIX_API UHuntixTileSubsystem : public UGameInstanceSubsystem
 
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+
+	/** Notifica quando tutte le tile dell'area sono pronte. */
+	FHuntixTilesLoaded OnTilesLoaded;
+
+	/** True quando l'ultima area richiesta ha finito il caricamento. */
+	UFUNCTION(BlueprintPure, Category = "Huntix|Tile")
+	bool IsAreaReady() const { return bCityReadySent; }
 
 	/** Cartella cache locale (viene comunicata anche al preloader Android). */
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Tile")

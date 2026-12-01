@@ -251,6 +251,7 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 		UE_LOG(LogHuntix, Log,
 			TEXT("Mappa Unreal pronta: %d tile, %d uova POI registrate."),
 			LoadedTiles.Num(), EggsRegisteredThisBatch);
+		OnTilesLoaded.Broadcast();
 	}
 }
 

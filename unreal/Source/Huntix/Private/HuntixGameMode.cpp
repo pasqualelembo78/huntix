@@ -4,6 +4,8 @@
 #include "HuntixEggActor.h"
 #include "HuntixEggSubsystem.h"
 #include "HuntixTileSubsystem.h"
+#include "HuntixWorldBuilder.h"
+#include "Engine/World.h"
 #include "GameFramework/SpectatorPawn.h"
 
 AHuntixGameMode::AHuntixGameMode()
@@ -14,6 +16,14 @@ AHuntixGameMode::AHuntixGameMode()
 void AHuntixGameMode::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Costruisce la geometria OSM dei chunk attorno allo stadio.
+	if (UWorld* World = GetWorld())
+	{
+		World->SpawnActor<AHuntixWorldBuilder>(
+			AHuntixWorldBuilder::StaticClass(),
+			FVector::ZeroVector, FRotator::ZeroRotator);
+	}
 
 	UHuntixEggSubsystem* Eggs = GetGameInstance() != nullptr
 		? GetGameInstance()->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
