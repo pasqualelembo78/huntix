@@ -175,9 +175,10 @@ class TestSimulazioni(unittest.TestCase):
         self.assertIn("Animator", SIM)
 
     def test_animazione_reale(self):
-        # Stadio: 42 prefab REALI del pacchetto KCISA, nessun giocatore che
-        # gira in circolo. Cavalli: clip legacy del FBX, ancora reali.
-        self.assertIn("KcisaStadiumBuilder.Build(root.transform)", DIRECTOR)
+        # Stadio: modelli REALI del pack CC0 football (campo, tribune, porte),
+        # nessun giocatore che gira in circolo. Cavalli: clip legacy del FBX.
+        self.assertIn("FootballStadiumBuilder.Build(root.transform)", DIRECTOR)
+        self.assertNotIn("KcisaStadiumBuilder", DIRECTOR)
         self.assertNotIn('Resources.Load<GameObject>("PlayerHero")', DIRECTOR)
         self.assertNotIn("SpawnPlayer", DIRECTOR)
         self.assertIn("Resources.LoadAll<AnimationClip>", DIRECTOR)
@@ -196,9 +197,11 @@ class TestSimulazioni(unittest.TestCase):
 
 class TestRiflessoUova(unittest.TestCase):
     def test_uova_nei_luoghi_nuovi(self):
-        self.assertIn('"stadio→ingresso KCISA"', DIRECTOR)
-        self.assertIn('"stadio→tribuna KCISA"', DIRECTOR)
+        self.assertIn('"stadio→ingresso"', DIRECTOR)
+        self.assertIn('"stadio→tribuna ovest"', DIRECTOR)
+        self.assertIn('"stadio→centro campo"', DIRECTOR)
         self.assertNotIn('"stadio→spogliatoio"', DIRECTOR)
+        self.assertNotIn("KCISA", DIRECTOR)
         self.assertIn('"ippodromo→box 3"', DIRECTOR)
         self.assertIn('"ippodromo→parade ring"', DIRECTOR)
         self.assertIn("GrantCompanionEgg", DIRECTOR)
@@ -378,16 +381,20 @@ class TestVisitaStadioReale(unittest.TestCase):
         self.assertIn(r'attiva \"Eventi sportivi\" dal menu', DIRECTOR)
 
     def test_stadio_completato_con_prefab_gia_in_build(self):
-        self.assertIn("CompleteStadium(root)", DIRECTOR)
+        builder = read("unity-project/Assets/City/Scripts/Events/"
+                       "FootballStadiumBuilder.cs")
+        self.assertIn("FootballStadiumBuilder.Build(root.transform)", DIRECTOR)
+        self.assertNotIn("CompleteStadium", DIRECTOR)
         for name in ("FullSizeOpenNetSoccerGoal", "FourLampFloodlightMast",
                      "ClubNeutralElevatedScoreboard", "SixSeatTeamDugout",
-                     "TripodEntranceTurnstile"):
-            self.assertIn('"' + name + '"', DIRECTOR)
+                     "TripodEntranceTurnstile", "ThreeLevelStandingTerrace",
+                     "CantileverStandRoofBay", "Pitch"):
+            self.assertIn('"' + name + '"', builder)
 
     def test_uovo_del_gol_riflesso_sul_ponte(self):
-        self.assertIn('"stadio-gol-kcisa"', DIRECTOR)
-        self.assertIn("Uovo del gol a Zaccheria", DIRECTOR)
-        self.assertIn("stadio→centro campo KCISA", DIRECTOR)
+        self.assertIn('"stadio-centro-campo"', DIRECTOR)
+        self.assertIn("Uovo del centro campo", DIRECTOR)
+        self.assertIn("stadio→centro campo", DIRECTOR)
         self.assertIn("FeatureEggHidden", GAME)
 
 

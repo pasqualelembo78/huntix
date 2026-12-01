@@ -3,7 +3,7 @@
  *
  * Due fasi, entrambe visibili senza guardare la console:
  *  1) dati iniziali (webgl.data/wasm), progresso dato dal loader Unity;
- *  2) pacco venue KCISA remoto, progresso dato da HuntixVenuePack via bridge.
+ *  2) pacco stadio remoto, progresso dato da HuntixVenuePack via bridge.
  *
  * Il file viene copiato in build/webgl/ e caricato nella <head> insieme al
  * glue del profilo. Non tocca i sistemi di gioco: solo DOM e CustomEvent.
@@ -125,7 +125,7 @@
       var s = sizes();
       var f = Math.max(0, Math.min(1, Number(p) || 0));
       var v = progressSpeed('remote', f, s.remote);
-      set('Caricamento del pacco stadio KCISA', p,
+      set('Caricamento del pacco stadio', p,
         'Scaricati ~' + mb(s.remote * f) + ' / ' + mb(s.remote) +
         ' MB' + (v > 0 ? ' · ' + mbps(v) : ''));
     },
@@ -137,7 +137,7 @@
       if (v > 0) lastAverage[key] = Math.max(0, Number(average) || 0);
       var label = fromCache ? ' · già in cache'
                             : (v > 0 ? ' · ' + mbps(v) : ' · riprendibile');
-      set(key === 'remote' ? 'Caricamento del pacco stadio KCISA'
+      set(key === 'remote' ? 'Caricamento del pacco stadio'
                           : 'Caricamento dei dati iniziali',
         p, 'Scaricati ' + mb(done) + ' / ' + mb(total) + ' MB' + label);
     },

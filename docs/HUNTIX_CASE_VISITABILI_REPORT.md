@@ -593,3 +593,37 @@ campo, sul solito ponte `FeatureEggHidden` → `EggCapturedInCity`.
 
 Verifiche: 35 test sportivi + 11 test asset + 17 test streaming OK,
 `cscheck` OK, `:app:compileDebugKotlin` OK. Nessun asset rimosso.
+
+---
+
+## Aggiornamento 30/11/2026 (sera) — stadio di calcio al posto del palazzetto
+
+Il palazzetto **KCISA Olympic Park Handball Stadium** (`288707`) è stato
+rimosso del tutto: non era uno stadio da calcio (era un impianto coperto da
+pallamano). Sono stati eliminati `Assets/HandballStadium/` (638 MB di
+sorgenti, 2.635 file), i 42 prefab in
+`Assets/Resources/EventVenues/KcisaStadium/` e `KcisaStadiumBuilder.cs`.
+
+Al suo posto `FootballStadiumBuilder.cs` compone un vero stadio a quattro lati
+con il pack **CC0 1.0** "Football Soccer Stadium and Club Grounds" già in
+progetto (`Assets/Resources/EventVenues/stadium/`, 34 modelli):
+
+- campo marcato 105×68 m sull'asse Z, porte a `z = ±52.5`, bandierine;
+- tribune complete su Ovest/Est (`x = ±36.6` terrazza, `±39.0` sedute) e
+  Nord/Sud (`z = ±56.1` / `±58.5`): terrazza a tre livelli, sedute a tre file
+  e copertura a sbalzo per ogni campata da 4 m;
+- ringhiera perimetrale, quattro torri faro, tabellone sopra la copertura
+  Nord, panchine, ingresso Sud-Est con biglietteria, tornelli e transenne;
+- nessun giocatore animato in circolo: la partita resta uno stato di
+  `VenueSimulation`.
+
+Riflesso uova aggiornato: `stadio-ingresso` (44, 0.6, 62),
+`stadio-tribuna` (-36.6, 1.5, 0) e `stadio-centro-campo` (0, 0.6, 0), sullo
+stesso canale `FeatureEggHidden` → `EggCapturedInCity`.
+
+I due campi `Pitch.fbx` e `105By68MMarkedSoccerPitch.fbx` erano corrotti
+(vertici quantizzati `KHR_mesh_quantization` letti come NaN, mesh vuota):
+sono stati dequantizzati dal GLB sorgente e riesportati con Assimp mantenendo
+path e GUID. `HuntixVenuePack` e `HuntixWebGLPayload` ora usano la label
+`venue_stadium` e la cartella `EventVenues/stadium`, così la Fase 6 (pacco
+remoto WebGL) resta valida senza modifiche al flusso Android.

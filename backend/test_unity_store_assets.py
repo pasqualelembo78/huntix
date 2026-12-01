@@ -219,30 +219,44 @@ class TestAssetStoreImport(unittest.TestCase):
             self.assertIn(label, ADAPTER)
         self.assertIn('"città→negozio→" + kind + "→via OSM"', ADAPTER)
 
-    def test_stadio_reale_kcisa_senza_giocatori_in_circolo(self):
-        builder = read('unity-project/Assets/City/Scripts/Events/KcisaStadiumBuilder.cs')
+    def test_stadio_di_calcio_senza_giocatori_in_circolo(self):
+        builder = read('unity-project/Assets/City/Scripts/Events/'
+                       'FootballStadiumBuilder.cs')
         director = read('unity-project/Assets/City/Scripts/Events/VenueDirector.cs')
-        self.assertEqual(builder.count('new Piece('), 42)
-        self.assertIn('Resources.Load<GameObject>(Folder + piece.Name)', builder)
+        # Il vecchio palazzetto da pallamano KCISA e' stato rimosso del tutto.
+        self.assertFalse(os.path.exists(os.path.join(ROOT,
+            'unity-project/Assets/HandballStadium')))
+        self.assertFalse(os.path.exists(os.path.join(ROOT,
+            'unity-project/Assets/Resources/EventVenues/KcisaStadium')))
+        self.assertFalse(os.path.exists(os.path.join(ROOT,
+            'unity-project/Assets/City/Scripts/Events/KcisaStadiumBuilder.cs')))
+        # Nuovo stadio: quattro lati completi con il pack CC0 football.
+        self.assertIn('HuntixVenuePack.Get(Folder, name)', builder)
         self.assertIn('VenueMaterials.Apply(go)', builder)
-        self.assertIn('KcisaStadiumBuilder.Build(root.transform)', director)
+        self.assertIn('FootballStadiumBuilder.Build(root.transform)', director)
+        for name in ('ThreeLevelStandingTerrace', 'ThreeRowSeatedStandBay',
+                     'CantileverStandRoofBay', 'FullSizeOpenNetSoccerGoal',
+                     'FourLampFloodlightMast', 'ClubNeutralElevatedScoreboard'):
+            self.assertIn(name, builder)
         self.assertNotIn('SpawnPlayer(', director)
         self.assertNotIn('GiocatoreAnimato', director)
         self.assertNotIn('sim.AddActor(go, false', director)
-        self.assertIn('"stadio-ingresso-kcisa"', director)
-        self.assertIn('"stadio-tribuna-kcisa"', director)
-        prefabs = glob.glob(os.path.join(ROOT,
-            'unity-project/Assets/Resources/EventVenues/KcisaStadium/*.prefab'))
-        self.assertEqual(len(prefabs), 42)
-        textures = glob.glob(os.path.join(ROOT,
-            'unity-project/Assets/HandballStadium/Textures/*.png'))
-        self.assertGreaterEqual(len(textures), 86)
-        self.assertGreater(sum(os.path.getsize(p) for p in textures), 400_000_000)
+        self.assertIn('"stadio-ingresso"', director)
+        self.assertIn('"stadio-tribuna"', director)
+        self.assertIn('"stadio-centro-campo"', director)
+        fbx = glob.glob(os.path.join(ROOT,
+            'unity-project/Assets/Resources/EventVenues/stadium/*.fbx'))
+        self.assertEqual(len(fbx), 34)
+        # I due campi erano corrotti (mesh NaN) e sono stati rigenerati.
+        for name in ('Pitch.fbx', '105By68MMarkedSoccerPitch.fbx'):
+            path = os.path.join(ROOT,
+                'unity-project/Assets/Resources/EventVenues/stadium', name)
+            self.assertGreater(os.path.getsize(path), 100_000, name)
 
     def test_note_licenze_aggiornate(self):
         for doc in (NOTICES, LICENSES):
             for asset_id in ('411314', '154053', '348356', '328170',
-                             '288707', '391942', '239419', '394336'):
+                             '391942', '239419', '394336'):
                 self.assertIn(asset_id, doc)
             self.assertIn('unity.com/legal/as-terms', doc)
         self.assertNotIn('**Non importati**: A DOLLHOUSE', NOTICES)

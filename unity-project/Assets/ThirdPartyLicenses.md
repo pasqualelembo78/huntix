@@ -14,10 +14,15 @@ nei report `docs/HUNTIX_EVENTI_SPORTIVI_REPORT.md` e
 - Licenza: **CC0 1.0 Universal** — https://creativecommons.org/publicdomain/zero/1.0/
 - Autore/publisher: 3dassets.dev; modelli generati con Claude Fable 5.1.
 - Data acquisizione: 25/11/2026.
-- File: `Assets/Resources/EventVenues/stadium/*.fbx` (33 modelli: campo,
+- File: `Assets/Resources/EventVenues/stadium/*.fbx` (34 modelli: campo,
   porte, tribune, panchine, spogliatoi, tabellone, fari, tornelli, ecc.).
 - Modifiche: conversione GLB→FBX, nessuna alterazione della geometria;
   riutilizzo con scaling/rotazione in scena e collider propri di Huntix.
+  I due campi (`Pitch.fbx` e `105By68MMarkedSoccerPitch.fbx`) erano stati
+  esportati male (vertici quantizzati `KHR_mesh_quantization` letti come NaN);
+  sono stati dequantizzati dal GLB sorgente e riesportati con Assimp, stesso
+  path e stesso GUID. `FootballStadiumBuilder.cs` compone lo stadio completo
+  a quattro lati (terrazza, sedute, copertura) con questi modelli.
 - Attribution non richiesta (CC0).
 
 ## 2. Racecourse and Parade Ring — CC0 1.0
@@ -299,19 +304,6 @@ Il codice mantiene i fallback procedurali già presenti se l'import e' assente.
   Wrapper: `Assets/Resources/CityLiving/Cartoon/{Buildings,Props}/` (4 palazzi e
   5 arredi con GUID propri). Fontane e fermate appaiono in parchi/incroci OSM
   in modo deterministico, senza collider né luci.
-- **KCISA — Olympic Park Handball Stadium** — KCISA, Unity Asset Store,
-  id `288707`
-  (https://assetstore.unity.com/packages/3d/props/kcisa-olympic-park-handball-stadium-288707).
-  Sorgenti: `Assets/HandballStadium/` (prefabs, mesh, materials, scenes, texture).
-  Del pacchetto da 5,6 GB sono stati importati solo 42 prefab, 41 materiali e
-  86 texture BC/AO/MT (~522 MB). I 42 prefab in
-  `Assets/Resources/EventVenues/KcisaStadium/` sono gli unici inclusi nella
-  build. `KcisaStadiumBuilder.cs` riproduce i transform della scena `Demo_SKS`.
-  La pagina Store dichiara il pacchetto compatibile solo con Built-in:
-  `VenueMaterials.Apply` converte i materiali a URP/Lit senza toccare i sorgenti.
-  Per l'uso commerciale l'autore richiede di citare l'Olympic Park come fonte.
-  Riflesso uova: `stadio-ingresso-kcisa` e `stadio-tribuna-kcisa` sul canale
-  `FeatureEggHidden` → `EggCapturedInCity`.
 - **Retro Diner - Stylized 3D Restaurant Environment (URP)** — AjdinJusic,
   Unity Asset Store, id `391942` (https://assetstore.unity.com/packages/package/391942).
   Sorgenti: `Assets/RetroDiner/` (21 prefab, 21 FBX, 17 texture; 29,9 MB).

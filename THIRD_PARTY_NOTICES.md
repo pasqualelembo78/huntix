@@ -621,20 +621,15 @@ URP/Lit a runtime. `StoreAssetDecorator.cs` lavora in modo additivo su
 spostato di lato e senza collider. Uova posizionali una tantum via
 `FeatureEggHidden` → `EggCapturedInCity`.
 
-Stadio reale (29/11/2026):
+Stadio di calcio (30/11/2026):
 
-- **KCISA — Olympic Park Handball Stadium** — KCISA, id Store `288707`,
-  https://assetstore.unity.com/packages/3d/props/kcisa-olympic-park-handball-stadium-288707
-  (5,6 GB di sorgenti). Import **selettivo**: 42 prefab reali (campo, pavimento
-  esterno, ingressi, gradinate), 41 materiali, 86 texture BC/AO/MT (~522 MB) e
-  le mesh/FBX referenziate, in `unity-project/Assets/HandballStadium/`. I prefab
-  pronti per la build stanno in
-  `unity-project/Assets/Resources/EventVenues/KcisaStadium/`. La pagina Store
-  dichiara compatibilità solo con **Built-in Render Pipeline**, non URP:
-  `VenueMaterials.Apply` converte i materiali a `Universal Render Pipeline/Lit`
-  a runtime mantenendo texture e colore. Per l'uso commerciale l'autore chiede
-  di indicare l'Olympic Park come fonte: lo si fa in questa nota e nel testo
-  del gioco (`stadio KCISA`). Nessun giocatore animato gira più in circolo.
+- Il palazzetto KCISA (Asset Store `288707`) è stato rimosso: non era uno
+  stadio da calcio. Lo stadio ora usa il pack **CC0 1.0** "Football Soccer
+  Stadium and Club Grounds" già documentato sopra
+  (https://3dassets.dev/packs/football-soccer-club-grounds), con
+  `FootballStadiumBuilder.cs` che compone campo 105×68, quattro tribune
+  complete, porte, fari, tabellone e ingresso. Nessun asset Store, nessuna
+  attribuzione richiesta, nessun giocatore animato in circolo.
 
 Tutti sono sotto **Standard Unity Asset Store EULA**
 (https://unity.com/legal/as-terms): l'uso come contenuto di un gioco e'
