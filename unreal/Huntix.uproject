@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.4",
+	"Category": "Huntix",
+	"Description": "HUNTIX - caccia alle uova AR - motore grafico Unreal Engine 5",
+	"Modules": [
+		{
+			"Name": "Huntix",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

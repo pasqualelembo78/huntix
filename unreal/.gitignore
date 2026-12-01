@@ -1,0 +1,9 @@
+# Derivati di compilazione Unreal (patrimonio di velocita': mai committare,
+# ma non cancellare quando si cambia motore o versione).
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+*.suo
