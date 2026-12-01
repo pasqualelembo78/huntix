@@ -9,10 +9,10 @@ using UnityEngine;
 namespace Huntix.EditorTools
 {
     /// <summary>
-    /// Fase 6 — separa il pacco del venue KCISA dal primo download WebGL senza
-    /// toccare Android. I 42 prefab dello stadio stanno storicamente in
-    /// Assets/Resources: Unity li includerebbe sempre nel webgl.data insieme a
-    /// oltre 600 MB di texture. Durante la sola build WebGL vengono spostati in
+    /// Fase 6 — separa il pacco del venue stadio dal primo download WebGL senza
+    /// toccare Android. I modelli del pack CC0 stanno storicamente in
+    /// Assets/Resources: Unity li includerebbe sempre nel webgl.data insieme
+    /// alle texture del mondo. Durante la sola build WebGL vengono spostati in
     /// una cartella fuori Resources (GUID invariati), pubblicati in un gruppo
     /// Addressables remoto e ripristinati a build finita.
     ///
@@ -21,10 +21,10 @@ namespace Huntix.EditorTools
     /// </summary>
     public static class HuntixWebGLPayload
     {
-        public const string ResourcesFolder = "Assets/Resources/EventVenues/KcisaStadium";
-        public const string StagingFolder = "Assets/HuntixRemoteVenue/KcisaStadium";
+        public const string ResourcesFolder = "Assets/Resources/EventVenues/stadium";
+        public const string StagingFolder = "Assets/HuntixRemoteVenue/stadium";
         public const string GroupName = "Huntix WebGL Remoto";
-        public const string Label = "venue_kcisa";
+        public const string Label = "venue_stadium";
         public const string RemoteBuildPath = "../build/webgl-remote/WebGL";
         public const string RemoteLoadPath = "remote/WebGL/";
 
@@ -53,7 +53,7 @@ namespace Huntix.EditorTools
                 string error = AssetDatabase.MoveAsset(ResourcesFolder, StagingFolder);
                 if (!string.IsNullOrEmpty(error))
                     throw new InvalidOperationException("Spostamento venue remoto fallito: " + error);
-                Debug.Log("[HuntixWebGLPayload] prefab KCISA fuori Resources per la build WebGL.");
+                Debug.Log("[HuntixWebGLPayload] modelli stadio fuori Resources per la build WebGL.");
             }
 
             AddressableAssetGroup group = EnsureGroup(settings);
@@ -83,7 +83,7 @@ namespace Huntix.EditorTools
                 if (!string.IsNullOrEmpty(error))
                     Debug.LogError("[HuntixWebGLPayload] ripristino venue fallito: " + error);
                 else
-                    Debug.Log("[HuntixWebGLPayload] prefab KCISA ripristinati in Resources.");
+                    Debug.Log("[HuntixWebGLPayload] modelli stadio ripristinati in Resources.");
             }
 
             AddressableAssetSettings settings = AddressableAssetSettingsDefaultObject.Settings;
@@ -139,16 +139,22 @@ namespace Huntix.EditorTools
             AddressableAssetGroup group)
         {
             if (!AssetDatabase.IsValidFolder(StagingFolder)) return;
-            string[] guids = AssetDatabase.FindAssets("t:Prefab", new[] { StagingFolder });
-            for (int i = 0; i < guids.Length; i++)
+            // I pezzi dello stadio sono modelli FBX (t:Model), non prefab:
+            // servono entrambi i filtri per non pubblicare un pacco vuoto.
+            var guids = new System.Collections.Generic.List<string>();
+            guids.AddRange(AssetDatabase.FindAssets("t:Model", new[] { StagingFolder }));
+            guids.AddRange(AssetDatabase.FindAssets("t:Prefab", new[] { StagingFolder }));
+            int count = 0;
+            for (int i = 0; i < guids.Count; i++)
             {
                 AddressableAssetEntry entry = settings.CreateOrMoveEntry(guids[i], group, false, false);
                 if (entry == null) continue;
                 string path = AssetDatabase.GUIDToAssetPath(guids[i]);
                 entry.address = Label + "_" + Path.GetFileNameWithoutExtension(path);
                 entry.SetLabel(Label, true, false, false);
+                count++;
             }
-            Debug.Log("[HuntixWebGLPayload] pezzi venue indirizzabili: " + guids.Length);
+            Debug.Log("[HuntixWebGLPayload] pezzi venue indirizzabili: " + count);
         }
     }
 }

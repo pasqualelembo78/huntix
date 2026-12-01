@@ -71,6 +71,24 @@ if ! grep -q 'remote/WebGL/' "$OUT_DIR/StreamingAssets/aa/catalog.json"; then
     echo "!! il catalogo Addressables non punta a remote/WebGL/." >&2
     exit 1
 fi
+# Ripulisci i bundle remoto orfani: Addressables non sovrascrive mai i file
+# vecchi e un bundle di una build precedente (es. venue rimosso) resterebbe
+# sul sito anche se il catalogo non lo carica più.
+python3 - "$OUT_DIR/StreamingAssets/aa/catalog.json" "$REMOTE_DIR" <<'PY'
+import pathlib
+import re
+import sys
+catalog, remote_dir = sys.argv[1:]
+referenced = set(re.findall(r'[\w-]*\.bundle', pathlib.Path(catalog).read_text()))
+removed = []
+for bundle in pathlib.Path(remote_dir).glob('*.bundle'):
+    if bundle.name not in referenced:
+        removed.append(bundle.name)
+        bundle.unlink()
+print(f'>> bundle remoto orfani rimossi: {len(removed)}' + (f' ({", ".join(removed)})' if removed else ''))
+PY
+REMOTE_MB=$(du -sm "$REMOTE_DIR" | cut -f1)
+echo ">> pacco remoto venue (bundle correnti): $REMOTE_MB MB"
 
 # ── Bridge universale: stesso canale Android ↔ Unity, lato browser ─────
 # Il glue della pagina e il .jslib (compilato in Build/webgl.framework.js)
