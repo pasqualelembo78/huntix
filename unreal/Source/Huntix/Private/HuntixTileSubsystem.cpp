@@ -1,0 +1,395 @@
+#include "HuntixTileSubsystem.h"
+
+#include "Huntix.h"
+#include "HuntixAndroidBridge.h"
+#include "HuntixEggActor.h"
+#include "HuntixEggSubsystem.h"
+#include "HuntixGeo.h"
+
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "HttpModule.h"
+#include "Interfaces/IHttpRequest.h"
+#include "Interfaces/IHttpResponse.h"
+#include "Misc/FileHelper.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+namespace
+{
+	FString ToJsonString(const TSharedPtr<FJsonObject>& Object)
+	{
+		FString Out;
+		TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Out);
+		FJsonSerializer::Serialize(Object.ToSharedRef(), Writer);
+		return Out;
+	}
+
+	TSharedPtr<FJsonObject> FromJsonString(const FString& Json)
+	{
+		TSharedPtr<FJsonObject> Object;
+		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
+		if (!FJsonSerializer::Deserialize(Reader, Object)) return nullptr;
+		return Object;
+	}
+
+	int64 JsonBytes(const FString& Json)
+	{
+		return static_cast<int64>(FTCHARToUTF8(*Json).Length());
+	}
+
+	EHuntixRarity RarityForPoi(const FString& Type)
+	{
+		if (Type == TEXT("rampa")) return EHuntixRarity::Epic;
+		if (Type == TEXT("hospital") || Type == TEXT("school")) return EHuntixRarity::Rare;
+		if (Type == TEXT("dealer") || Type == TEXT("garage") ||
+			Type == TEXT("repair")) return EHuntixRarity::Uncommon;
+		return EHuntixRarity::Common;
+	}
+
+	bool ReadNumberOrString(const TSharedPtr<FJsonObject>& Object,
+		const TCHAR* Field, double& Out)
+	{
+		if (Object->TryGetNumberField(Field, Out)) return true;
+		FString Text;
+		if (!Object->TryGetStringField(Field, Text)) return false;
+		Out = FCString::Atod(*Text);
+		return true;
+	}
+}
+
+void UHuntixTileSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	CacheDirectory = FPaths::Combine(FPaths::ProjectPersistentDownloadDir(),
+		TEXT("huntix_tiles"));
+	ServerUrl = HuntixGeo::TileServerBaseUrl();
+	UE_LOG(LogHuntix, Log,
+		TEXT("Client tile Unreal pronto (cache v5, %s)."), *ServerUrl);
+}
+
+void UHuntixTileSubsystem::SetCacheDirectory(const FString& Directory)
+{
+	if (Directory.IsEmpty()) return;
+	CacheDirectory = Directory;
+	IFileManager::Get().MakeDirectory(*CacheDirectory, true);
+}
+
+void UHuntixTileSubsystem::SetTileServerBaseUrl(const FString& Url)
+{
+	if (!Url.IsEmpty()) ServerUrl = Url;
+}
+
+FString UHuntixTileSubsystem::CacheFilePath(const FString& Key) const
+{
+	return FPaths::Combine(CacheDirectory,
+		FString::Printf(TEXT("%s.v%d.geo.json"), *Key, HuntixGeo::TileCacheVersion));
+}
+
+UWorld* UHuntixTileSubsystem::FindGameWorld()
+{
+	if (GEngine == nullptr) return nullptr;
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+	{
+		if ((Context.WorldType == EWorldType::Game ||
+			Context.WorldType == EWorldType::PIE) && Context.World() != nullptr)
+		{
+			return Context.World();
+		}
+	}
+	return nullptr;
+}
+
+void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
+{
+	int32 CenterILat = 0;
+	int32 CenterILng = 0;
+	const FString CenterKey = HuntixGeo::TileKey(Lat, Lng);
+	if (!HuntixGeo::ParseTileKey(CenterKey, CenterILat, CenterILng))
+	{
+		UE_LOG(LogHuntix, Warning, TEXT("Coordinate non valide per il caricamento tile."));
+		return;
+	}
+
+	CenterLat = Lat;
+	CenterLng = Lng;
+
+	RadiusTiles = FMath::Clamp(RadiusTiles, 0, 3);
+	const int32 BatchId = ++ActiveBatch;
+	TArray<FString> Keys;
+	for (int32 DLat = -RadiusTiles; DLat <= RadiusTiles; ++DLat)
+	{
+		for (int32 DLng = -RadiusTiles; DLng <= RadiusTiles; ++DLng)
+		{
+			Keys.Add(FString::Printf(TEXT("IT_%03d_%03d"),
+				CenterILat + DLat, CenterILng + DLng));
+		}
+	}
+
+	LoadedTiles.Reset();
+	TotalBytes = 0;
+	EggsRegisteredThisBatch = 0;
+	PendingTiles = ExpectedTiles = Keys.Num();
+	bCityReadySent = false;
+	ReportProgress(TEXT("Mappa"), 0, TEXT("Tile OSM"));
+
+	for (const FString& Key : Keys)
+	{
+		RequestTile(Key, BatchId);
+	}
+}
+
+void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId)
+{
+	const FString Path = CacheFilePath(Key);
+	FString Cached;
+	if (FFileHelper::LoadFileToString(Cached, *Path))
+	{
+		OnTileReady(Key, Cached, JsonBytes(Cached), true, BatchId);
+		return;
+	}
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request =
+		FHttpModule::Get().CreateRequest();
+	Request->SetURL(ServerUrl + TEXT("/api/tiles/") + Key + TEXT("/geo"));
+	Request->SetVerb(TEXT("GET"));
+	Request->SetTimeout(240.f);
+	Request->OnProcessRequestComplete().BindLambda(
+		[this, Key, BatchId](FHttpRequestPtr, FHttpResponsePtr Response, bool bSuccess)
+		{
+			if (BatchId != ActiveBatch) return;
+
+			if (!bSuccess || !Response.IsValid() ||
+				Response->GetResponseCode() != 200)
+			{
+				UE_LOG(LogHuntix, Warning,
+					TEXT("Tile %s non scaricata: la tratta come vuota."), *Key);
+				--PendingTiles;
+				ReportProgress(TEXT("Mappa"),
+					FMath::Clamp((ExpectedTiles - PendingTiles) * 40 /
+						FMath::Max(1, ExpectedTiles), 0, 40), TEXT("Tile OSM"));
+				if (PendingTiles <= 0 && !bCityReadySent)
+				{
+					bCityReadySent = true;
+					SendPlayerPosition(CenterLat, CenterLng);
+					FHuntixAndroidBridge::SendToAndroid(TEXT("CityReady"), TEXT("{}"));
+				}
+				return;
+			}
+
+			const FString Json = Response->GetContentAsString();
+			IFileManager::Get().MakeDirectory(*CacheDirectory, true);
+			FFileHelper::SaveStringToFile(Json, *CacheFilePath(Key),
+				FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+			OnTileReady(Key, Json, JsonBytes(Json), false, BatchId);
+		});
+	Request->ProcessRequest();
+}
+
+void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
+	int64 Bytes, bool bFromCache, int32 BatchId)
+{
+	if (BatchId != ActiveBatch) return;
+	TotalBytes += Bytes;
+
+	FHuntixTileGeo Geo;
+	if (ParseGeo(Json, Geo) && Geo.Key.IsEmpty()) Geo.Key = Key;
+	if (Geo.IsValid())
+	{
+		LoadedTiles.Add(Key);
+		RegisterPoiEggs(Geo);
+	}
+
+	--PendingTiles;
+	ReportProgress(TEXT("Mappa"),
+		FMath::Clamp((ExpectedTiles - PendingTiles) * 40 /
+			FMath::Max(1, ExpectedTiles), 0, 40),
+		bFromCache ? TEXT("Cache tile") : TEXT("Tile OSM"));
+
+	if (PendingTiles <= 0 && !bCityReadySent)
+	{
+		bCityReadySent = true;
+		ReportProgress(TEXT("Costruzione"), 90, TEXT("Uova POI"));
+		SendPlayerPosition(CenterLat, CenterLng);
+		FHuntixAndroidBridge::SendToAndroid(TEXT("CityReady"), TEXT("{}"));
+		UE_LOG(LogHuntix, Log,
+			TEXT("Mappa Unreal pronta: %d tile, %d uova POI registrate."),
+			LoadedTiles.Num(), EggsRegisteredThisBatch);
+	}
+}
+
+bool UHuntixTileSubsystem::ParseGeo(const FString& Json, FHuntixTileGeo& Out) const
+{
+	TSharedPtr<FJsonObject> Root = FromJsonString(Json);
+	if (!Root.IsValid()) return false;
+
+	Root->TryGetStringField(TEXT("tile"), Out.Key);
+
+	const TArray<TSharedPtr<FJsonValue>>* Bbox = nullptr;
+	if (Root->TryGetArrayField(TEXT("bbox"), Bbox) && Bbox != nullptr && Bbox->Num() >= 4)
+	{
+		Out.LatMin = (*Bbox)[0]->AsNumber();
+		Out.LngMin = (*Bbox)[1]->AsNumber();
+		Out.LatMax = (*Bbox)[2]->AsNumber();
+		Out.LngMax = (*Bbox)[3]->AsNumber();
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* Roads = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* Buildings = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* Parks = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* Pois = nullptr;
+	if (Root->TryGetArrayField(TEXT("roads"), Roads) && Roads != nullptr) Out.Roads = Roads->Num();
+	if (Root->TryGetArrayField(TEXT("buildings"), Buildings) && Buildings != nullptr) Out.Buildings = Buildings->Num();
+	if (Root->TryGetArrayField(TEXT("parks"), Parks) && Parks != nullptr) Out.Parks = Parks->Num();
+	Out.bHasElevation = Root->HasField(TEXT("ele"));
+
+	if (Root->TryGetArrayField(TEXT("pois"), Pois) && Pois != nullptr)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Pois)
+		{
+			if (!Value.IsValid()) continue;
+			const TSharedPtr<FJsonObject> Item = Value->AsObject();
+			if (!Item.IsValid()) continue;
+
+			FHuntixTilePoi Poi;
+			double Id = 0.0;
+			Item->TryGetNumberField(TEXT("id"), Id);
+			Poi.Id = static_cast<int64>(Id);
+			Item->TryGetStringField(TEXT("t"), Poi.Type);
+			Item->TryGetStringField(TEXT("nm"), Poi.Name);
+
+			const TArray<TSharedPtr<FJsonValue>>* Point = nullptr;
+			if (Item->TryGetArrayField(TEXT("p"), Point) && Point != nullptr && Point->Num() >= 2)
+			{
+				Poi.Lat = (*Point)[0]->AsNumber();
+				Poi.Lng = (*Point)[1]->AsNumber();
+				Out.Pois.Add(Poi);
+			}
+		}
+	}
+	return Out.IsValid();
+}
+
+void UHuntixTileSubsystem::RegisterPoiEggs(const FHuntixTileGeo& Geo)
+{
+	static const TSet<FString> PoiTypes = []()
+	{
+		TSet<FString> Types;
+		Types.Add(TEXT("dealer"));
+		Types.Add(TEXT("repair"));
+		Types.Add(TEXT("garage"));
+		Types.Add(TEXT("hospital"));
+		Types.Add(TEXT("school"));
+		Types.Add(TEXT("bar"));
+		Types.Add(TEXT("bank"));
+		Types.Add(TEXT("rampa"));
+		return Types;
+	}();
+
+	UWorld* World = FindGameWorld();
+	UGameInstance* GameInstance = World != nullptr ? World->GetGameInstance() : nullptr;
+	UHuntixEggSubsystem* Eggs = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
+	if (Eggs == nullptr) return;
+
+	int32 Spawned = 0;
+	for (const FHuntixTilePoi& Poi : Geo.Pois)
+	{
+		if (Spawned >= 6) break;
+		if (!PoiTypes.Contains(Poi.Type)) continue;
+
+		FHuntixEggRecord Egg;
+		Egg.Id = FString::Printf(TEXT("tile_%s_%lld"), *Geo.Key,
+			static_cast<long long>(Poi.Id));
+		Egg.Label = Poi.Name.IsEmpty()
+			? FString::Printf(TEXT("Uovo del POI %s"), *Poi.Type) : Poi.Name;
+		Egg.Place = Poi.Name.IsEmpty()
+			? FString::Printf(TEXT("%s→%s"), *Geo.Key, *Poi.Type)
+			: FString::Printf(TEXT("%s→%s (%s)"), *Geo.Key, *Poi.Type, *Poi.Name);
+		Egg.Rarity = RarityForPoi(Poi.Type);
+		Egg.Lat = Poi.Lat;
+		Egg.Lng = Poi.Lng;
+
+		if (!Eggs->AddEgg(Egg)) continue; // idempotente: era gia' presente.
+		EggsRegisteredThisBatch++;
+		Spawned++;
+
+		if (World == nullptr) continue;
+		FVector Local = HuntixGeo::ToLocal(Poi.Lat, Poi.Lng, RefLat, RefLng);
+		Local.Z = 100.f;
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride =
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AHuntixEggActor* Actor = World->SpawnActor<AHuntixEggActor>(
+			AHuntixEggActor::StaticClass(), Local, FRotator::ZeroRotator, Params);
+		if (Actor != nullptr)
+		{
+			Actor->Configure(Egg.Id, Egg.Label, Egg.Place, Egg.Rarity);
+		}
+	}
+}
+
+void UHuntixTileSubsystem::ReportProgress(const FString& Phase,
+	int32 Percent, const FString& Section)
+{
+	TSharedPtr<FJsonObject> Json = MakeShared<FJsonObject>();
+	Json->SetStringField(TEXT("phase"), Phase);
+	Json->SetNumberField(TEXT("percent"), Percent);
+	Json->SetNumberField(TEXT("bytes"), static_cast<double>(TotalBytes));
+	Json->SetStringField(TEXT("section"), Section);
+	FHuntixAndroidBridge::SendToAndroid(TEXT("CityProgress"), ToJsonString(Json));
+}
+
+void UHuntixTileSubsystem::SendPlayerPosition(double Lat, double Lng)
+{
+	TSharedPtr<FJsonObject> Json = MakeShared<FJsonObject>();
+	Json->SetStringField(TEXT("lat"), FString::Printf(TEXT("%.6f"), Lat));
+	Json->SetStringField(TEXT("lng"), FString::Printf(TEXT("%.6f"), Lng));
+	FHuntixAndroidBridge::SendToAndroid(TEXT("PlayerPosition"), ToJsonString(Json));
+}
+
+void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FString& Json)
+{
+	TSharedPtr<FJsonObject> Object = FromJsonString(Json);
+	if (!Object.IsValid()) return;
+
+	if (Event == TEXT("GeoOrigin"))
+	{
+		double Lat = 0.0;
+		double Lng = 0.0;
+		if (ReadNumberOrString(Object, TEXT("lat"), Lat) &&
+			ReadNumberOrString(Object, TEXT("lng"), Lng))
+		{
+			RefLat = Lat;
+			RefLng = Lng;
+		}
+		return;
+	}
+
+	if (Event == TEXT("TileCacheDir") || Event == TEXT("TileCacheDirectory"))
+	{
+		FString Path;
+		if (Object->TryGetStringField(TEXT("path"), Path) ||
+			Object->TryGetStringField(TEXT("dir"), Path))
+		{
+			SetCacheDirectory(Path);
+		}
+		return;
+	}
+
+	if (Event == TEXT("PlayerPosition"))
+	{
+		double Lat = 0.0;
+		double Lng = 0.0;
+		if (ReadNumberOrString(Object, TEXT("lat"), Lat) &&
+			ReadNumberOrString(Object, TEXT("lng"), Lng))
+		{
+			LoadArea(Lat, Lng, 1);
+		}
+	}
+}

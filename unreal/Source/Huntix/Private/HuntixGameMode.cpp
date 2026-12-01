@@ -3,6 +3,7 @@
 #include "Huntix.h"
 #include "HuntixEggActor.h"
 #include "HuntixEggSubsystem.h"
+#include "HuntixTileSubsystem.h"
 #include "GameFramework/SpectatorPawn.h"
 
 AHuntixGameMode::AHuntixGameMode()
@@ -20,6 +21,12 @@ void AHuntixGameMode::BeginPlay()
 
 	Eggs->SetGeoOrigin(OriginLat, OriginLng);
 	Eggs->RegisterStadiumEggs();
+
+	// Prima area OSM: 3x3 tile cache-first, con uova POI posizionali.
+	UGameInstance* GameInstance = GetGameInstance();
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Tiles != nullptr) Tiles->LoadArea(OriginLat, OriginLng, 1);
 
 	// Riflesso visivo delle tre uova posizionali nello stadio di calcio.
 	struct FVisualEgg

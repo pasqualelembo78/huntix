@@ -2,6 +2,7 @@
 
 #include "Huntix.h"
 #include "HuntixEggSubsystem.h"
+#include "HuntixTileSubsystem.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -63,13 +64,15 @@ void FHuntixAndroidBridge::DispatchFromAndroid(const FString& Event, const FStri
 
 	UHuntixEggSubsystem* Eggs = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
-	if (Eggs == nullptr)
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Eggs != nullptr) Eggs->HandleAndroidEvent(Event, Json);
+	if (Tiles != nullptr) Tiles->HandleAndroidEvent(Event, Json);
+	if (Eggs == nullptr && Tiles == nullptr)
 	{
 		UE_LOG(LogHuntix, Warning,
-			TEXT("[bridge] Android -> Unreal ricevuto senza subsystem uova: %s"), *Event);
-		return;
+			TEXT("[bridge] Android -> Unreal ricevuto senza subsystem: %s"), *Event);
 	}
-	Eggs->HandleAndroidEvent(Event, Json);
 }
 
 #if PLATFORM_ANDROID

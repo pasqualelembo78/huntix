@@ -11,9 +11,10 @@ tile, uova posizionali e bridge bidirezionale.
 
 ## Stato attuale
 
-Fondazione del progetto: modulo C++ `Huntix`, registro uova, bridge JNI e
-shim Android. **Non ancora compilato**: Unreal Engine non è installato su questa
-macchina (spazio libero insufficiente per l'installazione completa).
+Fondazione del progetto: modulo C++ `Huntix`, registro uova, bridge JNI,
+shim Android e **client tile/POI OSM** con cache v5 e uova posizionali nei POI.
+**Non ancora compilato**: Unreal Engine non è installato su questa macchina
+(spazio libero insufficiente per l'installazione completa).
 
 ## Struttura
 
@@ -26,6 +27,8 @@ macchina (spazio libero insufficiente per l'installazione completa).
 | `Source/Huntix/Private/HuntixAndroidBridge.cpp` | JNI Unreal↔Android |
 | `Source/Huntix/Private/HuntixEggActor.cpp` | uovo 3D raccoglibile per overlapping |
 | `Source/Huntix/Private/HuntixGameMode.cpp` | scena iniziale con le 3 uova dello stadio |
+| `Source/Huntix/Public/HuntixGeo.h` | griglia IT, conversioni e cache v5 (uguali a Unity) |
+| `Source/Huntix/Private/HuntixTileSubsystem.cpp` | client tile/POI: HTTP, cache, progresso, uova POI |
 | `Source/Huntix/Android/java/.../UnrealBridge.java` | shim Android verso `Bridge.kt` |
 
 ## Contratto del bridge (invariato rispetto a Unity)
@@ -34,7 +37,12 @@ macchina (spazio libero insufficiente per l'installazione completa).
 |---|---|---|
 | Unreal → Android | `FeatureEggHidden` | `feature`, `label`, `lat`, `lng`, `place`, `tsMt` |
 | Unreal → Android | `EggCapturedInCity` | `eggId`, `kind`, `rarityId`, `fantasyName`, `power`, `xpReward`, `gems`, `tsMt`, `lat`, `lng`, `place` |
+| Unreal → Android | `CityProgress` | `phase`, `percent`, `bytes`, `section` (payload identico a Unity) |
+| Unreal → Android | `CityReady` | `{}`, una volta per area caricata |
+| Unreal → Android | `PlayerPosition` | `lat`, `lng` come stringhe con 6 decimali |
 | Android → Unreal | `GeoOrigin` | `lat`, `lng` |
+| Android → Unreal | `TileCacheDir` / `TileCacheDirectory` | `path` o `dir`: cartella cache condivisa col preloader |
+| Android → Unreal | `PlayerPosition` | `lat`, `lng` (numeri o stringhe): carica 3×3 tile attorno |
 | Android → Unreal | `CityStateSnapshot` / `PlayerProfileSnapshot` | `collected`: id delle uova già raccolte |
 
 Lato Android gli eventi arrivano a `Bridge.onUnityMessage(event, json)`, lo
@@ -52,14 +60,22 @@ All'avvio vengono emessi tre `FeatureEggHidden`; la raccolta emette
 `EggCapturedInCity` con id stabile (`unreal_<id>`), quindi l'inventario Android
 resta idempotente.
 
+Il client tile/POI estende il riflesso alle tile OSM caricate: per ogni tile
+vengono selezionati fino a 6 POI veicolo (`dealer`, `repair`, `garage`,
+`hospital`, `school`, `bar`, `bank`, `rampa`) con uova id stabile
+`tile_<chiave>_<idPOI>`, lat/lng reali del POI e luogo `tile→tipo (nome)`.
+Anche queste passano dai canali canonici `FeatureEggHidden` /
+`EggCapturedInCity`: nessun canale parallelo.
+
 ## Prossimi passi della migrazione
 
 1. Installare UE 5.4+ (serve spazio: liberarne altro prima di procedere) e
    aprire `Huntix.uproject`: UE genererà i file `.umap` e la soluzione.
 2. Creare `/Game/Huntix/Maps/HuntixStadium` e impostare i dati del campo.
-3. Portare i sistemi Unity in ordine di dipendenze: tile/POI chunk streaming →
-   traffico → interni → eventi sportivi → AR indoor. Ogni portazione mantiene
-   il bridge e il riflesso uova.
+3. Portare i sistemi Unity in ordine di dipendenze. **Fatto**: client tile/POI
+   con cache v5, uova nei POI e progresso Android. **Da fare**: geometria dei
+   chunk (strade, edifici, DEM) → traffico → interni → eventi sportivi →
+   AR indoor. Ogni portazione mantiene il bridge e il riflesso uova.
 4. Aggiornare la build Android: sostituire l'AAR Unity con l'APK/AAR Unreal,
    conservando `Bridge.kt` e `PlayerProfile` esistenti. `Bridge.kt` importa
    ancora `com.unity3d.player.UnityPlayer`: andrà scollegato solo in questa

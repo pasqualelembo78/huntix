@@ -19,8 +19,8 @@ public:
 
 	/** Coordinate del centro impianto, inviate da Android all'apertura. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Mondo")
-	double OriginLat = 0.0;
+	double OriginLat = 41.9028;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Mondo")
-	double OriginLng = 0.0;
+	double OriginLng = 12.4964;
 };
