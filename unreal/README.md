@@ -51,6 +51,41 @@ movimento ping-pong a 20 Hz, ricostruito insieme alla fascia.
 - `-HuntixStreamingTest` (riga di comando): dopo il primo build sposta il
   centro di due chunk e verifica nei log caricamento/scaricamento.
 
+## Build Android (APK)
+
+L'APK autonomo si costruisce da Linux con la toolchain Android installata in
+`/root/Android/Sdk` (platform 33, build-tools 33.0.1+, NDK 25.1.8937393,
+CMake 3.22.1) e Java 17:
+
+```bash
+export ANDROID_HOME=/root/Android/Sdk
+export NDKROOT=/root/Android/Sdk/ndk/25.1.8937393
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+runuser -u unreal --preserve-environment -- env HOME=/home/unreal \
+  /opt/unreal-engine/estrazione/Engine/Build/BatchFiles/RunUAT.sh BuildCookRun \
+  -project=/root/giochi/huntix/unreal/Huntix.uproject \
+  -platform=Android -clientconfig=Development \
+  -build -cook -stage -package -archive \
+  -archivedirectory=/root/huntix-builds/android-dev \
+  -nop4 -utf8output -nocompileeditor -unattended
+```
+
+Dalla radice del repo `./build-unreal.sh` (adattamento di `build_release.sh`)
+fa tutto: toolchain, cook, package, firma release, backend tile server e
+installazione `adb`. Opzioni: `--install`, `--package` (solo stage/package con
+contenuti già cotti), `--no-build` (cook incrementale), `--shipping`,
+`--debug-sign`, `--skip-backend`. Il primo cook compila tutte le shader map
+OpenGL ES 3.1 ed è lento; i successivi riusano la Derived Data Cache.
+
+`bPackageDataInsideApk=True` incorpora i contenuti cotti nell'APK, quindi il
+file è installabile da solo (nessun OBB). Il package è `com.YourCompany.Huntix`
+per non sovrascrivere l'app Unity `com.intelligame.huntix`. Il client tile usa
+`http://82.165.218.56:5100` e il manifest abilita il traffico HTTP in chiaro
+(`android:usesCleartextTraffic="true"` via `ExtraApplicationNodeTags`).
+L'APK non firmato di UAT è `Binaries/Android/Huntix-arm64.apk`; lo script lo
+firma in `Huntix-arm64-signed.apk` (entrambi ignorati da Git) e copia la
+versione firmata nella cartella di archivio.
+
 ## Contratto del bridge (invariato rispetto a Unity)
 
 | Direzione | Evento | Payload |
@@ -104,10 +139,12 @@ Anche queste passano dai canali canonici `FeatureEggHidden` /
    **Da fare**: altezze da `building:levels` (non presenti nella cache v5) →
    interni → eventi sportivi → AR indoor. Ogni portazione mantiene il bridge e
    il riflesso uova.
-4. Aggiornare la build Android: sostituire l'AAR Unity con l'APK/AAR Unreal,
-   conservando `Bridge.kt` e `PlayerProfile` esistenti. `Bridge.kt` importa
-   ancora `com.unity3d.player.UnityPlayer`: andrà scollegato solo in questa
-   fase, con verifica del dispatcher, non prima.
+4. ~~APK Unreal autonomo~~ **Fatto (build di sviluppo)**: `BuildCookRun`
+   produce un APK arm64 con contenuti cotti e traffico HTTP in chiaro verso il
+   tile server. Resta da integrare l'APK nella build dell'app Android
+   conservando `Bridge.kt` e `PlayerProfile`: `Bridge.kt` importa ancora
+   `com.unity3d.player.UnityPlayer` e va scollegato solo in questa fase, con
+   verifica del dispatcher, non prima.
 5. Verificare che il Java del plugin Unreal veda la classe `Bridge` del modulo
    app durante il packaging Gradle (dipendenza di compilazione esplicita).
 6. Solo a migrazione verificata, chiedere al proprietario la conferma per

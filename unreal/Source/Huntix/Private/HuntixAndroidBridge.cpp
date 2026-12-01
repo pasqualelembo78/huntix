@@ -10,29 +10,57 @@
 #include "Engine/World.h"
 
 #if PLATFORM_ANDROID
-#include "AndroidApplication.h"
-#include "JavaWrapper.h"
+#include "Android/AndroidJavaEnv.h"
 #endif
 
 bool FHuntixAndroidBridge::SendToAndroid(const FString& Event, const FString& Json)
 {
 #if PLATFORM_ANDROID
-	JNIEnv* Env = FAndroidApplication::GetJavaEnv();
+	JNIEnv* Env = AndroidJavaEnv::GetJavaEnv();
 	if (Env == nullptr) return false;
 
-	jclass Class = FJavaWrapper::FindClass(Env,
-		"com/intelligame/huntix/bridge/UnrealBridge", false);
-	if (Class == nullptr) return false;
+	// Carica la classe dell'app con il class loader di Android: se l'APK
+	// gira da solo (senza host) la classe manca e l'evento viene ignorato.
+	jobject Loader = AndroidJavaEnv::GetClassLoader();
+	if (Loader == nullptr) return false;
 
-	jmethodID Method = FJavaWrapper::FindStaticMethod(Env, Class,
-		"onEventFromUnreal", "(Ljava/lang/String;Ljava/lang/String;)V", false);
-	if (Method == nullptr) return false;
+	jclass LoaderClass = Env->GetObjectClass(Loader);
+	jmethodID LoadClass = Env->GetMethodID(LoaderClass, "loadClass",
+		"(Ljava/lang/String;)Ljava/lang/Class;");
+	if (LoadClass == nullptr)
+	{
+		if (Env->ExceptionCheck()) Env->ExceptionClear();
+		Env->DeleteLocalRef(LoaderClass);
+		return false;
+	}
+
+	jstring ClassName = Env->NewStringUTF(
+		"com.intelligame.huntix.bridge.UnrealBridge");
+	jclass Class = static_cast<jclass>(
+		Env->CallObjectMethod(Loader, LoadClass, ClassName));
+	Env->DeleteLocalRef(ClassName);
+	Env->DeleteLocalRef(LoaderClass);
+	if (Env->ExceptionCheck() || Class == nullptr)
+	{
+		if (Env->ExceptionCheck()) Env->ExceptionClear();
+		return false;
+	}
+
+	jmethodID Method = Env->GetStaticMethodID(Class, "onEventFromUnreal",
+		"(Ljava/lang/String;Ljava/lang/String;)V");
+	if (Method == nullptr)
+	{
+		if (Env->ExceptionCheck()) Env->ExceptionClear();
+		Env->DeleteLocalRef(Class);
+		return false;
+	}
 
 	jstring JEvent = Env->NewStringUTF(TCHAR_TO_UTF8(*Event));
 	jstring JJson = Env->NewStringUTF(TCHAR_TO_UTF8(*Json));
 	Env->CallStaticVoidMethod(Class, Method, JEvent, JJson);
 	Env->DeleteLocalRef(JEvent);
 	Env->DeleteLocalRef(JJson);
+	Env->DeleteLocalRef(Class);
 
 	if (Env->ExceptionCheck())
 	{

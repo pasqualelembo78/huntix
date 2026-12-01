@@ -7,3 +7,8 @@ DerivedDataCache/
 .vs/
 *.sln
 *.suo
+
+# Artefatti generati dal packaging Android (UAT li ricrea ad ogni build)
+Build/Android/FileOpenOrder/
+Build/Android/src/com/epicgames/
+Build/Android/src/com/YourCompany/

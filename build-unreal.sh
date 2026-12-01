@@ -1,0 +1,389 @@
+#!/usr/bin/env bash
+#
+# build-unreal.sh — Compila, firma e installa l'APK Android di Huntix (Unreal)
+#
+# Adattamento di build_release.sh alla pipeline Unreal Engine 5.4:
+#   - niente AAR/licenza Unity, niente ultra-light: il contenuto e' cotto
+#     e incorporato nell'APK (bPackageDataInsideApk=True);
+#   - toolchain Android condivisa (SDK/NDK/JDK) e UAT BuildCookRun;
+#   - stessa firma di release (keystore.properties + huntix-release.keystore);
+#   - stesso backend tile server su porta 5100 (avvio se non risponde);
+#   - stessa installazione finale su device con adb.
+#
+# Uso:
+#   ./build-unreal.sh                  # interattivo: build completa / solo APK / veloce
+#   ./build-unreal.sh --auto           # build completa senza prompt, nessuna installazione
+#   ./build-unreal.sh --install        # build completa + installazione su device
+#   ./build-unreal.sh --package        # solo stage+package (contenuti gia' cotti)
+#   ./build-unreal.sh --no-build       # cook incrementale + package (niente C++)
+#   ./build-unreal.sh --shipping       # clientconfig Shipping (default Development)
+#   ./build-unreal.sh --debug-sign     # lascia la firma debug di UAT
+#   ./build-unreal.sh --skip-backend   # non avvia/verifica il tile server
+#   ./build-unreal.sh --skip-install   # non installa anche con --auto/--install
+#
+# ENV utili:
+#   UE_ENGINE_DIR=/opt/unreal-engine/estrazione
+#   ANDROID_HOME=/root/Android/Sdk  NDKROOT=...  JAVA_HOME=...
+#   HUNTIX_CONFIG=Development|Shipping
+#   HUNTIX_ARCHIVE_DIR=/root/huntix-builds/android-dev
+#   HUNTIX_ADB_TARGET=<serial>  HUNTIX_RESTART_BACKEND=1
+#   SKIP_BACKEND=1  SKIP_INSTALL=1
+#
+# Output:
+#   unreal/Binaries/Android/Huntix-arm64.apk          (APK di UAT)
+#   unreal/Binaries/Android/Huntix-arm64-signed.apk   (firma release, da installare)
+#   <HUNTIX_ARCHIVE_DIR>/Huntix-arm64.apk             (copia archiviata)
+#
+set -euo pipefail
+
+cd "$(dirname "$0")"
+ROOT_DIR="$PWD"
+UNREAL_DIR="$ROOT_DIR/unreal"
+PROJECT_FILE="$UNREAL_DIR/Huntix.uproject"
+MAP="/Game/Huntix/Maps/HuntixStadium"
+
+# ── Flag CLI + scelta interattiva della modalita' ───────────────
+MODE="full"
+BUILD_MODE_EXPLICIT=0
+HUNTIX_INSTALL="${HUNTIX_INSTALL:-0}"
+SIGN_MODE="release"
+SKIP_BACKEND="${SKIP_BACKEND:-0}"
+[ -n "${HUNTIX_INSTALL+x}" ] && BUILD_MODE_EXPLICIT=1
+[ "${SKIP_INSTALL:-0}" = "1" ] && BUILD_MODE_EXPLICIT=1
+CONFIG="${HUNTIX_CONFIG:-Development}"
+
+for arg in "$@"; do
+    case "$arg" in
+        --auto)         BUILD_MODE_EXPLICIT=1 ;;
+        --install)      HUNTIX_INSTALL=1; BUILD_MODE_EXPLICIT=1 ;;
+        --skip-install) HUNTIX_INSTALL=0; BUILD_MODE_EXPLICIT=1 ;;
+        --package)      MODE="package"; BUILD_MODE_EXPLICIT=1 ;;
+        --no-build)     MODE="cook"; BUILD_MODE_EXPLICIT=1 ;;
+        --shipping)     CONFIG="Shipping" ;;
+        --debug-sign)   SIGN_MODE="debug" ;;
+        --skip-backend) SKIP_BACKEND=1 ;;
+        *) echo ">> [args] argomento ignorato: $arg" ;;
+    esac
+done
+
+if [ "$BUILD_MODE_EXPLICIT" = "0" ]; then
+    if [ -t 0 ]; then
+        echo "============================================================"
+        echo " Build APK Unreal (Huntix)"
+        echo "   1) build completa + installazione"
+        echo "   2) build completa, solo APK"
+        echo "   3) veloce: solo package (contenuti gia' cotti) + installazione"
+        echo "============================================================"
+        printf "Scelta [1/2/3, invio=1]: "
+        MODE_RAW=""
+        read -r MODE_RAW || true
+        case "$(printf '%s' "$MODE_RAW" | tr '[:upper:]' '[:lower:]')" in
+            2|solo|"solo apk"|build|no|n)
+                MODE="full"; HUNTIX_INSTALL=0
+                echo ">> Scelta: BUILD COMPLETA (nessuna installazione)."
+                ;;
+            3|veloce|package|fast)
+                MODE="package"; HUNTIX_INSTALL=1
+                echo ">> Scelta: PACKAGE VELOCE + installazione."
+                ;;
+            *)
+                MODE="full"; HUNTIX_INSTALL=1
+                echo ">> Scelta: BUILD COMPLETA + installazione."
+                ;;
+        esac
+    else
+        echo ">> Stdin non interattivo: build completa senza installazione."
+        echo "   Per installare: --install | HUNTIX_INSTALL=1"
+    fi
+fi
+
+[ "${SKIP_INSTALL:-0}" = "1" ] && HUNTIX_INSTALL=0
+
+# ── Permessi di esecuzione (self-heal, idempotente) ──────────────
+ensure_exec() {
+    local f="$1"
+    [ -f "$f" ] || return 0
+    if [ ! -x "$f" ]; then
+        chmod +x "$f" 2>/dev/null && echo ">> permesso di esecuzione aggiunto: $f"
+    fi
+}
+ensure_exec build-unreal.sh
+ensure_exec backend/start_backend.sh
+
+# ── Toolchain Unreal / Android ──────────────────────────────────
+UE_ENGINE_DIR="${UE_ENGINE_DIR:-/opt/unreal-engine/estrazione}"
+RUNUAT="$UE_ENGINE_DIR/Engine/Build/BatchFiles/RunUAT.sh"
+if [ ! -x "$RUNUAT" ]; then
+    echo "!! RunUAT.sh non trovato in $UE_ENGINE_DIR." >&2
+    echo "   Imposta UE_ENGINE_DIR al percorso dell'installazione Unreal." >&2
+    exit 1
+fi
+if [ ! -f "$PROJECT_FILE" ]; then
+    echo "!! Progetto non trovato: $PROJECT_FILE" >&2
+    exit 1
+fi
+
+if [ -z "${ANDROID_HOME:-}" ]; then
+    for dir in /root/Android/Sdk "$HOME/Android/Sdk" /home/unreal/Android/Sdk \
+               /opt/android-sdk /usr/lib/android-sdk; do
+        if [ -d "$dir" ]; then
+            export ANDROID_HOME="$dir"
+            break
+        fi
+    done
+fi
+if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
+    echo "!! ANDROID_HOME non impostato e SDK Android non trovato." >&2
+    exit 1
+fi
+
+NDKROOT="${NDKROOT:-$ANDROID_HOME/ndk/25.1.8937393}"
+if [ ! -d "$NDKROOT" ]; then
+    NDKROOT="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)"
+fi
+if [ -z "${NDKROOT:-}" ] || [ ! -d "$NDKROOT" ]; then
+    echo "!! NDK Android non trovato in $ANDROID_HOME/ndk." >&2
+    exit 1
+fi
+
+JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+if [ ! -x "$JAVA_HOME/bin/java" ]; then
+    echo "!! JDK 17 non trovato in $JAVA_HOME." >&2
+    exit 1
+fi
+
+export ANDROID_HOME NDKROOT JAVA_HOME
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+
+BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)"
+ZIPALIGN="$BUILD_TOOLS/zipalign"
+APKSIGNER="$BUILD_TOOLS/apksigner"
+ADB="$ANDROID_HOME/platform-tools/adb"
+
+echo ">> Unreal: $UE_ENGINE_DIR"
+echo ">> Android: SDK=$ANDROID_HOME NDK=$NDKROOT"
+echo ">> Java: $JAVA_HOME"
+echo ">> Config: $CONFIG, modalita': $MODE, firma: $SIGN_MODE"
+
+# ── Keystore di release (riuso di huntix-release.keystore) ──────
+KEYSTORE_FILE="$ROOT_DIR/huntix-release.keystore"
+PROPS_FILE="$ROOT_DIR/keystore.properties"
+STORE_PASS=""; KEY_ALIAS=""; KEY_PASS=""
+
+if [ "$SIGN_MODE" = "release" ]; then
+    if [ ! -f "$PROPS_FILE" ]; then
+        echo ">> $PROPS_FILE assente: lo genero (firma)."
+        cat > "$PROPS_FILE" <<PROPS
+# Generato automaticamente da build-unreal.sh (solo firma).
+storeFile=huntix-release.keystore
+storePassword=huntix123
+keyAlias=huntix
+keyPassword=huntix123
+PROPS
+    fi
+    STORE_FILE_VAL="$(grep '^storeFile=' "$PROPS_FILE" 2>/dev/null | cut -d= -f2-)"
+    STORE_PASS="$(grep '^storePassword=' "$PROPS_FILE" 2>/dev/null | cut -d= -f2-)"
+    KEY_ALIAS="$(grep '^keyAlias=' "$PROPS_FILE" 2>/dev/null | cut -d= -f2-)"
+    KEY_PASS="$(grep '^keyPassword=' "$PROPS_FILE" 2>/dev/null | cut -d= -f2-)"
+    [ -n "$STORE_FILE_VAL" ] && KEYSTORE_FILE="$ROOT_DIR/$STORE_FILE_VAL"
+    STORE_PASS="${STORE_PASS:-huntix123}"
+    KEY_ALIAS="${KEY_ALIAS:-huntix}"
+    KEY_PASS="${KEY_PASS:-huntix123}"
+
+    if [ ! -f "$KEYSTORE_FILE" ]; then
+        echo ">> Keystore $KEYSTORE_FILE assente: lo genero..."
+        keytool -genkeypair -v \
+            -keystore "$KEYSTORE_FILE" \
+            -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+            -dname "CN=Huntix, OU=Huntix, O=Huntix, L=IT, S=IT, C=IT"
+        echo ">> Keystore generato (alias=$KEY_ALIAS)."
+    else
+        echo ">> Keystore release: $KEYSTORE_FILE"
+    fi
+fi
+
+# ── Avvio / verifica del backend tile server ────────────────────
+ensure_fw_port() {
+    local PORT="$1"
+    command -v ufw >/dev/null 2>&1 || return 0
+    ufw status 2>/dev/null | grep -qi "Status: active" || return 0
+    if ufw status 2>/dev/null | grep -qw "$PORT/tcp"; then
+        echo ">> Firewall: porta $PORT/tcp gia' aperta."
+    else
+        echo ">> Firewall: apro la porta $PORT/tcp..."
+        ufw allow "$PORT/tcp" comment "Huntix Real Life backend (auto build-unreal.sh)" >/dev/null 2>&1 || true
+    fi
+}
+
+start_huntix_backend() {
+    [ "$SKIP_BACKEND" = "1" ] && { echo ">> Backend: saltato (SKIP_BACKEND=1)."; return 0; }
+    local BDIR="$ROOT_DIR/backend"
+    if [ ! -d "$BDIR" ] || [ ! -f "$BDIR/start_backend.sh" ]; then
+        echo ">> Backend assente: salto (l'APK usera' il server gia' configurato)."
+        return 0
+    fi
+    local PORT
+    PORT="$(grep '^PORT=' "$BDIR/.env" 2>/dev/null | cut -d= -f2-)" || true
+    PORT="${PORT:-5100}"
+    ensure_fw_port "$PORT"
+    local PING="http://127.0.0.1:$PORT/api/tiles/ping"
+
+    if [ "${HUNTIX_RESTART_BACKEND:-0}" != "1" ] && \
+       curl -s -o /dev/null -m 3 -w "%{http_code}" "$PING" 2>/dev/null | grep -q 200; then
+        echo ">> Backend tile server gia' attivo su :$PORT."
+        return 0
+    fi
+
+    if [ ! -x "$BDIR/venv/bin/python3" ]; then
+        echo ">> Creo venv backend e installo le dipendenze..."
+        python3 -m venv "$BDIR/venv"
+        "$BDIR/venv/bin/pip" install --upgrade pip >/dev/null 2>&1 || true
+        "$BDIR/venv/bin/pip" install -r "$BDIR/requirements.txt" 2>&1 | tail -5 || return 0
+    fi
+
+    echo ">> Avvio backend tile server su :$PORT..."
+    ( cd "$BDIR" && HUNTIX_BACKEND_PORT="$PORT" ./start_backend.sh >/dev/null 2>&1 & )
+    local i
+    for i in $(seq 1 15); do
+        sleep 2
+        if curl -s -o /dev/null -m 3 -w "%{http_code}" "$PING" 2>/dev/null | grep -q 200; then
+            echo ">> Backend ATTIVO su http://localhost:$PORT (tile server OK)."
+            return 0
+        fi
+    done
+    echo "!! Backend non raggiungibile (log /tmp/huntix_backend.log)." >&2
+    return 0
+}
+start_huntix_backend
+
+# ── Build / cook / package con UAT ──────────────────────────────
+ARCHIVE_DIR="${HUNTIX_ARCHIVE_DIR:-/root/huntix-builds/android-dev}"
+mkdir -p "$ARCHIVE_DIR"
+if [ "$MODE" = "package" ] && [ ! -d "$UNREAL_DIR/Saved/Cooked/Android" ]; then
+    echo ">> Nessun contenuto cotto disponibile: passo a cook incrementale."
+    MODE="cook"
+fi
+LOG_DIR="${HUNTIX_LOG_DIR:-$ROOT_DIR/log}"
+mkdir -p "$LOG_DIR" 2>/dev/null || LOG_DIR="/tmp"
+LOG="$LOG_DIR/build-unreal-$(date +%Y%m%d-%H%M%S).log"
+
+UAT_ARGS=(BuildCookRun "-project=$PROJECT_FILE" -platform=Android "-clientconfig=$CONFIG")
+case "$MODE" in
+    full)    UAT_ARGS+=(-build -cook) ;;
+    cook)    UAT_ARGS+=(-cook) ;;
+    package) echo ">> Modalita' package: uso i contenuti gia' cotti."
+             UAT_ARGS+=(-skipcook) ;;
+esac
+UAT_ARGS+=(-stage -package -archive "-archivedirectory=$ARCHIVE_DIR"
+           "-map=$MAP" -nop4 -utf8output -nocompileeditor -unattended)
+
+# UAT non deve girare come root: se serve, usa l'utente 'unreal'.
+if [ "$(id -u)" -eq 0 ] && id unreal >/dev/null 2>&1; then
+    RUN_CMD=(runuser -u unreal --preserve-environment -- env HOME=/home/unreal)
+else
+    RUN_CMD=(env)
+fi
+
+echo "============================================================"
+echo " UAT BuildCookRun ($MODE, $CONFIG)"
+echo " Log: $LOG"
+echo "============================================================"
+set +e
+"${RUN_CMD[@]}" "$RUNUAT" "${UAT_ARGS[@]}" 2>&1 | tee "$LOG"
+UAT_STATUS="${PIPESTATUS[0]}"
+set -e
+if [ "$UAT_STATUS" -ne 0 ]; then
+    echo "!! Build/cook/package fallito (exit $UAT_STATUS). Vedi $LOG" >&2
+    exit "$UAT_STATUS"
+fi
+
+SRC_APK="$UNREAL_DIR/Binaries/Android/Huntix-arm64.apk"
+if [ ! -f "$SRC_APK" ]; then
+    echo "!! APK non trovato: $SRC_APK" >&2
+    exit 1
+fi
+
+# ── Controlli di sanita' sull'APK ───────────────────────────────
+UNZIP_LIST="$(unzip -l "$SRC_APK" 2>/dev/null || true)"
+if ! printf '%s\n' "$UNZIP_LIST" | grep -q "lib/arm64-v8a/libUnreal.so"; then
+    echo "!! libUnreal.so assente nell'APK: build non valida." >&2
+    exit 1
+fi
+if [ -f "$PROJECT_FILE" ] && grep -q '^bPackageDataInsideApk=True' "$UNREAL_DIR/Config/DefaultEngine.ini" 2>/dev/null; then
+    if ! printf '%s\n' "$UNZIP_LIST" | grep -qE ' assets/'; then
+        echo "!! bPackageDataInsideApk=True ma l'APK non contiene assets/: verifica il cook." >&2
+        exit 1
+    fi
+fi
+
+# ── Firma release (zipalign + apksigner) ────────────────────────
+SIGNED_APK="$SRC_APK"
+if [ "$SIGN_MODE" = "release" ]; then
+    if [ ! -x "$ZIPALIGN" ] || [ ! -x "$APKSIGNER" ]; then
+        echo "!! zipalign/apksigner non trovati in $BUILD_TOOLS." >&2
+        exit 1
+    fi
+    ALIGNED_APK="$UNREAL_DIR/Binaries/Android/Huntix-arm64-aligned.apk"
+    SIGNED_APK="$UNREAL_DIR/Binaries/Android/Huntix-arm64-signed.apk"
+    rm -f "$ALIGNED_APK" "$SIGNED_APK"
+    echo ">> Allineo e firmo con $KEYSTORE_FILE (alias $KEY_ALIAS)..."
+    "$ZIPALIGN" -p -f 4 "$SRC_APK" "$ALIGNED_APK"
+    "$APKSIGNER" sign \
+        --ks "$KEYSTORE_FILE" \
+        --ks-key-alias "$KEY_ALIAS" \
+        --ks-pass pass:"$STORE_PASS" \
+        --key-pass pass:"$KEY_PASS" \
+        --out "$SIGNED_APK" \
+        "$ALIGNED_APK"
+    "$APKSIGNER" verify "$SIGNED_APK" >/dev/null
+    rm -f "$ALIGNED_APK"
+    echo ">> Firma release verificata."
+else
+    echo ">> Firma debug UAT mantenuta (--debug-sign)."
+fi
+
+# Copia firmata nell'archivio (sovrascrive quella debug di UAT).
+cp -f "$SIGNED_APK" "$ARCHIVE_DIR/Huntix-arm64.apk"
+if [ "$(id -u)" -eq 0 ] && id unreal >/dev/null 2>&1; then
+    chown unreal:unreal "$SIGNED_APK" "$ARCHIVE_DIR/Huntix-arm64.apk" 2>/dev/null || true
+fi
+echo ">> APK: $SIGNED_APK ($(du -h "$SIGNED_APK" | cut -f1))"
+echo ">> Archivio: $ARCHIVE_DIR/Huntix-arm64.apk"
+echo ">> SHA-256: $(sha256sum "$SIGNED_APK" | cut -d' ' -f1)"
+
+# ── Installazione su device ─────────────────────────────────────
+install_on_device() {
+    [ "$HUNTIX_INSTALL" = "1" ] || return 0
+    if [ "${SKIP_INSTALL:-0}" = "1" ]; then
+        echo ">> SKIP_INSTALL=1: installazione saltata."
+        return 0
+    fi
+    if [ ! -x "$ADB" ]; then
+        echo "!! adb non trovato in $ADB: APK pronto ma NON installato." >&2
+        return 0
+    fi
+    local target="${HUNTIX_ADB_TARGET:-}"
+    if [ -z "$target" ]; then
+        target="$("$ADB" devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1; exit}')"
+    fi
+    if [ -z "$target" ]; then
+        echo "!! Nessun device Android connesso: APK pronto ma NON installato."
+        echo "   Collega il device e ripeti: adb install -r \"$SIGNED_APK\""
+        return 0
+    fi
+    echo ">> Installazione su device $target..."
+    if ! "$ADB" -s "$target" install -r "$SIGNED_APK"; then
+        echo "!! Installazione fallita." >&2
+        echo "   Se sul device c'e' una build con firma diversa:" >&2
+        echo "     adb -s $target uninstall com.YourCompany.Huntix" >&2
+        echo "     adb -s $target install \"$SIGNED_APK\"" >&2
+        return 1
+    fi
+    echo ">> Installazione completata (com.YourCompany.Huntix)."
+}
+install_on_device || echo "!! Fase installazione con errori (APK comunque pronto)."
+
+echo "============================================================"
+echo " Fatto: $SIGNED_APK"
+echo "============================================================"
