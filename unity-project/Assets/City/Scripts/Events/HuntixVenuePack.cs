@@ -9,10 +9,11 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 namespace City.Events
 {
     /// <summary>
-    /// Fase 6 — pacco venue remoto. Su WebGL i 42 prefab dello stadio KCISA non
-    /// sono piu' nel primo download: vengono presi dal gruppo Addressables
-    /// remoto e tenuti in cache per la sessione. Su Android il percorso storico
-    /// Resources.Load resta quello di default e non viene mai toccato.
+    /// Fase 6 — pacco venue remoto. Su WebGL i prefab dello stadio di calcio
+    /// (pack CC0 "Football Soccer Stadium and Club Grounds") non sono nel primo
+    /// download: vengono presi dal gruppo Addressables remoto e tenuti in cache
+    /// per la sessione. Su Android il percorso storico Resources.Load resta
+    /// quello di default e non viene mai toccato.
     ///
     /// Riflesso uova: quando il pacco remoto si carica, VenueDirector costruisce
     /// lo stadio reale e GrantEggs registra ingresso, tribuna e centro campo
@@ -20,7 +21,7 @@ namespace City.Events
     /// </summary>
     public static class HuntixVenuePack
     {
-        private const string Label = "venue_kcisa";
+        private const string Label = "venue_stadium";
 
         private static readonly Dictionary<string, GameObject> Prefabs =
             new Dictionary<string, GameObject>(64);
@@ -58,16 +59,16 @@ namespace City.Events
 #endif
         }
 
-        /// <summary>Sostituisce il Resources.Load dei pezzi KCISA: usa la cache
-        /// remota solo se il bundle e' pronto, altrimenti ricade sul percorso
-        /// esistente. Nessun sistema veniva rimosso o disattivato.</summary>
-        public static GameObject Get(string name)
+        /// <summary>Sostituisce il Resources.Load dei pezzi dello stadio: usa la
+        /// cache remota solo se il bundle e' pronto, altrimenti ricade sul
+        /// percorso esistente. Nessun sistema veniva rimosso o disattivato.</summary>
+        public static GameObject Get(string folder, string name)
         {
 #if UNITY_WEBGL
             GameObject prefab;
             if (Prefabs.TryGetValue(name, out prefab)) return prefab;
 #endif
-            return Resources.Load<GameObject>("EventVenues/KcisaStadium/" + name);
+            return Resources.Load<GameObject>("EventVenues/" + folder + "/" + name);
         }
 
 #if UNITY_WEBGL

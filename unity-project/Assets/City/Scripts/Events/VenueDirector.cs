@@ -342,7 +342,7 @@ namespace City.Events
             GrantEggs(s);
             if (s.Spec != null && UIManager.Instance != null)
                 UIManager.Instance.ShowToast(s.Spec.name + " — " + s.Spec.city +
-                    (s.Kind == VenueKind.Stadio ? " · stadio KCISA" : ""));
+                    (s.Kind == VenueKind.Stadio ? " · stadio di calcio" : ""));
         }
 
         private static GameObject Place(GameObject root, string folder, string name,
@@ -389,74 +389,38 @@ namespace City.Events
             anim.Play("Idle");
         }
 
-        private void BuildStadium(GameObject root, VenueSimulation sim)
+        private static void BuildStadium(GameObject root, VenueSimulation sim)
         {
-            // Stadio REALE: prefab e transform della scena Demo_SKS inclusa
-            // nell'asset KCISA 288707. Niente giocatori animati in circolo e
-            // nessuna palla che rimbalza fra due figurine: la partita resta
-            // uno stato/evento (VenueSimulation), non una corsa di manichini.
-            int real = KcisaStadiumBuilder.Build(root.transform);
+            // Stadio di calcio reale: quattro tribune complete (terrazza,
+            // sedute e copertura), campo 105x68, porte, fari, tabellone e
+            // ingresso. Tutto il pack CC0 "Football Soccer Stadium and Club
+            // Grounds" gia' in progetto: nessun asset Store, nessun MB nuovo.
+            // La partita resta uno stato/evento (VenueSimulation), non una
+            // corsa di manichini.
+            int real = FootballStadiumBuilder.Build(root.transform);
             if (real > 0)
             {
-                OsmDiag.Log("[VenueDirector] stadio KCISA attivo: " + real + " pezzi reali");
-                // I 42 pezzi KCISA sono campo, gradinate e ingressi: mancano
-                // pero' porte, torri faro e tabellone. Li aggiungiamo con i
-                // prefab CC0 GIA' nella build (nessun MB nuovo, nessuna
-                // texture extra): e' lo stadio completo che ci si aspetta
-                // arrivando a Pino Zaccheria.
-                CompleteStadium(root);
-                return;
+                OsmDiag.Log("[VenueDirector] stadio di calcio attivo: " + real + " pezzi");
             }
-
-            // Fallback CC0 solo se l'asset Store non e' stato importato.
-            // Anche qui nessun giocatore in circolo: il comportamento del
-            // vecchio stadio non torna ne' con l'asset ne' senza.
-            Place(root, "stadium", "Pitch", new Vector3(0, 0.02f, 0), 0f, 1f);
-            Place(root, "stadium", "FullSizeOpenNetSoccerGoal", new Vector3(52.5f, 0, 0), 90f, 1f);
-            Place(root, "stadium", "FullSizeOpenNetSoccerGoal", new Vector3(-52.5f, 0, 0), -90f, 1f);
-            for (int i = -3; i <= 3; i++)
+            else
             {
-                float x = i * 16f;
-                Place(root, "stadium", "ThreeRowSeatedStandBay", new Vector3(x, 0, 40f), 180f, 1f);
-                Place(root, "stadium", "CantileverStandRoofBay", new Vector3(x, 6.4f, 40f), 180f, 1f);
-                Place(root, "stadium", "ThreeRowSeatedStandBay", new Vector3(x, 0, -40f), 0f, 1f);
-                Place(root, "stadium", "CantileverStandRoofBay", new Vector3(x, 6.4f, -40f), 0f, 1f);
+                // Solo se il pack non e' disponibile (import rotto): un campo
+                // minimo con porta e tribuna, mai il vecchio palazzetto.
+                OsmDiag.Log("[VenueDirector] pack stadio non disponibile, campo minimo");
+                Place(root, "stadium", "Pitch", new Vector3(0, 0.02f, 0), 0f, 1f);
+                Place(root, "stadium", "FullSizeOpenNetSoccerGoal",
+                    new Vector3(0, 0, -52.5f), 0f, 1f);
+                Place(root, "stadium", "FullSizeOpenNetSoccerGoal",
+                    new Vector3(0, 0, 52.5f), 180f, 1f);
+                for (int i = -8; i <= 8; i++)
+                {
+                    float x = i * 4f;
+                    Place(root, "stadium", "ThreeRowSeatedStandBay",
+                        new Vector3(x, 0, 39f), 180f, 1f);
+                    Place(root, "stadium", "ThreeRowSeatedStandBay",
+                        new Vector3(x, 0, -39f), 0f, 1f);
+                }
             }
-            for (int i = 0; i < 4; i++)
-            {
-                float a = i * Mathf.PI * 0.5f + Mathf.PI * 0.25f;
-                Place(root, "stadium", "FourLampFloodlightMast",
-                    new Vector3(Mathf.Cos(a) * 82f, 0, Mathf.Sin(a) * 58f), 0f, 1f);
-            }
-            Place(root, "stadium", "ClubNeutralElevatedScoreboard", new Vector3(0, 0, 52f), 180f, 1f);
-            Place(root, "stadium", "SixSeatTeamDugout", new Vector3(0, 0, 36f), 180f, 1f);
-            Place(root, "stadium", "GroundEntranceTicketBooth", new Vector3(-92f, 0, 0), 90f, 1f);
-            Place(root, "stadium", "TripodEntranceTurnstile", new Vector3(-86f, 0, 0), 90f, 1f);
-        }
-
-        /// <summary>Completa il campo KCISA con gli elementi mancanti usando
-        /// solo prefab CC0 gia' inclusi per il fallback: porte, fari, tabellone,
-        /// panchina e tornelli. Nessun nuovo asset, nessun costo APK.</summary>
-        private static void CompleteStadium(GameObject root)
-        {
-            Place(root, "stadium", "FullSizeOpenNetSoccerGoal",
-                new Vector3(52.5f, 0, 0), 90f, 1f);
-            Place(root, "stadium", "FullSizeOpenNetSoccerGoal",
-                new Vector3(-52.5f, 0, 0), -90f, 1f);
-            for (int i = 0; i < 4; i++)
-            {
-                float a = i * Mathf.PI * 0.5f + Mathf.PI * 0.25f;
-                Place(root, "stadium", "FourLampFloodlightMast",
-                    new Vector3(Mathf.Cos(a) * 82f, 0, Mathf.Sin(a) * 58f), 0f, 1f);
-            }
-            Place(root, "stadium", "ClubNeutralElevatedScoreboard",
-                new Vector3(0, 0, 52f), 180f, 1f);
-            Place(root, "stadium", "SixSeatTeamDugout",
-                new Vector3(0, 0, 36f), 180f, 1f);
-            Place(root, "stadium", "GroundEntranceTicketBooth",
-                new Vector3(-92f, 0, 0), 90f, 1f);
-            Place(root, "stadium", "TripodEntranceTurnstile",
-                new Vector3(-86f, 0, 0), 90f, 1f);
         }
 
         private void BuildRacecourse(GameObject root, VenueSimulation sim)
@@ -513,17 +477,16 @@ namespace City.Events
             Game g = Game.Instance;
             if (s.Kind == VenueKind.Stadio)
             {
-                // Riflesso uova dello stadio KCISA: ingresso e gradinata,
-                // posizioni reali del modello importato. Stesso canale
-                // FeatureEggHidden → EggCapturedInCity del bridge Android.
-                g.GrantCompanionEgg("stadio-ingresso-kcisa", "Uovo all'ingresso dello stadio",
-                    s.Center + new Vector3(53f, 0.6f, -6f), "stadio→ingresso KCISA");
-                g.GrantCompanionEgg("stadio-tribuna-kcisa", "Uovo in tribuna",
-                    s.Center + new Vector3(-22.8f, 0.6f, 22.2f), "stadio→tribuna KCISA");
-                // Riflesso uova della visita guidata da Android: il gol e'
-                // nel centro del campo reale, posizione registrata.
-                g.GrantCompanionEgg("stadio-gol-kcisa", "Uovo del gol a Zaccheria",
-                    s.Center + new Vector3(0f, 0.6f, 0f), "stadio→centro campo KCISA");
+                // Riflesso uova dello stadio di calcio: ingresso, tribuna e
+                // centro campo, posizioni reali del nuovo impianto. Stesso
+                // canale FeatureEggHidden → EggCapturedInCity del bridge Android.
+                g.GrantCompanionEgg("stadio-ingresso", "Uovo all'ingresso dello stadio",
+                    s.Center + new Vector3(44f, 0.6f, 62f), "stadio→ingresso");
+                g.GrantCompanionEgg("stadio-tribuna", "Uovo in tribuna ovest",
+                    s.Center + new Vector3(-36.6f, 1.5f, 0f), "stadio→tribuna ovest");
+                // Il gol e' nel centro del campo reale, posizione registrata.
+                g.GrantCompanionEgg("stadio-centro-campo", "Uovo del centro campo",
+                    s.Center + new Vector3(0f, 0.6f, 0f), "stadio→centro campo");
             }
             else
             {
