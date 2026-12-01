@@ -17,7 +17,7 @@ namespace City.Interior.Living
     /// geo/graph cambia e TileClient.CacheVersion resta 5. I modelli sono
     /// istanziati nel solo Floor_0, senza collider (il giocatore in terza
     /// persona deve poter passare) e con materiali convertiti a URP/Lit una
-    /// tantum da VenueMaterials.Apply, come per lo stadio KCISA.
+    /// tantum da VenueMaterials.Apply, come per lo stadio di calcio.
     ///
     /// Riflesso della caccia alle uova (Mandato): alcuni oggetti portano nomi
     /// già riconosciuti da ContainerEgg ("Frigo...", "Cassetto...",

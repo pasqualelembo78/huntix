@@ -168,7 +168,7 @@ namespace City.Interior.Living
         /// <summary> Istanza un modello Store senza collider (il giocatore in
         /// terza persona deve poter passare) e con materiali convertiti a
         /// URP/Lit: i tre asset dichiarano il Built-in,_non_ URP. La conversione
-        /// e' condivisa e una tantum, come per lo stadio KCISA.</summary>
+        /// e' condivisa e una tantum, come per lo stadio di calcio.</summary>
         public static GameObject PlaceModel(GameObject prefab, Transform parent,
             string name, Vector3 pos, Quaternion rot, Vector3 scale, bool worldSpace)
         {
