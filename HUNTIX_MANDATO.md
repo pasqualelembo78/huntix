@@ -341,3 +341,28 @@ cancellare asset, sorgenti o dati di gioco e non modifica la REGOLA
 OBBLIGATORIA DI CONSERVAZIONE del §7 né il Riflesso della caccia alle uova
 del §4. Ogni eventuale nuovo flusso di build dovrà comunque conservare il
 ponte Unity ↔ Android e il riflesso uova delle feature coinvolte.
+
+## 15 · Motore grafico Unreal Engine — migrazione autorizzata (01/12/2026)
+
+Il proprietario ha autorizzato la **migrazione completa del motore grafico**
+da Unity a **Unreal Engine 5**, conservando Android come piattaforma nativa
+di profilo, UI, inventario e missioni.
+
+1. Il nuovo progetto Unreal risiede in `unreal/`. `unity-project/`, `app/`,
+   `backend/` e tutti i dati restano **intatti**: la regola di conservazione
+   del §7 vale anche durante la migrazione. Nessun sistema Unity viene
+   eliminato o disattivato senza nuova conferma esplicita del proprietario.
+2. Il ponte obbligatorio del §3 diventa **Unreal ↔ Android**, con gli stessi
+   eventi e payload (`FeatureEggHidden`, `EggCapturedInCity`,
+   `ActivityLogEvent`, snapshot profilo): Android continua a ricevere tutto
+   tramite `Bridge.onUnityMessage`, senza conoscere il motore grafico.
+3. Ogni nuova feature Unreal deve rispettare il **Riflesso della caccia alle
+   uova** (§4): uova con luogo testuale, coordinate, timestamp, rarità unica
+   a 5 livelli (§6) e registrazione nel profilo Android via bridge.
+4. L'Editor Unity può essere disinstallato per liberare spazio di build, ma
+   i sorgenti e gli asset di `unity-project/` restano nella fotografia sana
+   del repository e sono ripristinabili in ogni momento.
+5. La migrazione procede per sistemi, in ordine di dipendenza, con verifiche
+   equivalenti a quelle attuali (compilazione, test, build Android firmato).
+   Il passaggio definitivo allo stack Unreal richiede la verifica finale del
+   bridge e delle uova su dispositivo reale.
