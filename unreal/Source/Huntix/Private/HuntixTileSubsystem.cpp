@@ -107,6 +107,11 @@ void UHuntixTileSubsystem::SetTileServerBaseUrl(const FString& Url)
 	if (!Url.IsEmpty()) ServerUrl = Url;
 }
 
+bool UHuntixTileSubsystem::IsTileLoaded(double Lat, double Lng) const
+{
+	return LoadedTiles.Contains(HuntixGeo::TileKey(Lat, Lng));
+}
+
 FString UHuntixTileSubsystem::CacheFilePath(const FString& Key) const
 {
 	return FPaths::Combine(CacheDirectory,

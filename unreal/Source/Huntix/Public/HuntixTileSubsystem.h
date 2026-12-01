@@ -37,6 +37,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Tile")
 	void SetTileServerBaseUrl(const FString& Url);
 
+	/** True se la tile che contiene la coordinata e' gia' in memoria. */
+	UFUNCTION(BlueprintPure, Category = "Huntix|Tile")
+	bool IsTileLoaded(double Lat, double Lng) const;
+
 	/**
 	 * Carica le tile attorno a una coordinata. RadiusTiles=1 => 3x3 tile.
 	 * Cache-first: la rete viene usata solo per i file mancanti.

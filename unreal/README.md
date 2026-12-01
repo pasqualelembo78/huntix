@@ -17,7 +17,9 @@ con uova posizionali nei POI e nei quartieri. Il progetto **compila e si avvia**
 con Unreal Engine 5.4.4 (CL 35576357): la mappa
 `/Game/Huntix/Maps/HuntixStadium` è creata e il `AHuntixWorldBuilder` genera
 strade, edifici, parchi e alberi OSM sui chunk attorno allo stadio (raggio
-configurabile, default 5x5 km).
+configurabile, default 5x5 km). Lo streaming segue il chunk del giocatore:
+quando cambia chunk la fascia viene ricostruita, i chunk fuori raggio vengono
+scaricati e, se serve, vengono ricaricate le tile OSM dell'area (cache-first).
 
 ## Struttura
 
@@ -33,8 +35,15 @@ configurabile, default 5x5 km).
 | `Source/Huntix/Public/HuntixGeo.h` | griglia IT, conversioni e cache v5 (uguali a Unity) |
 | `Source/Huntix/Private/HuntixTileSubsystem.cpp` | client tile/POI: HTTP, cache, progresso, uova POI |
 | `Source/Huntix/Private/HuntixChunkSubsystem.cpp` | indice chunk 1 km, statistiche e uova di quartiere |
-| `Source/Huntix/Private/HuntixWorldBuilder.cpp` | geometria OSM dei chunk: strade, edifici, parchi, alberi |
+| `Source/Huntix/Private/HuntixWorldBuilder.cpp` | geometria e streaming OSM dei chunk: strade, edifici, parchi, alberi |
 | `Source/Huntix/Android/java/.../UnrealBridge.java` | shim Android verso `Bridge.kt` |
+
+## Comandi di debug del mondo
+
+- `Huntix.StreamToChunk <I> <J>` (console): ricostruisce la fascia attorno al
+  chunk indicato, utile per provare lo streaming senza spostare il pawn.
+- `-HuntixStreamingTest` (riga di comando): dopo il primo build sposta il
+  centro di due chunk e verifica nei log caricamento/scaricamento.
 
 ## Contratto del bridge (invariato rispetto a Unity)
 
@@ -79,10 +88,12 @@ Anche queste passano dai canali canonici `FeatureEggHidden` /
 2. ~~Creare `/Game/Huntix/Maps/HuntixStadium`~~ **Fatto**: mappa creata,
    avviata in headless e collegata al `AHuntixGameMode`.
 3. ~~Geometria dei chunk~~ **Fatto (prima versione)**: strade, edifici, parchi
-   e alberi OSM generati da `AHuntixWorldBuilder` nel raggio configurato
-   attorno all'origine. **Da fare**: raffinare la geometria (tetti, altezze
-   reali, DEM) → traffico → interni → eventi sportivi → AR indoor. Ogni
-   portazione mantiene il bridge e il riflesso uova.
+   e alberi OSM generati da `AHuntixWorldBuilder` nel raggio configurato.
+   ~~Streaming~~ **Fatto**: il centro segue il chunk del giocatore, la fascia
+   viene ricostruita, i chunk lontani vengono scaricati e le tile mancanti
+   ricaricate su richiesta. **Da fare**: raffinare la geometria (tetti,
+   altezze reali, DEM) → traffico → interni → eventi sportivi → AR indoor.
+   Ogni portazione mantiene il bridge e il riflesso uova.
 4. Aggiornare la build Android: sostituire l'AAR Unity con l'APK/AAR Unreal,
    conservando `Bridge.kt` e `PlayerProfile` esistenti. `Bridge.kt` importa
    ancora `com.unity3d.player.UnityPlayer`: andrà scollegato solo in questa
