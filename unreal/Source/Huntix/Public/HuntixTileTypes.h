@@ -2,6 +2,40 @@
 
 #include "CoreMinimal.h"
 
+/** Punto geografico (coppia {a,o} nel wire format OSM). */
+struct FHuntixGeoPoint
+{
+	double Lat = 0.0;
+	double Lng = 0.0;
+};
+
+/** Strada con geometria e marcatori bridge/tunnel del formato geo v5. */
+struct FHuntixRoadRec
+{
+	FString Name;
+	FString Highway;
+	bool bBridge = false;
+	bool bTunnel = false;
+	TArray<FHuntixGeoPoint> Points;
+};
+
+struct FHuntixBuildingRec
+{
+	int64 Id = 0;
+	FString Type;
+	FString Name;
+	FHuntixGeoPoint Center;
+	TArray<FHuntixGeoPoint> Outline;
+};
+
+struct FHuntixParkRec
+{
+	int64 Id = 0;
+	FString Kind;
+	FString Name;
+	TArray<FHuntixGeoPoint> Polygon;
+};
+
 /** POI della geo OSM: id, tipo, nome e coordinata [lat,lng]. */
 struct FHuntixTilePoi
 {
@@ -24,7 +58,32 @@ struct FHuntixTileGeo
 	int32 Buildings = 0;
 	int32 Parks = 0;
 	bool bHasElevation = false;
+	int32 EleRows = 0;
+	int32 EleCols = 0;
+	TArray<double> Elevation;
 	TArray<FHuntixTilePoi> Pois;
+	TArray<FHuntixRoadRec> RoadShapes;
+	TArray<FHuntixBuildingRec> BuildingShapes;
+	TArray<FHuntixParkRec> ParkShapes;
+	TArray<FHuntixGeoPoint> Trees;
 
 	bool IsValid() const { return !Key.IsEmpty(); }
+
+	/** DEM bilineare sulla bbox della tile; 0 se la griglia non c'e'. */
+	double ElevationAt(double Lat, double Lng) const;
+};
+
+/** Stato aggregato di un chunk IIS 1x1 (10x10 per tile). */
+struct FHuntixChunkInfo
+{
+	int32 I = 0;
+	int32 J = 0;
+	FString TileKey;
+	int32 Roads = 0;
+	int32 Buildings = 0;
+	int32 Pois = 0;
+	int32 Trees = 0;
+	double CenterLat = 0.0;
+	double CenterLng = 0.0;
+	FString EggId;
 };

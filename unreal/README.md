@@ -12,7 +12,8 @@ tile, uova posizionali e bridge bidirezionale.
 ## Stato attuale
 
 Fondazione del progetto: modulo C++ `Huntix`, registro uova, bridge JNI,
-shim Android e **client tile/POI OSM** con cache v5 e uova posizionali nei POI.
+shim Android, **client tile/POI OSM** con cache v5 e **indice chunk IIS 1 km**,
+con uova posizionali nei POI e nei quartieri.
 **Non ancora compilato**: Unreal Engine non è installato su questa macchina
 (spazio libero insufficiente per l'installazione completa).
 
@@ -29,6 +30,7 @@ shim Android e **client tile/POI OSM** con cache v5 e uova posizionali nei POI.
 | `Source/Huntix/Private/HuntixGameMode.cpp` | scena iniziale con le 3 uova dello stadio |
 | `Source/Huntix/Public/HuntixGeo.h` | griglia IT, conversioni e cache v5 (uguali a Unity) |
 | `Source/Huntix/Private/HuntixTileSubsystem.cpp` | client tile/POI: HTTP, cache, progresso, uova POI |
+| `Source/Huntix/Private/HuntixChunkSubsystem.cpp` | indice chunk 1 km, statistiche e uova di quartiere |
 | `Source/Huntix/Android/java/.../UnrealBridge.java` | shim Android verso `Bridge.kt` |
 
 ## Contratto del bridge (invariato rispetto a Unity)

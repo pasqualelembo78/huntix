@@ -1,4 +1,5 @@
 #include "HuntixGeo.h"
+#include "HuntixTileTypes.h"
 
 const TCHAR* HuntixGeo::TileServerBaseUrl()
 {
@@ -70,4 +71,25 @@ void HuntixGeo::ToGeo(const FVector& Local, double RefLat, double RefLng,
 	const double CosLat = FMath::Max(0.01,
 		FMath::Cos(FMath::DegreesToRadians(OutLat)));
 	OutLng = RefLng + static_cast<double>(Local.X) / (MetersPerDegLonBase * CosLat);
+}
+
+double FHuntixTileGeo::ElevationAt(double Lat, double Lng) const
+{
+	// Tile senza ele = piatta: nessun proxy dalle altezze degli edifici.
+	if (EleRows < 2 || EleCols < 2 ||
+		Elevation.Num() != EleRows * EleCols) return 0.0;
+	if (Lat < LatMin || Lat > LatMax || Lng < LngMin || Lng > LngMax) return 0.0;
+
+	const double FR = (Lat - LatMin) / (LatMax - LatMin) * (EleRows - 1);
+	const double FC = (Lng - LngMin) / (LngMax - LngMin) * (EleCols - 1);
+	const int32 R = FMath::Clamp(FMath::FloorToInt(FR), 0, EleRows - 2);
+	const int32 C = FMath::Clamp(FMath::FloorToInt(FC), 0, EleCols - 2);
+	const double TR = FR - R;
+	const double TC = FC - C;
+
+	const double V00 = Elevation[R * EleCols + C];
+	const double V01 = Elevation[R * EleCols + C + 1];
+	const double V10 = Elevation[(R + 1) * EleCols + C];
+	const double V11 = Elevation[(R + 1) * EleCols + C + 1];
+	return FMath::Lerp(FMath::Lerp(V00, V01, TC), FMath::Lerp(V10, V11, TC), TR);
 }

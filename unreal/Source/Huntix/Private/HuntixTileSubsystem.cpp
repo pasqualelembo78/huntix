@@ -2,6 +2,7 @@
 
 #include "Huntix.h"
 #include "HuntixAndroidBridge.h"
+#include "HuntixChunkSubsystem.h"
 #include "HuntixEggActor.h"
 #include "HuntixEggSubsystem.h"
 #include "HuntixGeo.h"
@@ -60,6 +61,27 @@ namespace
 		if (!Object->TryGetStringField(Field, Text)) return false;
 		Out = FCString::Atod(*Text);
 		return true;
+	}
+
+	bool ReadGeoPoint(const TSharedPtr<FJsonValue>& Value, FHuntixGeoPoint& Out)
+	{
+		if (!Value.IsValid()) return false;
+		const TSharedPtr<FJsonObject> Obj = Value->AsObject();
+		if (!Obj.IsValid()) return false;
+		return Obj->TryGetNumberField(TEXT("a"), Out.Lat) &&
+			Obj->TryGetNumberField(TEXT("o"), Out.Lng);
+	}
+
+	void ReadPoints(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field,
+		TArray<FHuntixGeoPoint>& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (!Object->TryGetArrayField(Field, Values) || Values == nullptr) return;
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			FHuntixGeoPoint Point;
+			if (ReadGeoPoint(Value, Point)) Out.Add(Point);
+		}
 	}
 }
 
@@ -132,6 +154,7 @@ void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 	}
 
 	LoadedTiles.Reset();
+	LoadedGeos.Reset();
 	TotalBytes = 0;
 	EggsRegisteredThisBatch = 0;
 	PendingTiles = ExpectedTiles = Keys.Num();
@@ -202,6 +225,7 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 	if (Geo.IsValid())
 	{
 		LoadedTiles.Add(Key);
+		LoadedGeos.Add(Geo);
 		RegisterPoiEggs(Geo);
 	}
 
@@ -214,7 +238,14 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 	if (PendingTiles <= 0 && !bCityReadySent)
 	{
 		bCityReadySent = true;
-		ReportProgress(TEXT("Costruzione"), 90, TEXT("Uova POI"));
+		ReportProgress(TEXT("Costruzione"), 90, TEXT("Chunk e uova POI"));
+
+		UWorld* World = FindGameWorld();
+		UGameInstance* GameInstance = World != nullptr ? World->GetGameInstance() : nullptr;
+		UHuntixChunkSubsystem* Chunks = GameInstance != nullptr
+			? GameInstance->GetSubsystem<UHuntixChunkSubsystem>() : nullptr;
+		if (Chunks != nullptr) Chunks->RebuildFromTiles();
+
 		SendPlayerPosition(CenterLat, CenterLng);
 		FHuntixAndroidBridge::SendToAndroid(TEXT("CityReady"), TEXT("{}"));
 		UE_LOG(LogHuntix, Log,
@@ -272,6 +303,96 @@ bool UHuntixTileSubsystem::ParseGeo(const FString& Json, FHuntixTileGeo& Out) co
 			}
 		}
 	}
+	// Geometria completa: strade, edifici, aree verdi, alberi e griglia DEM.
+	const TArray<TSharedPtr<FJsonValue>>* RoadValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("roads"), RoadValues) && RoadValues != nullptr)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *RoadValues)
+		{
+			if (!Value.IsValid()) continue;
+			const TSharedPtr<FJsonObject> Item = Value->AsObject();
+			if (!Item.IsValid()) continue;
+
+			FHuntixRoadRec Road;
+			Item->TryGetStringField(TEXT("nm"), Road.Name);
+			Item->TryGetStringField(TEXT("hw"), Road.Highway);
+			Item->TryGetBoolField(TEXT("br"), Road.bBridge);
+			Item->TryGetBoolField(TEXT("tu"), Road.bTunnel);
+			ReadPoints(Item, TEXT("pts"), Road.Points);
+			if (Road.Points.Num() > 0) Out.RoadShapes.Add(Road);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* BuildingValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("buildings"), BuildingValues) && BuildingValues != nullptr)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *BuildingValues)
+		{
+			if (!Value.IsValid()) continue;
+			const TSharedPtr<FJsonObject> Item = Value->AsObject();
+			if (!Item.IsValid()) continue;
+
+			FHuntixBuildingRec Building;
+			double Id = 0.0;
+			Item->TryGetNumberField(TEXT("id"), Id);
+			Building.Id = static_cast<int64>(Id);
+			Item->TryGetStringField(TEXT("t"), Building.Type);
+			Item->TryGetStringField(TEXT("nm"), Building.Name);
+
+			const TArray<TSharedPtr<FJsonValue>>* Center = nullptr;
+			if (Item->TryGetArrayField(TEXT("c"), Center) && Center != nullptr && Center->Num() >= 2)
+			{
+				Building.Center.Lat = (*Center)[0]->AsNumber();
+				Building.Center.Lng = (*Center)[1]->AsNumber();
+			}
+			ReadPoints(Item, TEXT("pts"), Building.Outline);
+			Out.BuildingShapes.Add(Building);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* ParkValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("parks"), ParkValues) && ParkValues != nullptr)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *ParkValues)
+		{
+			if (!Value.IsValid()) continue;
+			const TSharedPtr<FJsonObject> Item = Value->AsObject();
+			if (!Item.IsValid()) continue;
+
+			FHuntixParkRec Park;
+			double Id = 0.0;
+			Item->TryGetNumberField(TEXT("id"), Id);
+			Park.Id = static_cast<int64>(Id);
+			Item->TryGetStringField(TEXT("kd"), Park.Kind);
+			Item->TryGetStringField(TEXT("nm"), Park.Name);
+			ReadPoints(Item, TEXT("poly"), Park.Polygon);
+			Out.ParkShapes.Add(Park);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* TreeValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("trees"), TreeValues) && TreeValues != nullptr)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *TreeValues)
+		{
+			FHuntixGeoPoint Point;
+			if (ReadGeoPoint(Value, Point)) Out.Trees.Add(Point);
+		}
+	}
+
+	double Rows = 0.0;
+	double Cols = 0.0;
+	if (Root->TryGetNumberField(TEXT("ele_nrow"), Rows)) Out.EleRows = static_cast<int32>(Rows);
+	if (Root->TryGetNumberField(TEXT("ele_ncol"), Cols)) Out.EleCols = static_cast<int32>(Cols);
+	const TArray<TSharedPtr<FJsonValue>>* ElevationValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("ele"), ElevationValues) && ElevationValues != nullptr)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *ElevationValues)
+		{
+			if (Value.IsValid()) Out.Elevation.Add(Value->AsNumber());
+		}
+	}
+
 	return Out.IsValid();
 }
 

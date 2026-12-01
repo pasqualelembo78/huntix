@@ -45,6 +45,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Huntix|Tile")
 	int64 GetTotalBytes() const { return TotalBytes; }
 
+	/** Geometria completa delle tile caricata (per il builder dei chunk). */
+	const TArray<FHuntixTileGeo>& GetLoadedGeos() const { return LoadedGeos; }
+	double GetRefLat() const { return RefLat; }
+	double GetRefLng() const { return RefLng; }
+
 private:
 	void RequestTile(const FString& Key, int32 BatchId);
 	void OnTileReady(const FString& Key, const FString& Json,
@@ -70,4 +75,5 @@ private:
 	int64 TotalBytes = 0;
 	bool bCityReadySent = false;
 	TArray<FString> LoadedTiles;
+	TArray<FHuntixTileGeo> LoadedGeos;
 };
