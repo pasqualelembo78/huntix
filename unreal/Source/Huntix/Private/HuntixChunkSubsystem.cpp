@@ -124,11 +124,11 @@ void UHuntixChunkSubsystem::RebuildFromTiles()
 		{
 			Sorted.Add(&Pair.Value);
 		}
-		Sorted.Sort([](const FHuntixChunkInfo* A, const FHuntixChunkInfo* B)
+		Sorted.Sort([](const FHuntixChunkInfo& A, const FHuntixChunkInfo& B)
 		{
-			if (A->Pois != B->Pois) return A->Pois > B->Pois;
-			if (A->I != B->I) return A->I < B->I;
-			return A->J < B->J;
+			if (A.Pois != B.Pois) return A.Pois > B.Pois;
+			if (A.I != B.I) return A.I < B.I;
+			return A.J < B.J;
 		});
 
 		for (int32 Index = 0; Index < FMath::Min(8, Sorted.Num()); ++Index)
