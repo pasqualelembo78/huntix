@@ -64,7 +64,7 @@ void AHuntixGameMode::BeginPlay()
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		AHuntixEggActor* Actor = GetWorld()->SpawnActor<AHuntixEggActor>(
 			AHuntixEggActor::StaticClass(),
-			FVector(Visual.X, Visual.Y, 100.f), FRotator::ZeroRotator, Params);
+			FVector(Visual.X * 100.f, Visual.Y * 100.f, 100.f), FRotator::ZeroRotator, Params);
 		if (Actor != nullptr)
 		{
 			Actor->Configure(Visual.Id, Visual.Label, Visual.Place, Visual.Rarity);

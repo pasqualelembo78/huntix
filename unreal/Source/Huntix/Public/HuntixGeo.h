@@ -38,6 +38,10 @@ namespace HuntixGeo
 	/** Coordinate -> metri locali: X = est, Y = nord. */
 	FVector ToLocal(double Lat, double Lng, double RefLat, double RefLng);
 
+	/** Coordinate -> unita' Unreal (cm): X = est, Y = nord, Z = altezza. */
+	FVector ToLocalUE(double Lat, double Lng, double RefLat, double RefLng,
+		double Z = 0.0);
+
 	/** metri locali -> coordinata, inverso di ToLocal. */
 	void ToGeo(const FVector& Local, double RefLat, double RefLng,
 		double& OutLat, double& OutLng);

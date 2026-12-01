@@ -442,8 +442,7 @@ void UHuntixTileSubsystem::RegisterPoiEggs(const FHuntixTileGeo& Geo)
 		Spawned++;
 
 		if (World == nullptr) continue;
-		FVector Local = HuntixGeo::ToLocal(Poi.Lat, Poi.Lng, RefLat, RefLng);
-		Local.Z = 100.f;
+		FVector Local = HuntixGeo::ToLocalUE(Poi.Lat, Poi.Lng, RefLat, RefLng, 100.0);
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride =
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

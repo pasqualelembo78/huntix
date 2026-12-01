@@ -64,6 +64,15 @@ FVector HuntixGeo::ToLocal(double Lat, double Lng, double RefLat, double RefLng)
 	return FVector(X, Y, 0.0);
 }
 
+FVector HuntixGeo::ToLocalUE(double Lat, double Lng, double RefLat,
+	double RefLng, double Z)
+{
+	FVector Local = ToLocal(Lat, Lng, RefLat, RefLng);
+	Local *= 100.0; // metri -> centimetri Unreal
+	Local.Z = Z;
+	return Local;
+}
+
 void HuntixGeo::ToGeo(const FVector& Local, double RefLat, double RefLng,
 	double& OutLat, double& OutLng)
 {

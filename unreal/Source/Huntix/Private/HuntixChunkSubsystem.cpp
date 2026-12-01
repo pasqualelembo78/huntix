@@ -149,9 +149,8 @@ void UHuntixChunkSubsystem::RebuildFromTiles()
 			EggsRegistered++;
 
 			if (World == nullptr) continue;
-			FVector Local = HuntixGeo::ToLocal(Egg.Lat, Egg.Lng,
-				Tiles->GetRefLat(), Tiles->GetRefLng());
-			Local.Z = 100.f;
+			FVector Local = HuntixGeo::ToLocalUE(Egg.Lat, Egg.Lng,
+				Tiles->GetRefLat(), Tiles->GetRefLng(), 100.0);
 			FActorSpawnParameters Params;
 			Params.SpawnCollisionHandlingOverride =
 				ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

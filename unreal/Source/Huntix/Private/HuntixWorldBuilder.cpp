@@ -156,9 +156,7 @@ FVector AHuntixWorldBuilder::ToLocal(double Lat, double Lng, float Z) const
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
 	const double RefLat = Tiles != nullptr ? Tiles->GetRefLat() : Lat;
 	const double RefLng = Tiles != nullptr ? Tiles->GetRefLng() : Lng;
-	FVector Local = HuntixGeo::ToLocal(Lat, Lng, RefLat, RefLng);
-	Local.Z = Z;
-	return Local;
+	return HuntixGeo::ToLocalUE(Lat, Lng, RefLat, RefLng, Z);
 }
 
 bool AHuntixWorldBuilder::InBuildRing(int32 I, int32 J) const
@@ -265,13 +263,13 @@ void AHuntixWorldBuilder::BuildFromTiles()
 				const FVector B = ToLocal(P1.Lat, P1.Lng, RoadZ);
 				const FVector Delta = B - A;
 				const float Length = Delta.Size2D();
-				if (Length < 20.f) continue;
+				if (Length < 100.f) continue;
 
 				const FVector Mid = (A + B) * 0.5f;
 				const float Yaw = FMath::RadiansToDegrees(
 					FMath::Atan2(Delta.Y, Delta.X));
 				const FTransform Transform(FRotator(0.f, Yaw, 0.f), Mid,
-					FVector(Length + 2.f, Width, RoadThickness));
+					FVector((Length + 2.f) * 0.01f, Width, RoadThickness));
 				Roads->AddInstance(Transform);
 				++RoadSegments;
 			}
@@ -310,7 +308,7 @@ void AHuntixWorldBuilder::BuildFromTiles()
 			const float Height = BuildingHeight(Building.Type, Building.Id);
 
 			const FTransform Transform(FRotator::ZeroRotator,
-				ToLocal(Lat, Lng, Height * 0.5f),
+				ToLocal(Lat, Lng, Height * 50.f),
 				FVector(Width, Depth, Height));
 			Buildings->AddInstance(Transform);
 			++BuildingCount;
