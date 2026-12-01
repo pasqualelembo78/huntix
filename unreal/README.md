@@ -23,7 +23,9 @@ il rettangolo minimo OSM (`d`/`r`) e ricevono un tetto. Lo streaming segue il
 chunk del giocatore: quando cambia chunk la fascia viene ricostruita, i chunk
 fuori raggio vengono scaricati e, se serve, vengono ricaricate le tile OSM
 dell'area (cache-first). Uova, `PlayerStart` e pawn vengono allineati alla
-quota DEM quando l'area è pronta.
+quota DEM quando l'area è pronta. Il traffico è deterministico per centro di
+streaming: fino a 450 veicoli istanziati sulle corsie percorribili, con
+movimento ping-pong a 20 Hz, ricostruito insieme alla fascia.
 
 ## Struttura
 
@@ -97,9 +99,11 @@ Anche queste passano dai canali canonici `FeatureEggHidden` /
    viene ricostruita, i chunk lontani vengono scaricati e le tile mancanti
    ricaricate su richiesta. ~~DEM, tetti e impronte~~ **Fatto**: mesh del
    terreno DEM per tile, geometria alla quota reale, rettangolo minimo OSM
-   ruotato e tetto per edificio. **Da fare**: altezze da `building:levels`
-   (non presenti nella cache v5) → traffico → interni → eventi sportivi →
-   AR indoor. Ogni portazione mantiene il bridge e il riflesso uova.
+   ruotato e tetto per edificio. ~~Traffico~~ **Fatto**: veicoli deterministici
+   sulle corsie percorribili, aggiornati a 20 Hz e ricostruiti con lo streaming.
+   **Da fare**: altezze da `building:levels` (non presenti nella cache v5) →
+   interni → eventi sportivi → AR indoor. Ogni portazione mantiene il bridge e
+   il riflesso uova.
 4. Aggiornare la build Android: sostituire l'AAR Unity con l'APK/AAR Unreal,
    conservando `Bridge.kt` e `PlayerProfile` esistenti. `Bridge.kt` importa
    ancora `com.unity3d.player.UnityPlayer`: andrà scollegato solo in questa

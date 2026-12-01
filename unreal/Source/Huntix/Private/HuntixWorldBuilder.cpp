@@ -32,7 +32,8 @@ namespace
 
 AHuntixWorldBuilder::AHuntixWorldBuilder()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.f;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
@@ -59,6 +60,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Roofs = MakeISM(TEXT("Roofs"));
 	Parks = MakeISM(TEXT("Parks"));
 	Trees = MakeISM(TEXT("Trees"));
+	Vehicles = MakeISM(TEXT("Vehicles"));
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -70,6 +72,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		Buildings->SetStaticMesh(CubeMesh.Object);
 		Roofs->SetStaticMesh(CubeMesh.Object);
 		Parks->SetStaticMesh(CubeMesh.Object);
+		Vehicles->SetStaticMesh(CubeMesh.Object);
 	}
 	if (ConeMesh.Succeeded()) Trees->SetStaticMesh(ConeMesh.Object);
 }
@@ -181,20 +184,26 @@ void AHuntixWorldBuilder::SetupMaterials()
 	MakeColor(ParkMaterial, FLinearColor(0.10f, 0.42f, 0.12f));
 	MakeColor(TreeMaterial, FLinearColor(0.05f, 0.28f, 0.06f));
 	MakeColor(TerrainMaterial, FLinearColor(0.16f, 0.20f, 0.13f));
+	MakeColor(VehicleMaterial, FLinearColor(0.65f, 0.18f, 0.12f));
 
 	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
 	if (BuildingMaterial != nullptr) Buildings->SetMaterial(0, BuildingMaterial);
 	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
 	if (TreeMaterial != nullptr) Trees->SetMaterial(0, TreeMaterial);
+	if (VehicleMaterial != nullptr) Vehicles->SetMaterial(0, VehicleMaterial);
 }
 
 void AHuntixWorldBuilder::ClearInstances()
 {
 	if (Terrain != nullptr) Terrain->ClearAllMeshSections();
 
+	TrafficLanes.Reset();
+	TrafficVehicles.Reset();
+
 	UInstancedStaticMeshComponent* Components[] =
-		{ Roads.Get(), Buildings.Get(), Roofs.Get(), Parks.Get(), Trees.Get() };
+		{ Roads.Get(), Buildings.Get(), Roofs.Get(), Parks.Get(), Trees.Get(),
+		  Vehicles.Get() };
 	for (UInstancedStaticMeshComponent* ISM : Components)
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
@@ -253,6 +262,149 @@ float AHuntixWorldBuilder::RoadWidth(const FString& Highway) const
 	if (Highway.Contains(TEXT("footway")) || Highway.Contains(TEXT("path")))
 		return 2.5f;
 	return 5.f;
+}
+
+bool AHuntixWorldBuilder::IsDrivableRoad(const FString& Highway)
+{
+	return Highway.Contains(TEXT("motorway")) ||
+		Highway.Contains(TEXT("trunk")) ||
+		Highway.Contains(TEXT("primary")) ||
+		Highway.Contains(TEXT("secondary")) ||
+		Highway.Contains(TEXT("tertiary")) ||
+		Highway.Contains(TEXT("unclassified")) ||
+		Highway.Contains(TEXT("residential")) ||
+		Highway.Contains(TEXT("service")) ||
+		Highway.Contains(TEXT("living_street"));
+}
+
+void AHuntixWorldBuilder::SeedTraffic(TArray<TArray<FVector>>& Lanes)
+{
+	if (Lanes.Num() == 0) return;
+
+	FRandomStream Random(
+		CenterI * 73856093 ^ CenterJ * 19349663);
+	for (int32 Index = Lanes.Num() - 1; Index > 0; --Index)
+	{
+		Lanes.Swap(Index, Random.RandRange(0, Index));
+	}
+
+	constexpr int32 MaxVehicles = 450;
+	constexpr float MinLaneLength = 3000.f;
+
+	for (const TArray<FVector>& LanePoints : Lanes)
+	{
+		if (TrafficVehicles.Num() >= MaxVehicles) break;
+		if (LanePoints.Num() < 2) continue;
+
+		FTrafficLane Lane;
+		Lane.Points = LanePoints;
+		Lane.Cumulative.Add(0.f);
+		for (int32 Index = 1; Index < Lane.Points.Num(); ++Index)
+		{
+			Lane.Length += FVector::Dist2D(
+				Lane.Points[Index - 1], Lane.Points[Index]);
+			Lane.Cumulative.Add(Lane.Length);
+		}
+		if (Lane.Length < MinLaneLength) continue;
+
+		const int32 LaneIndex = TrafficLanes.Add(MoveTemp(Lane));
+		const FTrafficLane& Stored = TrafficLanes[LaneIndex];
+
+		int32 VehiclesPerLane = 1;
+		if (Stored.Length > 20000.f) VehiclesPerLane = 2;
+		if (Stored.Length > 50000.f) VehiclesPerLane = 3;
+
+		for (int32 Slot = 0; Slot < VehiclesPerLane; ++Slot)
+		{
+			if (TrafficVehicles.Num() >= MaxVehicles) break;
+
+			FTrafficVehicle Vehicle;
+			Vehicle.LaneIndex = LaneIndex;
+			Vehicle.Distance = Random.FRandRange(0.f, Stored.Length);
+			Vehicle.Speed = Random.FRandRange(700.f, 1600.f);
+			Vehicle.Direction = Random.RandRange(0, 1) == 0 ? 1 : -1;
+			Vehicle.InstanceIndex =
+				Vehicles->AddInstance(TrafficTransform(Vehicle));
+			TrafficVehicles.Add(Vehicle);
+		}
+	}
+
+	UE_LOG(LogHuntix, Log,
+		TEXT("Traffico Unreal: %d veicoli su %d percorsi."),
+		TrafficVehicles.Num(), TrafficLanes.Num());
+}
+
+FTransform AHuntixWorldBuilder::TrafficTransform(
+	const FTrafficVehicle& Vehicle) const
+{
+	if (!TrafficLanes.IsValidIndex(Vehicle.LaneIndex)) return FTransform::Identity;
+
+	const FTrafficLane& Lane = TrafficLanes[Vehicle.LaneIndex];
+	if (Lane.Points.Num() < 2 || Lane.Cumulative.Num() != Lane.Points.Num())
+	{
+		return FTransform::Identity;
+	}
+
+	const float Distance = FMath::Clamp(Vehicle.Distance, 0.f, Lane.Length);
+	int32 Segment = 0;
+	while (Segment + 2 < Lane.Cumulative.Num() &&
+		Lane.Cumulative[Segment + 1] < Distance)
+	{
+		++Segment;
+	}
+
+	const float SegmentStart = Lane.Cumulative[Segment];
+	const float SegmentLength = Lane.Cumulative[Segment + 1] - SegmentStart;
+	const float Alpha = SegmentLength > KINDA_SMALL_NUMBER
+		? (Distance - SegmentStart) / SegmentLength : 0.f;
+	FVector Point = FMath::Lerp(
+		Lane.Points[Segment], Lane.Points[Segment + 1], Alpha);
+	FVector Direction = Lane.Points[Segment + 1] - Lane.Points[Segment];
+	if (Vehicle.Direction < 0) Direction = -Direction;
+	Direction.Z = 0.f;
+	const float Yaw = FMath::RadiansToDegrees(
+		FMath::Atan2(Direction.Y, Direction.X));
+	Point.Z += 75.f; // centro del veicolo sopra la superficie stradale
+
+	return FTransform(FRotator(0.f, Yaw, 0.f), Point,
+		FVector(4.5f, 1.8f, 1.5f));
+}
+
+void AHuntixWorldBuilder::UpdateTraffic(float DeltaSeconds)
+{
+	if (TrafficVehicles.Num() == 0 || Vehicles == nullptr) return;
+
+	TrafficAccumulator += FMath::Min(DeltaSeconds, 0.25f);
+	if (TrafficAccumulator < 0.05f) return;
+	const float Step = TrafficAccumulator;
+	TrafficAccumulator = 0.f;
+
+	for (FTrafficVehicle& Vehicle : TrafficVehicles)
+	{
+		if (!TrafficLanes.IsValidIndex(Vehicle.LaneIndex)) continue;
+		const FTrafficLane& Lane = TrafficLanes[Vehicle.LaneIndex];
+
+		Vehicle.Distance += Vehicle.Direction * Vehicle.Speed * Step;
+		if (Vehicle.Distance >= Lane.Length)
+		{
+			Vehicle.Distance = Lane.Length;
+			Vehicle.Direction = -1;
+		}
+		else if (Vehicle.Distance <= 0.f)
+		{
+			Vehicle.Distance = 0.f;
+			Vehicle.Direction = 1;
+		}
+
+		Vehicles->UpdateInstanceTransform(Vehicle.InstanceIndex,
+			TrafficTransform(Vehicle), true, false, true);
+	}
+}
+
+void AHuntixWorldBuilder::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	UpdateTraffic(DeltaSeconds);
 }
 
 void AHuntixWorldBuilder::BuildFromTiles()
@@ -406,12 +558,15 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	int32 RoofCount = 0;
 	int32 ParkCount = 0;
 	int32 TreeCount = 0;
+	TArray<TArray<FVector>> TrafficCandidates;
 
 	for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
 	{
 		for (const FHuntixRoadRec& Road : Geo.RoadShapes)
 		{
 			const float Width = RoadWidth(Road.Highway);
+			const bool bDrivable = IsDrivableRoad(Road.Highway);
+			TArray<FVector> Lane;
 			for (int32 Index = 1; Index < Road.Points.Num(); ++Index)
 			{
 				const FHuntixGeoPoint& P0 = Road.Points[Index - 1];
@@ -420,24 +575,41 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				int32 J = 0;
 				HuntixGeo::ChunkIndex((P0.Lat + P1.Lat) * 0.5,
 					(P0.Lng + P1.Lng) * 0.5, I, J);
-				if (!InBuildRing(I, J)) continue;
+				if (!InBuildRing(I, J))
+				{
+					if (bDrivable && Lane.Num() >= 2)
+					{
+						TrafficCandidates.Add(MoveTemp(Lane));
+					}
+					Lane.Reset();
+					continue;
+				}
 
-				const FVector A = ToLocal(P0.Lat, P0.Lng, 0.f);
-				const FVector B = ToLocal(P1.Lat, P1.Lng, 0.f);
+				const FVector A = ToLocal(P0.Lat, P0.Lng,
+					ElevationAt(P0.Lat, P0.Lng) * 100.f + RoadZ);
+				const FVector B = ToLocal(P1.Lat, P1.Lng,
+					ElevationAt(P1.Lat, P1.Lng) * 100.f + RoadZ);
 				const FVector Delta = B - A;
 				const float Length = Delta.Size2D();
 				if (Length < 100.f) continue;
 
-				FVector Mid = (A + B) * 0.5f;
-				const double MidLat = (P0.Lat + P1.Lat) * 0.5;
-				const double MidLng = (P0.Lng + P1.Lng) * 0.5;
-				Mid.Z = ElevationAt(MidLat, MidLng) * 100.f + RoadZ;
+				const FVector Mid = (A + B) * 0.5f;
 				const float Yaw = FMath::RadiansToDegrees(
 					FMath::Atan2(Delta.Y, Delta.X));
 				const FTransform Transform(FRotator(0.f, Yaw, 0.f), Mid,
 					FVector((Length + 2.f) * 0.01f, Width, RoadThickness));
 				Roads->AddInstance(Transform);
 				++RoadSegments;
+
+				if (bDrivable)
+				{
+					if (Lane.Num() == 0) Lane.Add(A);
+					Lane.Add(B);
+				}
+			}
+			if (bDrivable && Lane.Num() >= 2)
+			{
+				TrafficCandidates.Add(MoveTemp(Lane));
 			}
 		}
 
@@ -549,6 +721,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			++TreeCount;
 		}
 	}
+
+	SeedTraffic(TrafficCandidates);
 
 	if (bWasBuilt && (OldI != InI || OldJ != InJ))
 	{

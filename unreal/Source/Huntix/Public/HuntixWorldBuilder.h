@@ -46,13 +46,34 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	struct FTrafficLane
+	{
+		TArray<FVector> Points;
+		TArray<float> Cumulative;
+		float Length = 0.0f;
+	};
+
+	struct FTrafficVehicle
+	{
+		int32 LaneIndex = INDEX_NONE;
+		float Distance = 0.0f;
+		float Speed = 0.0f;
+		int32 Direction = 1;
+		int32 InstanceIndex = INDEX_NONE;
+	};
+
 	void HandleTilesReady();
 	void BuildFromTiles();
 	void UpdateStreaming();
 	void RebuildAround(int32 I, int32 J);
 	bool BuildTerrainSection(const FHuntixTileGeo& Geo, int32 SectionIndex);
+	void SeedTraffic(TArray<TArray<FVector>>& Lanes);
+	void UpdateTraffic(float DeltaSeconds);
+	FTransform TrafficTransform(const FTrafficVehicle& Vehicle) const;
+	static bool IsDrivableRoad(const FString& Highway);
 	void RunStreamingSelfTest();
 	void ClearInstances();
 	void SetupMaterials();
@@ -85,6 +106,9 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UInstancedStaticMeshComponent> Trees;
 
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UInstancedStaticMeshComponent> Vehicles;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> RoadMaterial;
 
@@ -102,6 +126,13 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> TerrainMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> VehicleMaterial;
+
+	TArray<FTrafficLane> TrafficLanes;
+	TArray<FTrafficVehicle> TrafficVehicles;
+	float TrafficAccumulator = 0.0f;
 
 	bool bBuilt = false;
 	bool bHasCenter = false;
