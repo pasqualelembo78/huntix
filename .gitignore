@@ -114,3 +114,7 @@ unity-project/*.blob
 # ── Artefatti di build multi-target (generati da build_all.sh) ─
 # Sorgente e script di build restano versionati; solo gli output no.
 /build/
+
+# ── Log runtime locali (non versionare) ─────────────────────
+/log/
+/docs/huntix_log_*.txt
