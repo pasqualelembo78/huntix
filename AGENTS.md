@@ -4,17 +4,24 @@
 > **LEGGERE SEMPRE, PRIMA DI QUALSIASI RICHIESTA:** il file
 > **`HUNTIX_MANDATO.md`** (nella stessa cartella di questo file) è la
 > Costituzione del gioco: HUNTIX è una **caccia alle uova AR**, universo unico
-> Unity+Android, con **bridge bidirezionale obbligatorio** da/per Android per
-> ogni componente Unity e il **"Riflesso della caccia alle uova"** (ogni nuova
-> funzionalità va proposta con la sua integrazione uova). In caso di conflitto,
-> il Mandato prevale sul resto di questo file.
+> **Unreal Engine 5 + Android**, con **bridge bidirezionale obbligatorio**
+> da/per Android per ogni componente Unreal e il **"Riflesso della caccia alle
+> uova"** (ogni nuova funzionalità va proposta con la sua integrazione uova).
+> In caso di conflitto, il Mandato prevale sul resto di questo file.
+>
+> **Unity non è più il motore del gioco** (§15 del Mandato): `unity-project/`,
+> `unityLibrary/` e i riferimenti storici restano archivio non operativo.
 
 ## Repository
 - Root: `/root/giochi/huntix` (git). Backend preprocessing in `backend/preprocessing`,
   tile/POI server in `backend/traffic/tile_server.py`, app Android in `app/`,
-  Unity in `unity-project/`.
-- UI/messaggi in italiano. `./check.sh` in `backend/preprocessing/cscheck` (modalità
-  completa con `-define:HUNTIX_FULL`) — mai usare gli stub per il progetto Unity.
+  **motore di gioco Unreal Engine 5 in `unreal/`**. `unity-project/` è archivio
+  storico (recuperabile da `origin/unity`), non va esteso né usato come motore.
+- UI/messaggi in italiano. Check attuali: build editor Unreal
+  (`Build.sh HuntixEditor Linux Development -project=unreal/Huntix.uproject`) e
+  build Gradle Android (`:app:compileDebugJavaWithJavac` / `:app:assembleRelease`).
+  `./check.sh` in `backend/preprocessing/cscheck` è il check dei preprocessing
+  (modalità completa con `-define:HUNTIX_FULL`), non del motore grafico.
 
 ## Comandi convenzionali (frasi dell'utente → azione)
 - **"aggiorna tile italia"** (o "fai l'aggiornamento completo dei POI") → esegui:
@@ -47,10 +54,13 @@
   poi l'area Mondo (intero mondo / una nazione). Autopilota non interattivo:
   `./aggiorna_mappa.sh italia | regione <slug> | citta <nome> | mondo | nazione <slug|nome>`.
   Tutte le operazioni sono idempotenti.
-- **build_release.sh** → all'avvio, PRIMA della creazione AAR Unity, chiede
-  "Vuoi aggiornare la mappa?" (sì → `aggiorna_mappa.sh` interattivo +
-  `POST /api/tiles/cache/clear` se il server è attivo; invio → prosegue).
-  Skip per build automatiche: `SKIP_MAP_UPDATE=1`.
+- **build_release.sh** → pipeline storica del motore precedente (Unity). Il
+  flusso attuale è **`build-unreal.sh`** (default `--auto`, `--app` per l'app
+  integrata, `--install` per il device, `--shipping`, `--no-build`, `--package`).
+  `build-unreal.sh` non chiede dell'aggiornamento mappa: per quello usare
+  `aggiorna_mappa.sh` e `POST /api/tiles/cache/clear`.
+  (Storico: `build_release.sh` all'avvio, PRIMA della creazione AAR Unity,
+  chiedeva "Vuoi aggiornare la mappa?"; skip con `SKIP_MAP_UPDATE=1`.)
 - **"aggiorna nazione <slug>"** (anche "aggiorna il paese <slug>", es. germania,
   francia, spagna, austria, portogallo, usa...) → esegui l'autopilota
   `nohup ./mondo_tile.sh <slug> > /tmp/mondo_tile.log 2>&1 &`. In un colpo solo:
@@ -161,6 +171,15 @@
   viene cancellato (un `-c` su un parziale corrotto produrrebbe un dump inutilizzabile).
   Nome PBF sorgente canonico: `data/<paese>-latest.osm.pbf` (`Ctx.pbf("latest.osm")`).
 ## Vincoli del mondo OSM lato client (le trappole che hanno rotto il ramo `altitudine`)
+
+> **STORICO — motore precedente (Unity), archiviato.** Questa sezione descrive
+> classi del vecchio client (`CityChunkedWorld`, `TerrainChunk`, …) e resta come
+> memoria dei bug: i principi (mai l'hit più alto, niente proxy altimetrici,
+> passo mesh coerente col DEM, collider solo vicino, mondo che non finisce) vanno
+> riletti in chiave Unreal quando si tocca altitudine/terreno/spawn in
+> `unreal/Source/Huntix`. Non è una guida al codice Unity, che non è più
+> operativo.
+
 Regole non negoziabili emerse dal confronto `origin/unity` (funzionante, mondo
 piatto) vs `origin/altitudine` (DEM, "player sospeso/sprofondato"). **Ogni volta
 che si tocca altitudine, terreno o spawn, rileggere questa sezione.**
@@ -205,6 +224,13 @@ che si tocca altitudine, terreno o spawn, rileggere questa sezione.**
    `Flat`; i chunk senza `ele` restano piatti in ogni modalità.
 
 ## Costi di rendering/fisica: cosa è cambiato rispetto al ramo `unity`
+
+> **STORICO — motore precedente (Unity), archiviato.** Le misure e i nomi sotto
+> riguardano il vecchio client Unity e servono solo come lezione di scala (kit
+> edifici, numero veicoli, decorazione per edificio sono leve sul frame rate).
+> Nel client Unreal le stesse leve vanno misurate con Unreal Insights /
+> `stat unit` prima di alzare qualunque valore.
+
 Il ramo `unity` girava senza lag. Tre differenze misurabili spiegano la
 regressione; due sono già corrette nel codice, la terza è una **decisione di
 prodotto** e va presa di proposito.
