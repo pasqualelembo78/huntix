@@ -37,9 +37,12 @@ object Bridge {
         intent.putExtra(BridgeActivity.EXTRA_SPAWN_LAT, worldPrefs.getFloat("spawnLat", 0f))
         intent.putExtra(BridgeActivity.EXTRA_SPAWN_LNG, worldPrefs.getFloat("spawnLng", 0f))
         // StoreUnityBridge e' il proprietario del valore scritto da Unity; nel
-        // processo app legge le stesse prefs senza passare dal Binder.
-        val tileDir = StoreUnityBridge.getSharedPreference("tile_cache_dir")
-        if (tileDir.isNotEmpty()) intent.putExtra(BridgeActivity.EXTRA_TILE_CACHE_DIR, tileDir)
+        // processo app legge le stesse prefs senza passare dal Binder. Per
+        // Unreal serve comunque la cartella REALE del preloader (filesDir/
+        // huntix_tiles): cosi' i file .v6.geo.json gia' scaricati da Android
+        // vengono riusati invece di riscaricarli nella cache di default UE.
+        val tileDir = CityTilePreloader.cacheDir(appCtx).absolutePath
+        intent.putExtra(BridgeActivity.EXTRA_TILE_CACHE_DIR, tileDir)
 
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)

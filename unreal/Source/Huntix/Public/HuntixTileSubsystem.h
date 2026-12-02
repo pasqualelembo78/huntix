@@ -7,7 +7,7 @@
 
 /**
  * Client tile/POI Unreal: scarica le geo OSM dallo stesso tile server di Unity,
- * le cache su disco con lo stesso schema v5 e genera uova posizionali nei POI.
+ * le cache su disco con lo schema v6 e genera uova posizionali nei POI.
  *
  * Riflesso della caccia alle uova (Mandato §4): ogni tile caricata registra
  * uova con id stabile, luogo e coordinate, e le notifica via bridge Android.

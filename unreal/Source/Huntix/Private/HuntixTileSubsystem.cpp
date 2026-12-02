@@ -92,7 +92,8 @@ void UHuntixTileSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		TEXT("huntix_tiles"));
 	ServerUrl = HuntixGeo::TileServerBaseUrl();
 	UE_LOG(LogHuntix, Log,
-		TEXT("Client tile Unreal pronto (cache v5, %s)."), *ServerUrl);
+		TEXT("Client tile Unreal pronto (cache v%d, %s)."),
+		HuntixGeo::TileCacheVersion, *ServerUrl);
 }
 
 void UHuntixTileSubsystem::SetCacheDirectory(const FString& Directory)

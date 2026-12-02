@@ -2660,32 +2660,53 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 		{
 			Intent intent = getIntent();
 			if (intent == null) return;
+
+			// ORDINE IMPORTANTE: PlayerPosition fa partire LoadArea nel client
+			// Unreal, quindi prima devono essere arrivate l'origine e la cache
+			// dir (altrimenti le tile finiscono nella cartella di default e il
+			// preload di CityTilePreloader non viene riusato).
 			float lat = intent.getFloatExtra("unity_spawn_lat", 0f);
 			float lng = intent.getFloatExtra("unity_spawn_lng", 0f);
+			JSONObject origin = null;
 			if (lat != 0f && lng != 0f)
 			{
-				JSONObject origin = new JSONObject();
+				origin = new JSONObject();
 				origin.put("lat", lat);
 				origin.put("lng", lng);
 				com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal("GeoOrigin", origin.toString());
-				com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal("PlayerPosition", origin.toString());
 			}
+
 			String tileDir = intent.getStringExtra("unity_tile_cache_dir");
-			if (tileDir != null && !tileDir.isEmpty())
+			if (tileDir == null || tileDir.isEmpty())
 			{
-				JSONObject tile = new JSONObject();
-				tile.put("path", tileDir);
-				com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal("TileCacheDir", tile.toString());
+				// Stessa cartella in cui scrive CityTilePreloader (filesDir/huntix_tiles).
+				tileDir = new java.io.File(getFilesDir(), "huntix_tiles").getAbsolutePath();
 			}
+			JSONObject tile = new JSONObject();
+			tile.put("path", tileDir);
+			com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal("TileCacheDir", tile.toString());
+
 			String mode = intent.getStringExtra("unity_mode");
 			if (mode != null && !mode.isEmpty())
 			{
 				JSONObject modeJson = new JSONObject();
 				modeJson.put("action", "setMode");
 				modeJson.put("mode", mode);
+				if (lat != 0f && lng != 0f)
+				{
+					modeJson.put("spawnLat", lat);
+					modeJson.put("spawnLng", lng);
+				}
+				modeJson.put("tileCacheDir", tileDir);
 				com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal("setMode", modeJson.toString());
 				if ("miacitta".equals(mode)) showCityLoading();
 			}
+
+			if (origin != null)
+			{
+				com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal("PlayerPosition", origin.toString());
+			}
+
 			sendCityStateSnapshot();
 			sendPlayerProfileSnapshot();
 		}

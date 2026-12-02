@@ -42,4 +42,6 @@ private:
 
 	bool bStadiumEggsSpawned = false;
 	bool bLandmarkSpawned = false;
+	/** Se falso il landmark viene creato ma il pedone non ci viene teletrasportato. */
+	bool bTeleportToLandmark = true;
 };

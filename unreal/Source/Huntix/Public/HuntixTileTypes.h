@@ -9,7 +9,7 @@ struct FHuntixGeoPoint
 	double Lng = 0.0;
 };
 
-/** Strada con geometria e marcatori bridge/tunnel del formato geo v5. */
+/** Strada con geometria e marcatori bridge/tunnel del formato geo v6. */
 struct FHuntixRoadRec
 {
 	FString Name;

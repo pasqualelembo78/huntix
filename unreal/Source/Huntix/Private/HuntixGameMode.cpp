@@ -186,6 +186,31 @@ void AHuntixGameMode::SpawnLandmarkBuilding()
 
 	const double RefLat = Tiles != nullptr ? Tiles->GetRefLat() : LandmarkLat;
 	const double RefLng = Tiles != nullptr ? Tiles->GetRefLng() : LandmarkLng;
+
+	// Il landmark e' un contenuto demo di Foggia: spawn e teleport hanno senso
+	// solo se il giocatore parte in zona. Per le altre citta' il mondo resta
+	// quello scelto (senza edifici di Via Silvio Pellico a 800 km di distanza).
+	if (Tiles != nullptr)
+	{
+		const double DLat = (RefLat - LandmarkLat) * 111320.0;
+		const double DLng = (RefLng - LandmarkLng) *
+			111320.0 * FMath::Cos(FMath::DegreesToRadians(RefLat));
+		const double DistanceM = FMath::Sqrt(DLat * DLat + DLng * DLng);
+		if (DistanceM > 3000.0)
+		{
+			UE_LOG(LogHuntix, Log,
+				TEXT("Landmark Foggia saltato: spawn a %.0f m dall'edificio."),
+				DistanceM);
+			bSpawnLandmarkBuilding = false;
+			return;
+		}
+		if (DistanceM > 1200.0)
+		{
+			// Troppo lontano per il teleport davanti alla porta: l'edificio
+			// resta visitabile camminando, ma non si sposta il pedone.
+			bTeleportToLandmark = false;
+		}
+	}
 	const double GroundZ = Tiles != nullptr
 		? Tiles->GetElevationAt(LandmarkLat, LandmarkLng) * 100.0
 		: 0.0;
@@ -215,7 +240,7 @@ void AHuntixGameMode::SpawnLandmarkBuilding()
 	// Mette il pedone davanti alla porta (lato sud), rivolto verso l'edificio.
 	APlayerController* Controller = World->GetFirstPlayerController();
 	APawn* Pawn = Controller != nullptr ? Controller->GetPawn() : nullptr;
-	if (Pawn != nullptr)
+	if (Pawn != nullptr && bTeleportToLandmark)
 	{
 		const FVector Spot = Location + FVector(0.f, -800.f, 150.f);
 		Pawn->TeleportTo(Spot, FRotator(0.f, 90.f, 0.f), false, true);
