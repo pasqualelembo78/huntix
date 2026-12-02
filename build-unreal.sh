@@ -383,9 +383,15 @@ if [ "$APP_BUILD" = "1" ]; then
     ./gradlew --console=auto app:assembleRelease \
         -PkeystorePropsFile="$PROPS_FILE" \
         -Dorg.gradle.jvmargs="-Xmx6144M"
+    # Gradle firma gia' l'APK di release con signingConfig: il nome cambia tra
+    # le versioni di AGP (app-release.apk vs app-release-signed.apk), quindi
+    # accettiamo entrambi invece di fallire dopo aver buildato tutto.
     APP_APK="$ROOT_DIR/app/build/outputs/apk/release/app-release-signed.apk"
     if [ ! -f "$APP_APK" ]; then
-        echo "!! APK app integrata non trovato: $APP_APK" >&2
+        APP_APK="$ROOT_DIR/app/build/outputs/apk/release/app-release.apk"
+    fi
+    if [ ! -f "$APP_APK" ]; then
+        echo "!! APK app integrata non trovato: $ROOT_DIR/app/build/outputs/apk/release/" >&2
         exit 1
     fi
     SIGNED_APK="$APP_APK"
