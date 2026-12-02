@@ -1,16 +1,16 @@
 # HUNTIX — progetto Unreal Engine 5
 
-Migrazione completa del **motore grafico** da Unity a Unreal Engine 5, autorizzata
-dal proprietario il 01/12/2026 (emendamento `HUNTIX_MANDATO.md` §15).
-Tutto il resto dell'universo resta invariato: profilo Android, backend OSM/DEM,
-tile, uova posizionali e bridge bidirezionale.
+**Unreal Engine 5 è l'unico motore grafico di HUNTIX** (`HUNTIX_MANDATO.md`
+§15, revisione del 02/12/2026): Unity non fa più parte del prodotto né del
+mandato. Tutto il resto dell'universo resta invariato: profilo Android, backend
+OSM/DEM, tile, uova posizionali e bridge bidirezionale.
 
 > `unity-project/` **non è più nel working tree**: è stato rimosso nel commit
 > `12117846` (18.703 file) ed è recuperabile integralmente dal branch `unity`
-> e dalla storia Git (`git checkout origin/unity -- unity-project`). La regola
-> §7 del Mandato resta rispettata: nessun sistema viene eliminato *definitivamente*
-> senza conferma esplicita; i sorgenti Unity restano nella storia e in
-> `origin/unity`, gli AAR in `_removed_unity_backup/`.
+> e dalla storia Git (`git checkout origin/unity -- unity-project`). Secondo il
+> §7/§15 del Mandato il materiale Unity è **archivio storico non operativo**:
+> non va esteso né usato come riferimento di design; la cancellazione fisica
+> dei residui richiede una richiesta esplicita del proprietario.
 
 ## Stato attuale
 
@@ -95,20 +95,20 @@ ignorati da Git: si ricreano con lo script, il repo resta leggero.
 
 `bPackageDataInsideApk=True` incorpora i contenuti cotti nell'APK, quindi il
 file è installabile da solo (nessun OBB). Il package è `com.YourCompany.Huntix`
-per non sovrascrivere l'app Unity `com.intelligame.huntix`. Il client tile usa
+per non sovrascrivere l'app HUNTIX `com.intelligame.huntix`. Il client tile usa
 `http://82.165.218.56:5100` e il manifest abilita il traffico HTTP in chiaro
 (`android:usesCleartextTraffic="true"` via `ExtraApplicationNodeTags`).
 L'APK non firmato di UAT è `Binaries/Android/Huntix-arm64.apk`; lo script lo
 firma in `Huntix-arm64-signed.apk` (entrambi ignorati da Git) e copia la
 versione firmata nella cartella di archivio.
 
-## Contratto del bridge (invariato rispetto a Unity)
+## Contratto del bridge
 
 | Direzione | Evento | Payload |
 |---|---|---|
 | Unreal → Android | `FeatureEggHidden` | `feature`, `label`, `lat`, `lng`, `place`, `tsMt` |
 | Unreal → Android | `EggCapturedInCity` | `eggId`, `kind`, `rarityId`, `fantasyName`, `power`, `xpReward`, `gems`, `tsMt`, `lat`, `lng`, `place` |
-| Unreal → Android | `CityProgress` | `phase`, `percent`, `bytes`, `section` (payload identico a Unity) |
+| Unreal → Android | `CityProgress` | `phase`, `percent`, `bytes`, `section` (stesso payload atteso dal profilo Android) |
 | Unreal → Android | `CityReady` | `{}`, una volta per area caricata |
 | Unreal → Android | `PlayerPosition` | `lat`, `lng` come stringhe con 6 decimali; inviato ogni 3 s o dopo 15 m di cammino |
 | Android → Unreal | `GeoOrigin` | `lat`, `lng` |
@@ -120,9 +120,10 @@ versione firmata nella cartella di archivio.
 
 Lato Android gli eventi arrivano a `Bridge.onUnityMessage(event, json)`, lo
 stesso dispatcher di prima: nessuna modifica richiesta al profilo esistente.
-`UnrealBridge.onEventFromUnreal` inoltra tutto lì; `StoreUnityBridge` aggancia
+`UnrealBridge.onEventFromUnreal` inoltra tutto lì (il nome `onUnityMessage`
+è storico, vedi Mandato §15); `StoreUnityBridge` (nome di compatibilità) aggancia
 `CityReady`/`CityProgress` a `GameActivity` tramite `CityLoadingOverlay`, così
-l'overlay di caricamento della città funziona anche senza Unity. All'apertura
+l'overlay di caricamento della città funziona col motore Unreal. All'apertura
 `GameActivity` invia gli eventi **in quest'ordine**:
 `GeoOrigin`, `TileCacheDir` (la cartella reale del preloader,
 `filesDir/huntix_tiles`; se l'extra manca si usa lo stesso fallback),
@@ -184,7 +185,8 @@ Anche queste passano dai canali canonici `FeatureEggHidden` /
    `dlopen failed`) non è ancora stato riprovato su hardware reale. Primo test
    da fare appena un device è collegato: apertura MiCittà, `CityReady`,
    overlay, uova già raccolte assenti, `PlayerPosition` che aggiorna worldPos.
-6. **Da fare**: decidere con il proprietario se rimuovere i residui Unity
+6. **Residui Unity**: il Mandato §15 li classifica **archivio/compatibilità**
    (`BridgeActivity`, `UnityBridgeService`, stub `com.unity3d.player.*`,
-   processo `:unity` nel manifest). Oggi restano in piedi per il Mandato §7:
-   nessuna disattivazione senza conferma esplicita.
+   processo `:unity` nel manifest, nomi `Unity*`). Non vanno estesi né usati
+   come riferimento; la rimozione fisica è possibile solo su richiesta esplicita
+   del proprietario (§7), perché tocca il contratto AIDL del profilo Android.
