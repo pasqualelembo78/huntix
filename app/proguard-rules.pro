@@ -12,6 +12,21 @@
     native <methods>;
 }
 
+# ── Unreal Engine — glue Java invocata DAL NATIVO per nome ────────────────────
+# `libUnreal.so` (JNI_OnLoad -> FJavaWrapper::FindClassesAndMethods) cerca con
+# GetMethodID/GetFieldID i metodi `AndroidThunkJava_*` di GameActivity e le
+# classi di supporto del motore. R8 non vede quei riferimenti (sono stringhe nel
+# C++), quindi senza queste regole li considera codice morto e li rimuove:
+# l'app va in crash all'avvio con
+#   NoSuchMethodError: ...AndroidThunkJava_ShowConsoleWindow...
+#   Assertion failed: Method != 0 [AndroidJNI.cpp]
+# La regola broad sotto copre tutte le keep puntuali che Epic elenca in
+# Engine/Build/Android/Java/proguard-project.txt (GameActivity, i receiver,
+# MediaPlayer14, WebViewControl, ...): non restringerla senza verificare
+# quali metodi il C++ cerca davvero per nome.
+-keep class com.epicgames.unreal.** { *; }
+-keep class * extends android.media.MediaPlayer { public *; }
+
 # ── org.json — fornito dall'Android platform, non toccare ──────────────────────
 -keep class org.json.** { *; }
 -dontwarn org.json.**
