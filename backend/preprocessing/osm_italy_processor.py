@@ -118,7 +118,10 @@ FILTERS = {
 #     con `ver` 1 hanno dentro la griglia vecchia: rigenerale con
 #     `dem_warm.py --regrid` OPPURE lasciale stare e accetta che il client le
 #     tratti con la modalita' di fallback (vedi CityConfig).
-GEO_FORMAT_BASE = 2
+# 3 = altezze reali degli edifici: ogni area porta `l` (building:levels) e/o
+#     `h` (height in metri). Senza bump le geo gia' scritte non hanno i campi
+#     e Unreal continuerebbe a indovinare l'altezza dal tipo di edificio.
+GEO_FORMAT_BASE = 3
 
 
 def _filter_sig() -> str:

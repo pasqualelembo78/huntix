@@ -185,6 +185,8 @@ void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 	EggsRegisteredThisBatch = 0;
 	PendingTiles = ExpectedTiles = Keys.Num();
 	bCityReadySent = false;
+	LastPlayerReportTime = -1000.0;
+	LastPlayerReportLocation = FVector::ZeroVector;
 	ReportProgress(TEXT("Mappa"), 0, TEXT("Tile OSM"));
 
 	for (const FString& Key : Keys)
@@ -477,6 +479,8 @@ void UHuntixTileSubsystem::RegisterPoiEggs(const FHuntixTileGeo& Geo)
 		FHuntixEggRecord Egg;
 		Egg.Id = FString::Printf(TEXT("tile_%s_%lld"), *Geo.Key,
 			static_cast<long long>(Poi.Id));
+		// Snapshot Android: un uovo gia' raccolto non torna in scena.
+		if (Eggs->IsEggCollected(Egg.Id)) continue;
 		Egg.Label = Poi.Name.IsEmpty()
 			? FString::Printf(TEXT("Uovo del POI %s"), *Poi.Type) : Poi.Name;
 		Egg.Place = Poi.Name.IsEmpty()
@@ -524,10 +528,50 @@ void UHuntixTileSubsystem::SendPlayerPosition(double Lat, double Lng)
 	FHuntixAndroidBridge::SendToAndroid(TEXT("PlayerPosition"), ToJsonString(Json));
 }
 
+void UHuntixTileSubsystem::NotifyPlayerMoved(const FVector& WorldLocation)
+{
+	UWorld* World = FindGameWorld();
+	const double Now = World != nullptr ? World->GetTimeSeconds() : 0.0;
+	const bool bMovedFar =
+		FVector::DistSquared(WorldLocation, LastPlayerReportLocation) >
+		(1500.f * 1500.f);
+	if (!bMovedFar && (Now - LastPlayerReportTime) < 3.0) return;
+
+	// Il mondo Unreal e' in cm con X=est e Y=nord; ToGeo si aspetta metri.
+	double Lat = RefLat;
+	double Lng = RefLng;
+	HuntixGeo::ToGeo(WorldLocation / 100.0, RefLat, RefLng, Lat, Lng);
+
+	LastPlayerReportTime = Now;
+	LastPlayerReportLocation = WorldLocation;
+	SendPlayerPosition(Lat, Lng);
+}
+
 void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FString& Json)
 {
 	TSharedPtr<FJsonObject> Object = FromJsonString(Json);
 	if (!Object.IsValid()) return;
+
+	if (Event == TEXT("setMode") || Event == TEXT("SetMode"))
+	{
+		// Spawn scelto in MiCitta' e cache dir arrivano dentro setMode quando
+		// l'app usa il vecchio percorso (BridgeActivity); GameActivity li manda
+		// anche come eventi dedicati, quindi qui e' solo un fallback.
+		double Lat = 0.0;
+		double Lng = 0.0;
+		if (ReadNumberOrString(Object, TEXT("spawnLat"), Lat) &&
+			ReadNumberOrString(Object, TEXT("spawnLng"), Lng) &&
+			FMath::Abs(Lat) > 0.001 && FMath::Abs(Lng) > 0.001)
+		{
+			SetGeoOrigin(Lat, Lng);
+		}
+		FString Dir;
+		if (Object->TryGetStringField(TEXT("tileCacheDir"), Dir) && !Dir.IsEmpty())
+		{
+			SetCacheDirectory(Dir);
+		}
+		return;
+	}
 
 	if (Event == TEXT("GeoOrigin"))
 	{

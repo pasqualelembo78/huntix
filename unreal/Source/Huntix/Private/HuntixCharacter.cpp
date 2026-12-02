@@ -1,7 +1,10 @@
 #include "HuntixCharacter.h"
 
+#include "HuntixTileSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 AHuntixCharacter::AHuntixCharacter()
@@ -27,6 +30,22 @@ AHuntixCharacter::AHuntixCharacter()
 	Camera->SetRelativeLocation(FVector(0.f, 0.f, 64.f));
 	Camera->bUsePawnControlRotation = true;
 	Camera->FieldOfView = 95.f;
+}
+
+void AHuntixCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// Bridge Android -> posizione continua: il throttle (3 s / 15 m) vive nel
+	// tile subsystem, cosi' worldPos e diario si aggiornano senza spammare JNI.
+	UWorld* World = GetWorld();
+	UGameInstance* GameInstance = World != nullptr ? World->GetGameInstance() : nullptr;
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Tiles != nullptr)
+	{
+		Tiles->NotifyPlayerMoved(GetActorLocation());
+	}
 }
 
 void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)

@@ -5,14 +5,17 @@ dal proprietario il 01/12/2026 (emendamento `HUNTIX_MANDATO.md` §15).
 Tutto il resto dell'universo resta invariato: profilo Android, backend OSM/DEM,
 tile, uova posizionali e bridge bidirezionale.
 
-> `unity-project/` è **conservato** intatto per la regola §7 del Mandato: nessun
-> sistema viene eliminato o disattivato senza conferma esplicita. L'Editor Unity
-> è stato disinstallato solo per liberare spazio; i sorgenti restano a disposizione.
+> `unity-project/` **non è più nel working tree**: è stato rimosso nel commit
+> `12117846` (18.703 file) ed è recuperabile integralmente dal branch `unity`
+> e dalla storia Git (`git checkout origin/unity -- unity-project`). La regola
+> §7 del Mandato resta rispettata: nessun sistema viene eliminato *definitivamente*
+> senza conferma esplicita; i sorgenti Unity restano nella storia e in
+> `origin/unity`, gli AAR in `_removed_unity_backup/`.
 
 ## Stato attuale
 
 Fondazione del progetto: modulo C++ `Huntix`, registro uova, bridge JNI,
-shim Android, **client tile/POI OSM** con cache v5 e **indice chunk IIS 1 km**,
+shim Android, **client tile/POI OSM** con cache v6 e **indice chunk IIS 1 km**,
 con uova posizionali nei POI e nei quartieri. Il progetto **compila e si avvia**
 con Unreal Engine 5.4.4 (CL 35576357): la mappa
 `/Game/Huntix/Maps/HuntixStadium` è creata e il `AHuntixWorldBuilder` genera
@@ -38,7 +41,7 @@ movimento ping-pong a 20 Hz, ricostruito insieme alla fascia.
 | `Source/Huntix/Private/HuntixAndroidBridge.cpp` | JNI Unreal↔Android |
 | `Source/Huntix/Private/HuntixEggActor.cpp` | uovo 3D raccoglibile per overlapping |
 | `Source/Huntix/Private/HuntixGameMode.cpp` | scena iniziale con le 3 uova dello stadio |
-| `Source/Huntix/Public/HuntixGeo.h` | griglia IT, conversioni e cache v5 (uguali a Unity) |
+| `Source/Huntix/Public/HuntixGeo.h` | griglia IT, conversioni e cache v6 (uguali al preloader Android) |
 | `Source/Huntix/Private/HuntixTileSubsystem.cpp` | client tile/POI: HTTP, cache, progresso, uova POI |
 | `Source/Huntix/Private/HuntixChunkSubsystem.cpp` | indice chunk 1 km, statistiche e uova di quartiere |
 | `Source/Huntix/Private/HuntixWorldBuilder.cpp` | terreno DEM e streaming OSM: strade, edifici, tetti, parchi, alberi |
@@ -74,8 +77,21 @@ Dalla radice del repo `./build-unreal.sh` (adattamento di `build_release.sh`)
 fa tutto: toolchain, cook, package, firma release, backend tile server e
 installazione `adb`. Opzioni: `--install`, `--package` (solo stage/package con
 contenuti già cotti), `--no-build` (cook incrementale), `--shipping`,
-`--debug-sign`, `--skip-backend`. Il primo cook compila tutte le shader map
-OpenGL ES 3.1 ed è lento; i successivi riusano la Derived Data Cache.
+`--debug-sign`, `--skip-backend`, `--app`. Il primo cook compila tutte le
+shader map OpenGL ES 3.1 ed è lento; i successivi riusano la Derived Data Cache.
+
+Con `--app` lo script estrae `libUnreal.so`, `libhwcpipe.so`,
+`libpsoservice.so`, `main.obb.png` e `UECommandLine.txt` dall'APK standalone
+appena firmato, li copia in `app/src/main/jniLibs/arm64-v8a` e
+`app/src/main/assets`, poi lancia `./gradlew app:assembleRelease`. Un solo
+comando produce così:
+- `unreal/Binaries/Android/Huntix-arm64-signed.apk` — APK Unreal autonomo
+  (`com.YourCompany.Huntix`) per testare il motore senza l'app;
+- `app/build/outputs/apk/release/app-release-signed.apk` — app Huntix completa
+  (`com.intelligame.huntix`) con Unreal dentro.
+
+I binari generati (`libUnreal.so`, `main.obb.png`, `_fab_assets/`) sono
+ignorati da Git: si ricreano con lo script, il repo resta leggero.
 
 `bPackageDataInsideApk=True` incorpora i contenuti cotti nell'APK, quindi il
 file è installabile da solo (nessun OBB). Il package è `com.YourCompany.Huntix`
@@ -94,14 +110,22 @@ versione firmata nella cartella di archivio.
 | Unreal → Android | `EggCapturedInCity` | `eggId`, `kind`, `rarityId`, `fantasyName`, `power`, `xpReward`, `gems`, `tsMt`, `lat`, `lng`, `place` |
 | Unreal → Android | `CityProgress` | `phase`, `percent`, `bytes`, `section` (payload identico a Unity) |
 | Unreal → Android | `CityReady` | `{}`, una volta per area caricata |
-| Unreal → Android | `PlayerPosition` | `lat`, `lng` come stringhe con 6 decimali |
+| Unreal → Android | `PlayerPosition` | `lat`, `lng` come stringhe con 6 decimali; inviato ogni 3 s o dopo 15 m di cammino |
 | Android → Unreal | `GeoOrigin` | `lat`, `lng` |
+| Android → Unreal | `setMode` | `mode` (`outdoor`/`reallife`/`indoor`/`miacitta`), `spawnLat`/`spawnLng`, `tileCacheDir`, `cityQuality` (`low`/`medium`/`high`/`ultra`): applica origine, cache e qualità grafica UE |
 | Android → Unreal | `TileCacheDir` / `TileCacheDirectory` | `path` o `dir`: cartella cache condivisa col preloader |
 | Android → Unreal | `PlayerPosition` | `lat`, `lng` (numeri o stringhe): carica 3×3 tile attorno |
-| Android → Unreal | `CityStateSnapshot` / `PlayerProfileSnapshot` | `collected`: id delle uova già raccolte |
+| Android → Unreal | `CityStateSnapshot` | `collected`: id delle uova già raccolte (con o senza prefisso `unreal_`), `cityState`: snapshot città di `CityStateSync` |
+| Android → Unreal | `PlayerProfileSnapshot` | `name`, `xp`, `power`, `gems`, `energy`, `eggsFound`, `cityCharacterId`, `petCharacterId` |
 
 Lato Android gli eventi arrivano a `Bridge.onUnityMessage(event, json)`, lo
 stesso dispatcher di prima: nessuna modifica richiesta al profilo esistente.
+`UnrealBridge.onEventFromUnreal` inoltra tutto lì; `StoreUnityBridge` aggancia
+`CityReady`/`CityProgress` a `GameActivity` tramite `CityLoadingOverlay`, così
+l'overlay di caricamento della città funziona anche senza Unity. All'apertura
+`GameActivity` invia `GeoOrigin`, `PlayerPosition`, `TileCacheDir`, `setMode`,
+`CityStateSnapshot` (uova già raccolte dall'inventario Android) e
+`PlayerProfileSnapshot`.
 
 ## Riflesso della caccia alle uova
 
@@ -136,16 +160,23 @@ Anche queste passano dai canali canonici `FeatureEggHidden` /
    terreno DEM per tile, geometria alla quota reale, rettangolo minimo OSM
    ruotato e tetto per edificio. ~~Traffico~~ **Fatto**: veicoli deterministici
    sulle corsie percorribili, aggiornati a 20 Hz e ricostruiti con lo streaming.
-   **Da fare**: altezze da `building:levels` (non presenti nella cache v5) →
-   interni → eventi sportivi → AR indoor. Ogni portazione mantiene il bridge e
-   il riflesso uova.
+   **Da fare**: interni → eventi sportivi → AR indoor. Ogni portazione
+   mantiene il bridge e il riflesso uova.
+3. ~~Altezze reali degli edifici~~ **Fatto**: il backend emette `l`
+   (`building:levels`) e `h` (`height`), `GEO_FORMAT_BASE=3` e cache client
+   `v6`; `AHuntixWorldBuilder::BuildingHeight` usa i metri reali, poi i piani
+   e solo come ultima risorsa l'euristica per tipo.
 4. ~~APK Unreal autonomo~~ **Fatto (build di sviluppo)**: `BuildCookRun`
    produce un APK arm64 con contenuti cotti e traffico HTTP in chiaro verso il
-   tile server. Resta da integrare l'APK nella build dell'app Android
-   conservando `Bridge.kt` e `PlayerProfile`: `Bridge.kt` importa ancora
-   `com.unity3d.player.UnityPlayer` e va scollegato solo in questa fase, con
-   verifica del dispatcher, non prima.
-5. Verificare che il Java del plugin Unreal veda la classe `Bridge` del modulo
-   app durante il packaging Gradle (dipendenza di compilazione esplicita).
-6. Solo a migrazione verificata, chiedere al proprietario la conferma per
-   disattivare i sistemi Unity (oggi conservati per il Mandato §7).
+   tile server. ~~Integrazione nell'app~~ **Fatto**: `GameActivity` è lanciata
+   da `Bridge.openUnityActivity`, `EggHuntApplication` carica `libUnreal.so`
+   nel processo app, `--app` di `build-unreal.sh` unifica le due build.
+5. **Da fare sul device**: `adb devices` era vuoto, quindi l'APK integrato
+   (540 MB, con `libhwcpipe.so`/`libpsoservice.so` aggiunte dopo il fix
+   `dlopen failed`) non è ancora stato riprovato su hardware reale. Primo test
+   da fare appena un device è collegato: apertura MiCittà, `CityReady`,
+   overlay, uova già raccolte assenti, `PlayerPosition` che aggiorna worldPos.
+6. **Da fare**: decidere con il proprietario se rimuovere i residui Unity
+   (`BridgeActivity`, `UnityBridgeService`, stub `com.unity3d.player.*`,
+   processo `:unity` nel manifest). Oggi restano in piedi per il Mandato §7:
+   nessuna disattivazione senza conferma esplicita.

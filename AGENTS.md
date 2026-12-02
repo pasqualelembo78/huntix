@@ -137,13 +137,14 @@
   Nei batch mai rete: le quote capisaldi vengono da `dem.point_height` (cache
   + SRTM HGT; senza dati la strada resta drappata, mai rotta).
 - `cmd_index` salva `ver` anche in index.json (`tiles[i].ver`).
-- **Cache client Unity**: se cambi il formato geo/graph servito (es. aggiunta
-  griglia `ele`/DEM), incrementa `TileClient.CacheVersion` in
-  `unity-project/Assets/City/Scripts/OSM/TileClient.cs` (attuale: **5 = griglia
-  DEM rigenerata** a 250 m allineata ai chunk con i void riempiti col vicino;
-  4 = strade con bridge/tunnel, deck sospesi/tunnelizzati; 3 = geos con `ele`),
-  altrimenti i device riusano le vecchie `.v*.geo.json` (strade drappate sui
-  rialzi, niente fisica altimetrica).
+- **Cache client**: se cambi il formato geo/graph servito (es. griglia `ele`/DEM,
+  altezze edifici) incrementa insieme `HuntixGeo::TileCacheVersion` in
+  `unreal/Source/Huntix/Public/HuntixGeo.h` e `CACHE_VERSION` in
+  `app/src/main/java/com/intelligame/huntix/bridge/CityTilePreloader.kt`
+  (attuale: **6 = geo con `l`/`h`, altezze reali degli edifici**, `GEO_FORMAT_BASE=3`),
+  altrimenti i device riusano i file `.v5.*` e le altezze non arrivano.
+  Storico: 5 = griglia DEM 250 m allineata ai chunk con void riempiti;
+  4 = strade con bridge/tunnel; 3 = geos con `ele`.
 - Processore/world: env `HUNTIX_COUNTRY` (default `italy`) seleziona i dataset
   `data/<paese>-{roads,areas,points}.pbf` (`Ctx.pbf()`); `gen-tile` on-demand per un
   paese richiede che i suoi PBF filtrati esistano (altrimenti la tile risulta vuota).

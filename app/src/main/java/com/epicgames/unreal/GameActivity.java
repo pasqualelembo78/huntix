@@ -2684,12 +2684,106 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 				modeJson.put("action", "setMode");
 				modeJson.put("mode", mode);
 				com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal("setMode", modeJson.toString());
+				if ("miacitta".equals(mode)) showCityLoading();
 			}
+			sendCityStateSnapshot();
+			sendPlayerProfileSnapshot();
 		}
 		catch (Throwable t)
 		{
 			android.util.Log.w("HuntixUnreal", "Stato iniziale Unreal non inviato", t);
 		}
+	}
+
+	/**
+	 * Riempimento bidirezionale Android -> Unreal: uova gia' raccolte e stato
+	 * citta' salvato da CityStateSync. Gli id dell'inventario hanno il prefisso
+	 * "unreal_" aggiunto da HuntixEggSubsystem: qui torna l'id stabile del gioco.
+	 */
+	private void sendCityStateSnapshot()
+	{
+		try
+		{
+			JSONObject city = new JSONObject();
+			city.put("engine", "unreal");
+			JSONArray collected = new JSONArray();
+			java.util.List<com.intelligame.huntix.EggInventoryItem> inventory =
+				com.intelligame.huntix.EggInventoryManager.INSTANCE.getInventory(this);
+			for (com.intelligame.huntix.EggInventoryItem item : inventory)
+			{
+				String eggId = item.getEggId();
+				if (eggId != null && eggId.startsWith("unreal_"))
+				{
+					collected.put(eggId.substring("unreal_".length()));
+				}
+			}
+			city.put("collected", collected);
+			String cityState = com.intelligame.huntix.bridge.CityStateSync.INSTANCE.getSnapshot(this);
+			if (cityState != null && !cityState.isEmpty())
+			{
+				try { city.put("cityState", new JSONObject(cityState)); }
+				catch (JSONException ignored) { /* snapshot legacy non-JSON */ }
+			}
+			com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal(
+				"CityStateSnapshot", city.toString());
+			android.util.Log.d("HuntixUnreal",
+				"CityStateSnapshot: " + collected.length() + " uova raccolte");
+		}
+		catch (Throwable t)
+		{
+			android.util.Log.w("HuntixUnreal", "CityStateSnapshot non inviato", t);
+		}
+	}
+
+	/** Profilo generale (XP/gemme/energia/personaggio) per l'HUD di Unreal. */
+	private void sendPlayerProfileSnapshot()
+	{
+		try
+		{
+			com.intelligame.huntix.PlayerProfile profile =
+				com.intelligame.huntix.PlayerProfileManager.INSTANCE.getMyProfile();
+			if (profile == null) return;
+			JSONObject p = new JSONObject();
+			p.put("name", profile.getName());
+			p.put("xp", profile.getXp());
+			p.put("power", profile.getPower());
+			p.put("gems", profile.getGems());
+			p.put("energy", profile.getEnergy());
+			p.put("eggsFound", profile.getEggsFound());
+			p.put("cityCharacterId", profile.getCityCharacterId());
+			p.put("petCharacterId", profile.getPetCharacterId());
+			com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal(
+				"PlayerProfileSnapshot", p.toString());
+		}
+		catch (Throwable t)
+		{
+			android.util.Log.w("HuntixUnreal", "PlayerProfileSnapshot non inviato", t);
+		}
+	}
+
+	private com.intelligame.huntix.bridge.CityLoadingOverlay cityLoadingOverlay;
+
+	/** Overlay di caricamento città sopra la surface Unreal (vedi CityLoadingOverlay). */
+	public void showCityLoading()
+	{
+		if (cityLoadingOverlay == null)
+		{
+			cityLoadingOverlay = new com.intelligame.huntix.bridge.CityLoadingOverlay(this);
+		}
+		cityLoadingOverlay.show();
+	}
+
+	public void updateCityProgress(String phase, String section, int percent, long bytes)
+	{
+		if (cityLoadingOverlay != null)
+		{
+			cityLoadingOverlay.update(phase, section, percent, bytes);
+		}
+	}
+
+	public void dismissCityLoading()
+	{
+		if (cityLoadingOverlay != null) cityLoadingOverlay.dismiss();
 	}
 
 	protected void onCreateBody(Bundle savedInstanceState)
@@ -4242,6 +4336,7 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 	@Override
 	public void onDestroy()
 	{
+		dismissCityLoading();
 		synchronized(this)
 		{
 			if (memoryHandler != null)

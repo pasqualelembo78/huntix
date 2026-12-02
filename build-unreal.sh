@@ -20,6 +20,9 @@
 #   ./build-unreal.sh --debug-sign     # lascia la firma debug di UAT
 #   ./build-unreal.sh --skip-backend   # non avvia/verifica il tile server
 #   ./build-unreal.sh --skip-install   # non installa anche con --auto/--install
+#   ./build-unreal.sh --app            # dopo l'APK standalone aggiorna l'app
+#                                      # integrata (jniLibs/assets) e lancia
+#                                      # ./gradlew app:assembleRelease
 #
 # ENV utili:
 #   UE_ENGINE_DIR=/opt/unreal-engine/estrazione
@@ -27,11 +30,12 @@
 #   HUNTIX_CONFIG=Development|Shipping
 #   HUNTIX_ARCHIVE_DIR=/root/huntix-builds/android-dev
 #   HUNTIX_ADB_TARGET=<serial>  HUNTIX_RESTART_BACKEND=1
-#   SKIP_BACKEND=1  SKIP_INSTALL=1
+#   HUNTIX_APP_BUILD=1  SKIP_BACKEND=1  SKIP_INSTALL=1
 #
 # Output:
 #   unreal/Binaries/Android/Huntix-arm64.apk          (APK di UAT)
-#   unreal/Binaries/Android/Huntix-arm64-signed.apk   (firma release, da installare)
+#   unreal/Binaries/Android/Huntix-arm64-signed.apk   (firma release, app standalone)
+#   app/build/outputs/apk/release/app-release-signed.apk (con --app: app completa)
 #   <HUNTIX_ARCHIVE_DIR>/Huntix-arm64.apk             (copia archiviata)
 #
 set -euo pipefail
@@ -48,6 +52,7 @@ BUILD_MODE_EXPLICIT=0
 HUNTIX_INSTALL="${HUNTIX_INSTALL:-0}"
 SIGN_MODE="release"
 SKIP_BACKEND="${SKIP_BACKEND:-0}"
+APP_BUILD="${HUNTIX_APP_BUILD:-0}"
 [ -n "${HUNTIX_INSTALL+x}" ] && BUILD_MODE_EXPLICIT=1
 [ "${SKIP_INSTALL:-0}" = "1" ] && BUILD_MODE_EXPLICIT=1
 CONFIG="${HUNTIX_CONFIG:-Development}"
@@ -62,6 +67,7 @@ for arg in "$@"; do
         --shipping)     CONFIG="Shipping" ;;
         --debug-sign)   SIGN_MODE="debug" ;;
         --skip-backend) SKIP_BACKEND=1 ;;
+        --app)          APP_BUILD=1 ;;
         *) echo ">> [args] argomento ignorato: $arg" ;;
     esac
 done
@@ -352,6 +358,42 @@ echo ">> APK: $SIGNED_APK ($(du -h "$SIGNED_APK" | cut -f1))"
 echo ">> Archivio: $ARCHIVE_DIR/Huntix-arm64.apk"
 echo ">> SHA-256: $(sha256sum "$SIGNED_APK" | cut -d' ' -f1)"
 
+# ── App Android integrata (opzionale, --app) ────────────────────
+# L'app completa (Home, profilo, inventario, AR) ospita il motore Unreal
+# dentro di se': gli artefatti cotti vengono estratti dall'APK standalone e
+# copiati nei punti che gradle impacchetta (jniLibs + assets). Un solo
+# comando produce quindi entrambi gli APK con lo stesso contenuto Unreal.
+if [ "$APP_BUILD" = "1" ]; then
+    JNI_DIR="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
+    ASSETS_DIR="$ROOT_DIR/app/src/main/assets"
+    mkdir -p "$JNI_DIR" "$ASSETS_DIR"
+    echo ">> Estraggo gli artefatti Unreal dall'APK standalone..."
+    for lib in libUnreal.so libhwcpipe.so libpsoservice.so; do
+        unzip -p "$SIGNED_APK" "lib/arm64-v8a/$lib" > "$JNI_DIR/$lib"
+    done
+    for asset in main.obb.png UECommandLine.txt; do
+        unzip -p "$SIGNED_APK" "assets/$asset" > "$ASSETS_DIR/$asset"
+    done
+    if [ ! -s "$JNI_DIR/libUnreal.so" ]; then
+        echo "!! libUnreal.so non estratta dall'APK: build app annullata." >&2
+        exit 1
+    fi
+
+    echo ">> App integrata: ./gradlew app:assembleRelease (puo' richiedere 10+ min)..."
+    ./gradlew --console=auto app:assembleRelease \
+        -PkeystorePropsFile="$PROPS_FILE" \
+        -Dorg.gradle.jvmargs="-Xmx6144M"
+    APP_APK="$ROOT_DIR/app/build/outputs/apk/release/app-release-signed.apk"
+    if [ ! -f "$APP_APK" ]; then
+        echo "!! APK app integrata non trovato: $APP_APK" >&2
+        exit 1
+    fi
+    SIGNED_APK="$APP_APK"
+    cp -f "$APP_APK" "$ARCHIVE_DIR/Huntix-app-arm64.apk"
+    echo ">> APK app integrata: $APP_APK ($(du -h "$APP_APK" | cut -f1))"
+    echo ">> Archivio app: $ARCHIVE_DIR/Huntix-app-arm64.apk"
+fi
+
 # ── Installazione su device ─────────────────────────────────────
 install_on_device() {
     [ "$HUNTIX_INSTALL" = "1" ] || return 0
@@ -373,14 +415,16 @@ install_on_device() {
         return 0
     fi
     echo ">> Installazione su device $target..."
+    local pkg="com.YourCompany.Huntix"
+    [ "$APP_BUILD" = "1" ] && pkg="com.intelligame.huntix"
     if ! "$ADB" -s "$target" install -r "$SIGNED_APK"; then
         echo "!! Installazione fallita." >&2
         echo "   Se sul device c'e' una build con firma diversa:" >&2
-        echo "     adb -s $target uninstall com.YourCompany.Huntix" >&2
+        echo "     adb -s $target uninstall $pkg" >&2
         echo "     adb -s $target install \"$SIGNED_APK\"" >&2
         return 1
     fi
-    echo ">> Installazione completata (com.YourCompany.Huntix)."
+    echo ">> Installazione completata ($pkg)."
 }
 install_on_device || echo "!! Fase installazione con errori (APK comunque pronto)."
 

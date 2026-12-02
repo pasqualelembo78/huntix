@@ -2,8 +2,13 @@
 
 #include "Huntix.h"
 #include "HuntixAndroidBridge.h"
+#include "HuntixEggActor.h"
 
 #include "Dom/JsonObject.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Scalability.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -34,6 +39,55 @@ namespace
 
 	FString LatString(double Lat) { return FString::Printf(TEXT("%.6f"), Lat); }
 	FString LngString(double Lng) { return FString::Printf(TEXT("%.6f"), Lng); }
+
+	UWorld* FindGameWorld()
+	{
+		if (GEngine == nullptr) return nullptr;
+		for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		{
+			if ((Context.WorldType == EWorldType::Game ||
+				Context.WorldType == EWorldType::PIE) && Context.World() != nullptr)
+			{
+				return Context.World();
+			}
+		}
+		return nullptr;
+	}
+
+	bool ReadNumberOrString(const TSharedPtr<FJsonObject>& Object,
+		const TCHAR* Field, double& Out)
+	{
+		if (Object->TryGetNumberField(Field, Out)) return true;
+		FString Text;
+		if (!Object->TryGetStringField(Field, Text)) return false;
+		Out = FCString::Atod(*Text);
+		return true;
+	}
+
+	/** Applica il profilo grafico scelto in MiCitta' alle impostazioni UE. */
+	void ApplyQuality(const FString& Quality)
+	{
+		Scalability::FQualityLevels Levels = Scalability::GetQualityLevels();
+		if (Quality == TEXT("low"))
+		{
+			Levels.SetFromSingleQualityLevel(0);
+		}
+		else if (Quality == TEXT("high"))
+		{
+			Levels.SetFromSingleQualityLevel(2);
+		}
+		else if (Quality == TEXT("ultra") || Quality == TEXT("epic"))
+		{
+			Levels.SetFromSingleQualityLevel(3);
+		}
+		else // "medium" e qualunque valore sconosciuto
+		{
+			Levels.SetFromSingleQualityLevel(1);
+		}
+		Scalability::SetQualityLevels(Levels);
+		UE_LOG(LogHuntix, Log,
+			TEXT("[bridge] qualita' grafica Android applicata: %s"), *Quality);
+	}
 }
 
 void UHuntixEggSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -69,8 +123,11 @@ bool UHuntixEggSubsystem::AddEgg(const FHuntixEggRecord& Egg)
 
 	FHuntixEggRecord Record = Egg;
 	if (Record.TimestampMs <= 0) Record.TimestampMs = NowMs();
+	// Snapshot Android arrivato prima della registrazione dell'uovo: l'uovo
+	// entra gia' raccolto e non viene annunciato come "nascosto".
+	Record.bCollected = Record.bCollected || CollectedIds.Contains(Record.Id);
 	Eggs.Add(Record);
-	SendFeatureEggHidden(Record);
+	if (!Record.bCollected) SendFeatureEggHidden(Record);
 	return true;
 }
 
@@ -204,6 +261,16 @@ FString UHuntixEggSubsystem::ExportSnapshot() const
 	return SerializeJson(Json);
 }
 
+bool UHuntixEggSubsystem::IsEggCollected(const FString& Id) const
+{
+	if (CollectedIds.Contains(Id)) return true;
+	for (const FHuntixEggRecord& Egg : Eggs)
+	{
+		if (Egg.Id == Id) return Egg.bCollected;
+	}
+	return false;
+}
+
 void UHuntixEggSubsystem::HandleAndroidEvent(const FString& Event, const FString& Json)
 {
 	TSharedPtr<FJsonObject> Object = ParseJson(Json);
@@ -215,6 +282,23 @@ void UHuntixEggSubsystem::HandleAndroidEvent(const FString& Event, const FString
 		{
 			ActiveMode = Mode;
 			UE_LOG(LogHuntix, Log, TEXT("[bridge] modalita' Android: %s"), *ActiveMode);
+		}
+
+		// Punto di spawn deciso dal selettore citta' (BridgeActivity lo mette
+		// in setMode): vale come origine se GeoOrigin non e' ancora arrivato.
+		double Lat = 0.0;
+		double Lng = 0.0;
+		if (ReadNumberOrString(Object, TEXT("spawnLat"), Lat) &&
+			ReadNumberOrString(Object, TEXT("spawnLng"), Lng) &&
+			FMath::Abs(Lat) > 0.001 && FMath::Abs(Lng) > 0.001)
+		{
+			SetGeoOrigin(Lat, Lng);
+		}
+
+		FString Quality;
+		if (Object->TryGetStringField(TEXT("cityQuality"), Quality) && !Quality.IsEmpty())
+		{
+			ApplyQuality(Quality);
 		}
 		return;
 	}
@@ -237,12 +321,38 @@ void UHuntixEggSubsystem::HandleAndroidEvent(const FString& Event, const FString
 		const TArray<TSharedPtr<FJsonValue>>* Ids = nullptr;
 		if (Object->TryGetArrayField(TEXT("collected"), Ids) && Ids != nullptr)
 		{
+			int32 Restored = 0;
 			for (const TSharedPtr<FJsonValue>& Value : *Ids)
 			{
-				const FString Id = Value.IsValid() ? Value->AsString() : FString();
+				FString Id = Value.IsValid() ? Value->AsString() : FString();
+				// Android conserva l'id con il prefisso del motore ("unreal_"):
+				// accettiamo entrambe le forme per non perdere i ripristini.
+				if (Id.StartsWith(TEXT("unreal_"))) Id.RightChopInline(7);
+				if (Id.IsEmpty()) continue;
+				CollectedIds.Add(Id);
 				for (FHuntixEggRecord& Egg : Eggs)
 				{
-					if (Egg.Id == Id) Egg.bCollected = true;
+					if (Egg.Id == Id && !Egg.bCollected)
+					{
+						Egg.bCollected = true;
+						Restored++;
+					}
+				}
+			}
+			UE_LOG(LogHuntix, Log,
+				TEXT("[bridge] snapshot Android: %d uova gia' raccolte."), Restored);
+		}
+
+		// Se le uova erano gia' in scena (area caricata prima dello snapshot),
+		// vanno rimosse: altrimenti resterebbero raccoglibili una seconda volta.
+		if (UWorld* World = FindGameWorld())
+		{
+			for (TActorIterator<AHuntixEggActor> It(World); It; ++It)
+			{
+				AHuntixEggActor* Actor = *It;
+				if (Actor != nullptr && IsEggCollected(Actor->GetEggId()))
+				{
+					Actor->Destroy();
 				}
 			}
 		}

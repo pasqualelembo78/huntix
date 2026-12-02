@@ -56,6 +56,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Tile")
 	void HandleAndroidEvent(const FString& Event, const FString& Json);
 
+	/**
+	 * Posizione del pedone in unita' Unreal: la converte in coordinate geo e la
+	 * invia ad Android (throttle 3 s / 15 m) per worldPos e diario.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Huntix|Tile")
+	void NotifyPlayerMoved(const FVector& WorldLocation);
+
 	UFUNCTION(BlueprintPure, Category = "Huntix|Tile")
 	int32 GetLoadedTileCount() const { return LoadedTiles.Num(); }
 
@@ -94,6 +101,8 @@ private:
 	int32 EggsRegisteredThisBatch = 0;
 	int64 TotalBytes = 0;
 	bool bCityReadySent = false;
+	double LastPlayerReportTime = -1000.0;
+	FVector LastPlayerReportLocation = FVector::ZeroVector;
 	TArray<FString> LoadedTiles;
 	TArray<FHuntixTileGeo> LoadedGeos;
 };

@@ -124,6 +124,8 @@ void AHuntixGameMode::SpawnStadiumEggs()
 	UGameInstance* GameInstance = GetGameInstance();
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	UHuntixEggSubsystem* Eggs = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
 	const double GroundZ = Tiles != nullptr
 		? Tiles->GetElevationAt(OriginLat, OriginLng) * 100.0 + 100.0
 		: 100.0;
@@ -149,6 +151,9 @@ void AHuntixGameMode::SpawnStadiumEggs()
 
 	for (const FVisualEgg& Visual : Visuals)
 	{
+		// Snapshot Android: le uova gia' raccolte non tornano in scena.
+		if (Eggs != nullptr && Eggs->IsEggCollected(Visual.Id)) continue;
+
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride =
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

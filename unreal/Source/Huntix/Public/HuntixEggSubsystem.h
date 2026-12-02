@@ -47,6 +47,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Uova")
 	FString ExportSnapshot() const;
 
+	/** True se l'uovo e' gia' stato raccolto (anche via snapshot Android). */
+	UFUNCTION(BlueprintPure, Category = "Huntix|Uova")
+	bool IsEggCollected(const FString& Id) const;
+
+	/** Modalita' richiesta dall'app: outdoor/reallife/indoor/miacitta. */
+	UFUNCTION(BlueprintPure, Category = "Huntix|Uova")
+	FString GetActiveMode() const { return ActiveMode; }
+
 	/** Eventi ricevuti dal profilo Android. */
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Uova")
 	void HandleAndroidEvent(const FString& Event, const FString& Json);
@@ -63,6 +71,9 @@ private:
 
 	UPROPERTY()
 	TArray<FHuntixEggRecord> Eggs;
+
+	/** Id gia' raccolti secondo lo snapshot Android (uova non ancora in scena). */
+	TSet<FString> CollectedIds;
 
 	FString ActiveMode = TEXT("outdoor");
 	double OriginLat = 0.0;

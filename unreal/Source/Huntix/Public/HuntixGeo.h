@@ -18,8 +18,11 @@ namespace HuntixGeo
 	constexpr double MetersPerDegLat = 110540.0;
 	constexpr double MetersPerDegLonBase = 111320.0;
 
-	/** Versione della cache lato client: same di Unity e CityTilePreloader.kt. */
-	constexpr int32 TileCacheVersion = 5;
+	/**
+	 * Versione della cache lato client: same di CityTilePreloader.kt.
+	 * 6 = geo con `l`/`h` (altezze reali degli edifici, GEO_FORMAT_BASE 3).
+	 */
+	constexpr int32 TileCacheVersion = 6;
 
 	const TCHAR* TileServerBaseUrl();
 

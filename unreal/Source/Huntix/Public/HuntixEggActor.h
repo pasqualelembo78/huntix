@@ -22,6 +22,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Uova")
 	bool Collect();
 
+	/** Id stabile dell'uovo (per ripristinare gli stati raccolti da Android). */
+	UFUNCTION(BlueprintPure, Category = "Huntix|Uova")
+	FString GetEggId() const { return EggId; }
+
 protected:
 	UFUNCTION()
 	void OnOverlap(AActor* Self, AActor* Other);

@@ -33,10 +33,10 @@ object CityTilePreloader {
 
     private const val BASE_URL = "http://82.165.218.56:5100"
     private const val TILE_DIR = "huntix_tiles"
-    // Deve combaciare con TileClient.CacheVersion (Unity): 5 = griglia DEM
-    // rigenerata a 250 m allineata ai chunk. Con 4 il preloader scriveva file
-    // .v4.* che Unity non legge mai, causando un doppio download.
-    private const val CACHE_VERSION = 5
+    // Deve combaciare con TileCacheVersion di Unreal (HuntixGeo.h): 6 = geo
+    // con altezze reali degli edifici (`l`/`h`). Con 5 il preloader scriveva
+    // file .v5.* che il client non legge, causando un doppio download.
+    private const val CACHE_VERSION = 6
 
     // Griglia tile (deve combaciare con CityGrid.cs / tile_builder.py)
     private const val ORIGIN_LAT = 34.0

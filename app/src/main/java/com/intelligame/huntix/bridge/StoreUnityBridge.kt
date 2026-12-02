@@ -104,32 +104,56 @@ object StoreUnityBridge {
         IndoorActivity.instance?.onIndoorSceneReady(poiId)
     }
 
-    /** Chiamato da Unity (scena City) quando i chunk della citta' sono pronti:
-     *  chiude l'overlay di caricamento nativo mostrato da BridgeActivity finche'
-     *  la citta' non e' giocabile. */
+    /** Chiamato da Unreal (scena City) quando i chunk della citta' sono pronti:
+     *  chiude l'overlay di caricamento nativo mostrato finche' la citta' non e'
+     *  giocabile. Funziona sia con BridgeActivity (vecchio percorso Unity) sia
+     *  con GameActivity (motore Unreal). */
     @JvmStatic
     fun onCityReady() {
         val activity = UnityPlayer.currentActivity
         if (activity is BridgeActivity) {
             AppLog.d(TAG, "CityReady: overlay di caricamento della citta' chiuso")
             activity.runOnUiThread { activity.dismissCityLoading() }
+            return
+        }
+        val game = try {
+            com.epicgames.unreal.GameActivity.Get()
+        } catch (_: Throwable) {
+            null
+        }
+        if (game != null) {
+            AppLog.d(TAG, "CityReady: overlay Unreal chiuso")
+            game.runOnUiThread { game.dismissCityLoading() }
         }
     }
 
-    /** Chiamato da Unity (scena City) a ogni avanzamento del caricamento dei
+    /** Chiamato da Unreal (scena City) a ogni avanzamento del caricamento dei
      *  chunk: aggiorna l'overlay con fase, percentuale e byte letti. JSON:
      *  {"phase":"Mappa|Costruzione", "percent":0..95, "bytes":N, "section":".."} */
     @JvmStatic
     fun onCityProgress(json: String) {
-        val activity = UnityPlayer.currentActivity
-        if (activity !is BridgeActivity) return
         val j = try { JSONObject(json) } catch (_: Exception) { JSONObject() }
         val phase = j.optString("phase", "")
         val section = j.optString("section", "")
         val percent = j.optInt("percent", 0)
         val bytes = j.optLong("bytes", 0L)
-        activity.runOnUiThread {
-            activity.updateCityProgress(phase, section, percent, bytes)
+
+        val activity = UnityPlayer.currentActivity
+        if (activity is BridgeActivity) {
+            activity.runOnUiThread {
+                activity.updateCityProgress(phase, section, percent, bytes)
+            }
+            return
+        }
+        val game = try {
+            com.epicgames.unreal.GameActivity.Get()
+        } catch (_: Throwable) {
+            null
+        }
+        if (game != null) {
+            game.runOnUiThread {
+                game.updateCityProgress(phase, section, percent, bytes)
+            }
         }
     }
 

@@ -1,198 +1,160 @@
-# HUNTIX — STATO MIGRAZIONE UNITY
+# HUNTIX — STATO MIGRAZIONE A UNREAL ENGINE
 
-> Riepilogo del lavoro svolto e prossimi passi. Aggiornato: **17/11/2026**.
-> Stato letto dal branch corrente `flat-world` (**16 commit locali non ancora pushati**).
+> Riepilogo del lavoro svolto e prossimi passi. Aggiornato: **02/12/2026**.
+> Branch corrente: `unreal` (pushato su `origin/unreal`, ultimo commit di
+> milestone `2ef978bb`). Documento canonico del motore: **`unreal/README.md`**.
 > Regola sovraordinata: `HUNTIX_MANDATO.md` (Costituzione del gioco). Ogni nuova
 > feature va proposta con il suo **Riflesso della caccia alle uova** e con il
 > **bridge bidirezionale obbligatorio** da/per Android.
 
 ## OBIETTIVO
-Strategia **ibrida**: Android nativo (UI/menu/mini-giochi/profilo) + **Unity 2022.3 LTS**
-(motore 3D/AR) per outdoor, RealLife e indoor. Unity è integrato come
-**libreria AAR** nel progetto Android. HUNTIX è un **universo unico** di caccia
-alle uova AR: niente sistemi "a parte", tutto converge nel profilo e nel bridge.
+Universo unico di caccia alle uova AR: **Android nativo** (UI, menu, mini-giochi,
+profilo, inventario, ARCore) + **Unreal Engine 5.4.4** come motore 3D/AR per
+MiCittà/RealLife. La migrazione del motore è autorizzata dal proprietario il
+01/12/2026 (`HUNTIX_MANDATO.md` §15). Unity non è più nel working tree: i
+sorgenti restano recuperabili da `origin/unity` e dalla storia Git.
 
 ## SEZIONI E DOVE VANNO
 | Sezione | Dove |
 |---|---|
-| Outdoor AR (caccia uova stile Pokémon GO) | **Unity** |
-| RealLife (negozi, lavoro, social, NPC, città OSM 3D) | **Unity** |
-| Indoor 3D (case/negozi enterabili, uova nei contenitori) | **Unity** |
+| MiCittà / RealLife (città OSM 3D, uova posizionali, streaming) | **Unreal Engine 5.4.4** |
+| AR outdoor e minigioco AR (ArCityActivity) | **Android nativo + ARCore** |
 | Mini-giochi 2D, termoculla, squadre, profilo, impostazioni, menu, login | **Android nativo** |
+| Backend tile/POI/DEM | **Python** (`backend/preprocessing`, `backend/traffic`) |
 
 ---
 
-## STATO ATTUALE (17/11/2026)
+## STATO ATTUALE (02/12/2026)
 
-### Città OSM 3D (Unity) — operativa
-- Tile IIS 1×1 on-demand dal tile server (`backend/traffic/tile_server.py`), grafi
-  stradali e POI coti nei file geo (`_geo.json.gz`, versione `ver` con firma `FILTERS`).
-- Interni enterabili generati da `InteriorGenerator` (case, appartamenti, negozi,
-  POI), con piani, arredi Kenney/Quaternius, luci e azioni contestuali.
-- Traffico NPC e mini-gioco di cattura uova (`EggCaptureMinigame`) attivi.
-- Costi di rendering/fisica sotto controllo (vedi `AGENTS.md`): kit edifici e
-  numero auto sono le due leve principali sul frame rate; misurare con `tools/`.
+### Motore Unreal — funzionante
+- Progetto `unreal/Huntix.uproject`, modulo C++ `Huntix`, mappa
+  `/Game/Huntix/Maps/HuntixStadium`, GameMode con `AHuntixCharacter` in terza
+  persona, cielo dinamico (`AHuntixSkyDome`) e landmark DowntownKit in Via
+  Silvio Pellico (Foggia).
+- Streaming dei chunk attorno al giocatore con `AHuntixWorldBuilder`: strade,
+  edifici (impronta OSM + tetti), parchi, alberi, terreno DEM, traffico
+  deterministico.
+- **Altezze reali degli edifici**: il backend emette `l` (`building:levels`) e
+  `h` (`height` in metri); `GEO_FORMAT_BASE=3` e cache client `v6` forzano la
+  rigenerazione delle geo esistenti. `AHuntixWorldBuilder::BuildingHeight` usa
+  prima i metri, poi i piani, solo alla fine l'euristica per tipo.
+- **Uova posizionali** in stadio, POI e quartieri: `FeatureEggHidden` /
+  `EggCapturedInCity` con id stabile, rarità, premi, luogo e coordinate. Le
+  uova già raccolte secondo Android non rinascono.
 
-### Altitudine / DEM — interruttore unico
-- `CityConfig.WorldHeights` è l'unico interruttore (default **`Flat`**, comportamento
-  del ramo `unity`). I chunk senza griglia `ele` restano piatti in ogni modalità.
-- DEM SRTM cotto nei geo a 250 m allineato ai chunk, void riempiti col valore
-  valido più vicino (`AGENTS.md` → "Vincoli del mondo OSM lato client").
-- **Decisione di prodotto ancora aperta**: restare in `Flat` o riattivare DEM su
-  device. I vincoli da rispettare sono documentati in `AGENTS.md` (hit più vicino,
-  nessun proxy dalle altezze edifici, mesh 45 m ≤ DEM 250 m, collider solo LOD0,
-  `ChunkManager.LoadRadius = 3`, `TryHeightAtWorld` ai bordi del nastro stradale).
+### Bridge Android ↔ Unreal — bidirezionale, chiuso
+- **Unreal → Android**: `HuntixAndroidBridge` → JNI →
+  `UnrealBridge.onEventFromUnreal` → `Bridge.onUnityMessage` (stesso dispatcher
+  di Unity). Eventi: `FeatureEggHidden`, `EggCapturedInCity`, `CityProgress`,
+  `CityReady`, `PlayerPosition`.
+- **Android → Unreal**: `GameActivity` invia all'apertura `GeoOrigin`,
+  `PlayerPosition`, `TileCacheDir`, `setMode`, `CityStateSnapshot` (uova già
+  raccolte dall'inventario + snapshot `CityStateSync`) e
+  `PlayerProfileSnapshot` (nome, XP, gemme, energia, personaggio, pet).
+- Coda eventi nel bridge C++ prima che i subsystem esistano (`FlushPending` al
+  primo `BeginPlay`).
+- **Posizione continua**: `AHuntixCharacter` invia `PlayerPosition` al massimo
+  ogni 3 s o dopo 15 m, così worldPos/diario Android seguono il pedone.
+- **`setMode` con effetto reale**: modalità, origine di spawn, cache dir e
+  qualità grafica (`cityQuality` → `Scalability` UE).
+- **Overlay di caricamento**: `CityLoadingOverlay` agganciato a `GameActivity`
+  via `StoreUnityBridge`; `CityProgress` aggiorna barra/fase/byte, `CityReady`
+  chiude, timeout 120 s e "Salta attesa".
 
-### 🥚 Uovo nel cassetto della cucina — Riflesso del Mandato (NUOVO, 17/11/2026)
-Integrazione completa del "DOVE HO TROVATO L'UOVO", **estendendo il sistema
-esistente `ContainerEgg`** (nessun sistema parallelo, nessuna rimozione):
-
-| File | Modifica |
-|---|---|
-| `InteriorGenerator.cs` | nuovo arredo `Cassetto2` → `kitchenCabinetDrawer` in cucina; nome con "cassetto" riconosciuto da `ContainerEgg` |
-| `ContainerEgg.cs` | preferisce il cassetto; seed **stabile** da edificio+coordinate+piano (non più `GetInstanceID`); chiave stabile `_eggKey`; salta le uova già raccolte; registro `PlayerPrefs["huntix_container_eggs"]` con `MarkFound`/`ExportFound`/`ImportFound` |
-| `EggController.cs` | campi `placeHint` (es. `città→<Edificio>→cucina→cassetto2`) e `containerEggKey` |
-| `Game.cs` | `OnEggCollected` → `ContainerEgg.MarkFound`; `SendEggToHuntix` usa `placeHint` nel campo `place` con `JsonEscape` |
-| `InteriorManager.cs` | espone `CurrentEntrance` per la chiave stabile dell'edificio |
-| `CityWorldSync.cs` | snapshot `foundContainerEggs` ← `ExportFound()`, restore → `ImportFound()` (unione non distruttiva) |
-| `PlayerProfile.kt` | `cityContainerEggs` in `toFirestore()`/`fromMap` |
-| `CityStateSync.kt` | merge di `foundContainerEggs` nel profilo Android + conteggi in `checkSync()` |
-| `HuntixStubsGame.cs` | stub cscheck aggiornati con i nuovi campi |
-
-**Flusso completo (bridge bidirezionale):**
-```
-InteriorManager.MarkInside → ContainerEgg (cassetto, uovo celato)
-  → tap → EggCaptureMinigame → EggController.OnCaptured
-  → Game.OnEggCollected → EggDex.Record + ContainerEgg.MarkFound
-  → UnityBridge.SendMessageToAndroid("EggCapturedInCity", JSON con place/lat/lng)
-  → Bridge.handleCityEggCaptured → EggInventoryManager + PlayerProfileManager
-     + EggWhereLog.record(luogo, coordinate, timestamp) + gemme/XP
-  → CityWorldSync snapshot (foundContainerEggs) → CityStateSync → profilo Firestore
-  → restore Android→Unity: ImportFound → il cassetto non fa rinascere l'uovo
-```
-- Nessun nuovo evento bridge: si riusa `EggCapturedInCity` arricchendo `place`.
-- `EggWhereLog` è il "DOVE HO TROVATO L'UOVO" del Mandato (già esistente, non toccato).
-- Scala di rarità già unificata a 5 livelli (`Common..Legendary`) su Unity e Android.
-
-### Bridge Android ↔ Unity — bidirezionale
-- **Unity → Android**: `UnityBridge.SendMessageToAndroid(eventName, json)` →
-  `Bridge.onUnityMessage` → handler (`EggCapturedInCity`, `CityStateSync`, XP, gems, …).
-- **Android → Unity**: `UnityPlayer.UnitySendMessage("GameManager","OnEvent", json)`
-  e snapshot `CityWorldSync.RequestRestore()` → `ApplySnapshot()`.
-- `SplashActivity` allinea il profilo Android allo snapshot all'avvio.
+### Build — due APK, un comando
+- `./build-unreal.sh` → APK Unreal autonomo (`com.YourCompany.Huntix`).
+- `./build-unreal.sh --app` → estrae gli artefatti dall'APK standalone, li copia
+  in `app/src/main/jniLibs/arm64-v8a` e `app/src/main/assets`, poi lancia
+  `./gradlew app:assembleRelease`: app completa `com.intelligame.huntix`.
+- Binari enormi esclusi da Git (`libUnreal.so`, `main.obb.png`, `_fab_assets/`):
+  si ricreano con lo script.
+- Build verificate il 02/12: standalone 196 MB, app integrata 540 MB con
+  `libUnreal.so` (361 MB), `libhwcpipe.so` e `libpsoservice.so`.
 
 ---
 
 ## STATO FASI
 | Fase | Descrizione | Stato |
 |---|---|---|
-| 1 | Setup Unity + integrazione | ✅ Completata |
-| 2 | Porting core systems | ✅ Completata |
-| 3 | AR outdoor mode | ✅ Completata (scripts) |
-| 4 | 3D RealLife + Indoor | ✅ Completata (scripts) |
-| 5 | Polish & features | ✅ Completata (scripts) |
-| 6 | Mini-giochi e sezioni native | ✅ Già presenti in app |
-| 7 | Build & deploy | ✅ Build verificata; deploy su device da fare |
+| 1 | Setup Unreal 5.4.4 + modulo C++ | ✅ Completata |
+| 2 | Mondo OSM: streaming, DEM, edifici, traffico | ✅ Completata (prima versione) |
+| 3 | Uova posizionali + riflesso Mandato | ✅ Completata |
+| 4 | Bridge Android ↔ Unreal | ✅ Completata (snapshot, overlay, posizione) |
+| 5 | Integrazione nell'app Android | ✅ APK integrato costruito |
+| 6 | Test su device reale | ⏳ Bloccata: nessun device connesso |
+| 7 | Pulizia residui Unity | ⏳ Da decidere col proprietario (§7) |
 
 ---
 
-## COSA E' STATO FATTO
+## LAVORO DEL 01–02/12/2026
+- `10e34982` … `76ce0358` (01/12): fondazione Unreal, streaming chunk, DEM,
+  tetti/impronte, traffico deterministico, APK standalone firmato.
+- `2ef978bb` (02/12): milestone "Unreal in-app + landmark DowntownKit + altezze
+  OSM" — GameActivity al posto di Unity, bridge JNI, landmark, DowntownKit CC0,
+  Tools di import/verifica, esclusione binari generati da Git.
+- Dopo la milestone: bump `GEO_FORMAT_BASE=3`/cache `v6`, `CityStateSnapshot`
+  con uova raccolte, `PlayerProfileSnapshot`, `setMode` effettivo, posizione
+  periodica, `CityLoadingOverlay`, `build-unreal.sh --app`, documentazione.
 
-### Unity project (`unity-project/`)
-- Struttura progetto creata: `Assets/`, `Packages/`, `ProjectSettings/`.
-- `Packages/manifest.json`: URP 14.0.11, AR Foundation 5.1.3, ARCore 5.1.3,
-  Firebase (firestore/auth/analytics/config), TextMeshPro, Cinemachine.
-- `ProjectSettings/ProjectSettings.asset`: minSdk 29, targetSdk 34, ARM64, IL2CPP.
-- Script C# in `Assets/Scripts/` (Core, Outdoor, Indoor, AR, Inventory,
-  Gamification, Weather, UI) e in `Assets/City/Scripts/` (città OSM: chunk,
-  strade, edifici, interni, economia uova, sync, veicoli, NPC).
-- Scene segnaposto `Menu.unity`, `Outdoor.unity`, `Indoor.unity`.
+## RIFLESSO DELLA CACCIA ALLE UOVA (Mandato §4)
+- Stadio: `stadio-ingresso`, `stadio-tribuna`, `stadio-centro-campo`.
+- Tile/POI: fino a 6 per tile tra `dealer`, `repair`, `garage`, `hospital`,
+  `school`, `bar`, `bank`, `rampa`, id `tile_<chiave>_<idPOI>`.
+- La cattura passa da `EggCapturedInCity` → inventario Android + profilo + XP/
+  gemme + `EggWhereLog` (dove ho trovato l'uovo) + restore allo avvio successivo.
+- Nessun canale parallelo: stessi eventi del motore precedente.
 
-### Modulo `unityLibrary/` (AAR manuale)
-- `build.gradle`: library Android, namespace `com.unity3d.player`, compileSdk 34,
-  minSdk 29, targetSdk 34. **Senza `shrinkResources`**.
-- Manifest minimale e stub di `UnityPlayerActivity`/`UnityPlayer`.
+## LIMITI / BLOCCHI CONOSCIUTI
+- **Nessun dispositivo Android connesso** (`adb devices` vuoto): l'APK
+  integrato non è ancora stato riprovato su hardware reale. L'ultimo test
+  falliva per `libhwcpipe.so not found`; la libreria è stata aggiunta e la
+  build rifatta, ma il test è ancora da fare.
+- **GitHub**: i binari >100 MB non sono versionabili; `libUnreal.so` (568 MB),
+  `_fab_assets/` (468 MB) e `main.obb.png` (61 MB) sono in `.gitignore`.
+- **Residui Unity conservati** per il Mandato §7: `BridgeActivity`,
+  `UnityBridgeService`, `UnityIpc`, stub `com.unity3d.player.*`, processo
+  `:unity` nel manifest. Non vanno rimossi senza conferma esplicita.
+- **DEM su device**: la resa altimetrica reale non è ancora stata validata su
+  hardware; i vincoli sono in `AGENTS.md` ("Vincoli del mondo OSM lato client").
+- Nessun test automatico Unreal: solo script in `unreal/Tools/`.
 
-### Integrazione Gradle
-- `settings.gradle`: `include ':unityLibrary'`; `app/build.gradle`:
-  `implementation project(':unityLibrary')`.
-- `app/AndroidManifest.xml`: `.bridge.BridgeActivity` + meta-data `unityplayer`.
-
-### Lavoro recente sul ramo `flat-world` (ultimi 16 commit)
-- `9bcfafd` uovo nel cassetto con bridge e posizione nel profilo (vedi sopra).
-- `324fb08` asset Unity rigenerati da export (controller, prefab, `link.xml`).
-- `bc346ba` chunk build più rapidi e traffico ridotto come nel ramo `unity`.
-- `ac0a7f0` edifici OSM non abitabili e scala dei prefab sotto controllo.
-- `90013f9` nomi NPC univoci e waypoint dentro il chunk.
-- `330b952` / `fa9e267` log Android: sessioni distinte, niente doppioni, crash leggibili.
-- `5fa659a` cscheck copre l'API `ErrorSurface` usata dai log City.
-- `b9bee18` / `814891f` documentazione costi di rendering e vincoli altitudine.
-- `2675642` / `7b3f8d5` / `9b9d153` / `923810c` / `a496ff8` / `fe5dc59` fix
-  altitudine, DEM 250 m allineato, snap al terreno, viadotti, follower verticale.
-
-## ERRORI RISOLTI (estratto)
-| Errore | Fix |
-|---|---|
-| `Resource shrinker cannot be used for libraries` | rimosso `shrinkResources` da unityLibrary/build.gradle |
-| `Incorrect package=... found in source AndroidManifest.xml` | rimosso attributo `package`, namespace via gradle |
-| `android:exported` non specificato | activity Unity dichiarate solo nell'app |
-| `NoSuchFileException ... results.bin` | pulite cache gradle |
-| Duplicati `uses-feature android.hardware.camera.ar` | manifest library minimale |
-| Mancanza di `UnityPlayerActivity`/`UnityPlayer` | stub in unityLibrary |
-| Dipendenza circolare `unityLibrary → app` | `UnityBridge.java` spostato nell'app |
-| `minSdk 29` library > `minSdk 26` app | library allineata a minSdk 26 |
-| Errori compile mini-giochi | file corretti (indentazione, `this@`, bounds Float, `GAP_H`) |
-| Player "sospeso/sprofondato" col DEM | hit più vicino (non il più alto), no proxy dagli edifici, DEM 250 m allineato |
-| Lag di rendering/fisica | due allocazioni per frame rimosse, traffico ridotto, LOD chunk |
-| `cscheck` non copriva `ErrorSurface`/campi uova | stub aggiornati |
-
-## VERIFICHE (17/11/2026)
-- `backend/preprocessing/cscheck/./check.sh` → **CSCHECK OK** (compilazione C# City).
-- `./gradlew app:compileDebugKotlin` → **BUILD SUCCESSFUL**.
-- Build storiche verificate: `app:assembleDebug` (APK ~53 MB) e `app:bundleRelease` (~28 MB).
+## PROSSIMI PASSI
+1. Collegare un device e provare l'APK integrato: apertura MiCittà, overlay →
+   `CityReady`, uova già raccolte assenti, `PlayerPosition` che aggiorna
+   worldPos, qualità grafica applicata.
+2. Rigenerare le geo con le altezze (`./aggiorna_italia.sh`, oppure prima
+   `./aggiorna_citta.sh foggia` per una verifica rapida) e svuotare la cache
+   tile del server (`POST /api/tiles/cache/clear`).
+3. Decidere col proprietario la rimozione dei residui Unity e del processo
+   `:unity` (oggi solo conservati).
+4. Interni enterabili, eventi sportivi e AR indoor in Unreal, mantenendo bridge
+   e riflesso uova.
 
 ## FILE CHIAVE
 ```
-HUNTIX_MANDATO.md                                               # Costituzione del gioco
-AGENTS.md                                                       # comandi convenzionali + vincoli OSM/DEM
-MIGRATION_STATUS.md                                             # questo file
-unity.txt                                                       # piano migrazione
-unity-project/Assets/Scripts/                                   # script base (core/outdoor/inventory/UI)
-unity-project/Assets/City/Scripts/                              # città OSM (chunk, interni, uova, sync)
-unity-project/Assets/City/Scripts/Interior/ContainerEgg.cs      # uovo nel cassetto + registro chiavi
-unity-project/Assets/City/Scripts/Interior/InteriorGenerator.cs # arredo Cassetto2 in cucina
-unity-project/Assets/City/Scripts/Sync/CityWorldSync.cs         # snapshot foundContainerEggs
-unity-project/Packages/manifest.json                            # dipendenze Unity
-unityLibrary/build.gradle                                       # configurazione AAR
-app/src/main/java/com/unity3d/player/UnityBridge.java           # bridge Unity→Android
-app/src/main/java/com/intelligame/huntix/bridge/Bridge.kt       # bridge Android→Unity (handler uova)
-app/src/main/java/com/intelligame/huntix/bridge/CityStateSync.kt# mirror snapshot + cityContainerEggs
-app/src/main/java/com/intelligame/huntix/managers/EggWhereLog.kt# "DOVE HO TROVATO L'UOVO"
-app/src/main/java/com/intelligame/huntix/PlayerProfile.kt       # profilo + cityContainerEggs
-build_release.sh                                                # build release firmata
+HUNTIX_MANDATO.md                                             # Costituzione del gioco
+AGENTS.md                                                     # comandi + vincoli OSM/DEM
+MIGRATION_STATUS.md                                           # questo file
+unreal/README.md                                              # stato canonico del motore
+unreal/Source/Huntix/                                         # modulo C++ (mondo, uova, bridge)
+unreal/Tools/                                                 # import/verifica asset DowntownKit
+app/src/main/java/com/epicgames/unreal/GameActivity.java      # Activity che ospita Unreal
+app/src/main/java/com/intelligame/huntix/bridge/UnrealBridge.java
+app/src/main/java/com/intelligame/huntix/bridge/CityLoadingOverlay.kt
+app/src/main/java/com/intelligame/huntix/bridge/StoreUnityBridge.kt
+app/src/main/java/com/intelligame/huntix/bridge/CityStateSync.kt
+app/src/main/java/com/intelligame/huntix/bridge/Bridge.kt     # dispatcher eventi
+backend/preprocessing/osm_italy_processor.py                  # l/h, GEO_FORMAT_BASE, FILTERS
+build-unreal.sh                                               # APK autonomo + app integrata
 ```
-
-## LIMITI / BLOCCHI CONOSCIUTI
-- **Nessun dispositivo Android connesso** (`adb devices` vuoto): test su device e
-  prova A/B del follower verticale non eseguibili in questa sessione.
-- **Decisione `Flat` vs DEM** su device ancora da prendere (default resta `Flat`).
-- **Nessuna licenza Unity valida** nel container: export headless/AAR reale non
-  possibile (`No ULF license found`); l'AAR è costruito a mano con stub.
-- **Nessun display** per Unity GUI (`unityhub` come root richiede `--no-sandbox`).
-- Le scene Unity restano segnaposto senza licenza/display.
-
-## PROSSIMI PASSI
-1. Push del branch `flat-world` (16 commit locali non pushati) previa conferma.
-2. Test su dispositivo reale (`./gradlew app:installDebug`) del flusso
-   cassetto → cattura → `EggWhereLog` → profilo → restore.
-3. Decidere `CityConfig.WorldHeights` (Flat/DEM) con prova su device.
-4. Rigenerare/build release (`./build_release.sh`) quando serve il pacchetto firmato.
 
 ## COMANDI UTILI
 ```bash
-cat /root/giochi/huntix/MIGRATION_STATUS.md                    # riprendere da qui
-cd /root/giochi/huntix/backend/preprocessing/cscheck && ./check.sh   # check C# City
-cd /root/giochi/huntix && ./gradlew app:compileDebugKotlin     # check Kotlin Android
-cd /root/giochi/huntix && ./gradlew app:assembleDebug          # build debug
-./build_release.sh                                             # build release firmata
+cat /root/giochi/huntix/MIGRATION_STATUS.md                   # riprendere da qui
+cat /root/giochi/huntix/unreal/README.md                      # dettagli motore/bridge
+./build-unreal.sh --app                                       # Unreal + app integrata
+./build-unreal.sh                                             # solo APK Unreal autonomo
+cd backend/preprocessing && ./aggiorna_italia.sh              # geo con altezze (lunghissimo)
+cd backend/preprocessing && ./aggiorna_citta.sh foggia        # verifica rapida su Foggia
+cd /root/giochi/huntix && ./gradlew app:assembleDebug         # check app Android
 ```
