@@ -7,7 +7,6 @@ import com.intelligame.huntix.legacy.poi.data.PoiRepository
 import com.intelligame.huntix.legacy.poi.gps.OutdoorManager
 import com.intelligame.huntix.legacy.poi.game.CatchController
 import com.intelligame.huntix.legacy.poi.unity.PoiUnityBridge
-import com.unity3d.player.UnityPlayer
 import org.json.JSONObject
 
 object Bridge {
@@ -19,12 +18,7 @@ object Bridge {
 
     @JvmStatic
     fun openUnityActivity(context: Context, mode: String, poiData: String?) {
-        // Dopo l'uscita il self-kill di Unity chiude :unity e il binding AIDL
-        // si scioglie: va ristabilito prima della prossima sessione, altrimenti
-        // i messaggi dell'app (POI/ GPS) verrebbero scartati per sempre.
-        if (!UnityIpc.isUnity) UnityIpc.bindApp(context)
-
-        val intent = Intent(context, BridgeActivity::class.java)
+        val intent = Intent(context, com.epicgames.unreal.GameActivity::class.java)
         intent.putExtra(BridgeActivity.EXTRA_MODE, mode)
         if (!poiData.isNullOrEmpty()) intent.putExtra(BridgeActivity.EXTRA_POI_DATA, poiData)
 
@@ -53,9 +47,9 @@ object Bridge {
 
     @JvmStatic
     fun showToast(message: String) {
-        // Nel processo app UnityPlayer.currentActivity e' sempre null: serve il
+        // Nel processo app UnityAppContext.context e' sempre null: serve il
         // contesto cachato dall'Application di entrambi i processi.
-        val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+        val ctx = UnityAppContext.context ?: return
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
         }
@@ -71,7 +65,7 @@ object Bridge {
 
     @JvmStatic
     fun getCurrentLocation(): String {
-        val ctx = (UnityPlayer.currentActivity ?: UnityAppContext.context) ?: return "{\"lat\":0.0,\"lng\":0.0,\"mock\":false}"
+        val ctx = (UnityAppContext.context) ?: return "{\"lat\":0.0,\"lng\":0.0,\"mock\":false}"
         val loc = OutdoorManager.get(ctx).currentLocationSync()
         val mock = OutdoorManager.get(ctx).isMockMode()
         return if (loc != null)
@@ -81,7 +75,7 @@ object Bridge {
 
     @JvmStatic
     fun setMockWalk(enable: Boolean) {
-        val ctx = (UnityPlayer.currentActivity ?: UnityAppContext.context) ?: return
+        val ctx = (UnityAppContext.context) ?: return
         val outdoor = OutdoorManager.get(ctx)
         if (enable) {
             outdoor.enableMockWalk(true)
@@ -131,7 +125,7 @@ object Bridge {
             "CityProgress" -> StoreUnityBridge.onCityProgress(jsonData)
             // ── Miacitta: posizione di gioco corrente (Unity) → prefs + Google ──
             "PlayerPosition" -> {
-                val ctx = (UnityPlayer.currentActivity ?: UnityAppContext.context) ?: return
+                val ctx = (UnityAppContext.context) ?: return
                 val j = try { JSONObject(jsonData) } catch (_: Exception) { return }
                 val lat = j.optString("lat").toDoubleOrNull() ?: return
                 val lng = j.optString("lng").toDoubleOrNull() ?: return
@@ -160,7 +154,7 @@ object Bridge {
             //    reale con ARCore; il mondo OSM viene ancorato al piano
             //    inquadrato. Posizione VIRTUALE del player, MAI il GPS reale. ──
             "ArCityRequest" -> {
-                val ctx = (UnityPlayer.currentActivity ?: UnityAppContext.context) ?: return
+                val ctx = (UnityAppContext.context) ?: return
                 val j: JSONObject = try { JSONObject(jsonData) } catch (_: Exception) { return }
                 val lat = j.optDouble("lat", 0.0)
                 val lng = j.optDouble("lng", 0.0)
@@ -189,7 +183,7 @@ object Bridge {
                 val id = extractJsonField(jsonData, "characterId")
                     ?: extractJsonField(jsonData, "npcId") ?: ""
                 val name = extractJsonField(jsonData, "name") ?: "Cittadino"
-                val ctx = (UnityPlayer.currentActivity ?: UnityAppContext.context) ?: return
+                val ctx = (UnityAppContext.context) ?: return
                 val intent = Intent(ctx, com.intelligame.huntix.ui.RealLifeChatActivity::class.java).apply {
                     putExtra("CHAR_ID", id)
                     putExtra("CHAR_NAME", name)
@@ -302,36 +296,36 @@ object Bridge {
             // ── Negozi walk-in: attività (clienti/incasso/scorte) dei negozi
             //    3D di MiCittà → mirror Android nello stesso pref del profilo. ──
             "ShopActivity" -> {
-                val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+                val ctx = UnityAppContext.context ?: return
                 CityStateSync.onShopActivity(ctx, jsonData)
             }
             // ── Interni universali: visita di un locale 3D di MiCittà → mirror
             //    Android dei locali già visitati (snapshot bidirezionale). ──
             "UniversalInteriorVisited" -> {
-                val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+                val ctx = UnityAppContext.context ?: return
                 CityStateSync.onUniversalInteriorVisit(ctx, jsonData)
             }
             // ── Case visitabili OSM: visita a una casa reale di MiCittà →
             //    mirror Android di visite, id edificio e uova dei nascondigli. ──
             "HouseVisitChanged" -> {
-                val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+                val ctx = UnityAppContext.context ?: return
                 CityStateSync.onHouseVisit(ctx, jsonData)
             }
             // ── Switch negozio A/B: sistema procedurale Huntix o prefab CC0.
             //    Lo specchio Android viaggia nello stesso snapshot CityStateSync. ──
             "ShopStyleChanged" -> {
-                val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+                val ctx = UnityAppContext.context ?: return
                 CityStateSync.onShopStyleChanged(ctx, jsonData)
             }
             // ── Eventi sportivi: partita/corsa con fasi, posizione e classifica.
             //    Stesso mirror CityStateSync, merge per timestamp. ──
             "VenueEventChanged" -> {
-                val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+                val ctx = UnityAppContext.context ?: return
                 CityStateSync.onVenueEvent(ctx, jsonData)
             }
             // ── Evento ambientale applicato alla simulazione (meteo). ──
             "EnvironmentalEventApplied" -> {
-                val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+                val ctx = UnityAppContext.context ?: return
                 CityStateSync.onEnvironmentalEvent(ctx, jsonData)
             }
             // ── World Streaming: catalogo pronto e ingresso in un settore.
@@ -349,7 +343,7 @@ object Bridge {
             // ── Menu MiCittà → Gestisci spazio: apre la sezione Android che
             //    mostra e pulisce SOLO la cache delle tile (mai profilo/uova). ──
             "StorageSettingsRequest" -> {
-                val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+                val ctx = UnityAppContext.context ?: return
                 val intent = Intent(ctx,
                     com.intelligame.huntix.ui.OfflinePacksActivity::class.java).apply {
                     putExtra(com.intelligame.huntix.ui.OfflinePacksActivity.EXTRA_FOCUS_STORAGE, true)
@@ -360,7 +354,7 @@ object Bridge {
             // ── Mappa Android → ricerca destinazione di MiCittà:Unity riapre
             //    il proprio pannello di ricerca senza creare una nuova Activity. ──
             "DestinationSearchOpen" -> {
-                val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+                val ctx = UnityAppContext.context ?: return
                 val intent = Intent(ctx,
                     com.intelligame.huntix.ui.CityMapActivity::class.java).apply {
                     putExtra(com.intelligame.huntix.ui.CityMapActivity.EXTRA_FOCUS_SEARCH, true)
@@ -392,7 +386,7 @@ object Bridge {
      * aggiungiamo solo il salto di livello, senza toccare le soglie storiche.
      */
     private fun handleCityJobCompleted(jsonData: String) {
-        val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+        val ctx = UnityAppContext.context ?: return
         val j: JSONObject = try { JSONObject(jsonData) } catch (_: Exception) { return }
         val job = j.optString("job", "Lavoro")
         val place = j.optString("place", "MiCittà→lavori→$job")
@@ -434,7 +428,7 @@ object Bridge {
     /** Furto auto in MiCittà: il gate è già stato verificato da Unity; qui
      *  resta solo la memoria posizionale dell'uovo/auto nel diario unico. */
     private fun handleCityVehicleStolen(jsonData: String) {
-        val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+        val ctx = UnityAppContext.context ?: return
         val j: JSONObject = try { JSONObject(jsonData) } catch (_: Exception) { return }
         val model = j.optString("model", "Auto")
         val place = j.optString("place", "MiCittà→garage→furto")
@@ -835,7 +829,7 @@ object Bridge {
                 .report(UnityAppContext.context ?: return)
             return
         }
-        val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+        val ctx = UnityAppContext.context ?: return
         val intent = Intent(ctx, com.intelligame.huntix.CraftActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -853,7 +847,7 @@ object Bridge {
                 .report(UnityAppContext.context ?: return)
             return
         }
-        val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+        val ctx = UnityAppContext.context ?: return
         val intent = Intent(ctx, com.intelligame.huntix.EggCollectionActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -871,7 +865,7 @@ object Bridge {
             put("area", area)
             if (!has("action")) put("action", "apertura")
         }.toString()
-        val ctx = UnityAppContext.context ?: UnityPlayer.currentActivity ?: return
+        val ctx = UnityAppContext.context ?: return
         com.intelligame.huntix.managers.GlobalAreas.record(ctx, payload)
         if (j.optBoolean("snapshot", false)) {
             com.intelligame.huntix.managers.GlobalAreas.exportFlags(ctx)
@@ -884,7 +878,7 @@ object Bridge {
     /** Mandato §13 · acquisti, vendite, scoperte e ogni altra azione di
      *  Miacittà diventano una voce globale con luogo/coordinate/timestamp. */
     private fun handleCityGlobalActivity(jsonData: String) {
-        val ctx = UnityAppContext.context ?: UnityPlayer.currentActivity ?: return
+        val ctx = UnityAppContext.context ?: return
         com.intelligame.huntix.managers.GlobalAreas.record(ctx, jsonData)
     }
 
@@ -909,7 +903,7 @@ object Bridge {
             com.intelligame.huntix.AppLog.i("HuntixSync", msg ?: "Fusione non disponibile: slot non pronti")
             return
         }
-        val ctx = UnityPlayer.currentActivity ?: UnityAppContext.context ?: return
+        val ctx = UnityAppContext.context ?: return
         val intent = Intent(ctx, com.intelligame.huntix.CraftActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -964,7 +958,7 @@ object Bridge {
      * profilo, perché Android conosca il ritrovamento anche fuori da Unity.
      */
     private fun handleCityEggCaptured(jsonData: String) {
-        val ctx = (UnityPlayer.currentActivity ?: UnityAppContext.context) ?: return
+        val ctx = (UnityAppContext.context) ?: return
         val j: JSONObject = try { JSONObject(jsonData) } catch (_: Exception) { return }
 
         val rarityId = j.optString("rarityId", "common")
@@ -1026,7 +1020,7 @@ object Bridge {
      * XP/MVC aggiuntivi: il donatore li ha già spesi in codesto regalo).
      */
     private fun handleGiftClaimed(jsonData: String) {
-        val ctx = (UnityPlayer.currentActivity ?: UnityAppContext.context) ?: return
+        val ctx = (UnityAppContext.context) ?: return
         val j: JSONObject = try { JSONObject(jsonData) } catch (_: Exception) { return }
 
         val kind = j.optString("kind", "")
@@ -1073,7 +1067,7 @@ object Bridge {
 
     @JvmStatic
     fun tryCatch(storeId: String) {
-        val ctx = (UnityPlayer.currentActivity ?: UnityAppContext.context) ?: return
+        val ctx = (UnityAppContext.context) ?: return
         val outdoor = OutdoorManager.get(ctx)
         val repo = PoiRepository(ctx)
         val controller = CatchController(outdoor, repo)
@@ -1092,7 +1086,7 @@ object Bridge {
 
     private fun openPlayerChat(toUserId: String, name: String, level: Int, skin: String) {
         if (toUserId.isBlank()) return
-        val ctx = (UnityPlayer.currentActivity ?: UnityAppContext.context) ?: return
+        val ctx = (UnityAppContext.context) ?: return
         val intent = Intent(ctx, com.intelligame.huntix.ui.PlayerChatActivity::class.java).apply {
             putExtra("TO_USER_ID", toUserId)
             putExtra("NAME", name)

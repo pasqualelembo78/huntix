@@ -4,7 +4,6 @@
 package com.intelligame.huntix
 
 import android.app.Activity
-import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -13,43 +12,38 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
 import io.sentry.Sentry
 import com.intelligame.huntix.billing.BillingManager
 import com.intelligame.huntix.billing.VipManager
+import com.epicgames.unreal.GameApplication
 import com.intelligame.huntix.bridge.UnityAppContext
 import com.intelligame.huntix.bridge.UnityIpc
 import com.intelligame.huntix.managers.SavedManager
 
-class EggHuntApplication : Application() {
+class EggHuntApplication : GameApplication() {
 
     override fun onCreate() {
         super.onCreate()
 
-        // Il runtime Unity gira in :unity: li' NON devono partire i gestori
-        // dell'app (profilo, prefs, billing, preload), che restano nel processo
-        // principale. Entrambi i processi hanno pero' bisogno del contesto.
-        val isUnity = try {
-            android.os.Process.myProcessName().endsWith(":unity")
-        } catch (_: Throwable) {
-            false
-        }
         UnityAppContext.context = applicationContext
 
+        // Caricamento motore Unreal solo nel processo che ospita GameActivity.
+        // Evita di mappare libUnreal.so (361 MB) anche nel processo legacy :unity.
+        if (!UnityIpc.isUnity) {
+            try {
+                System.loadLibrary("Unreal")
+                AppLog.i("Unreal", "libUnreal.so caricata")
+            } catch (t: Throwable) {
+                AppLog.w("Unreal", "libUnreal.so non caricata: ${t.message}")
+            }
+        }
+
         // AppLog — must be first so all other init logs are captured.
-        // Il processo Unity ha un file dedicato: nessuna rotazione, altrimenti
-        // i due processi si cancellerebbero a vicenda le sessioni.
-        AppLog.init(this, if (isUnity) "_unity" else "", rotate = !isUnity)
+        AppLog.init(this, "", rotate = true)
         AppLog.installCrashHandler()
         // Tracciamento lifecycle di TUTTE le Activity: permette di ricostruire
         // l'andamento del gioco (quale schermata era attiva prima del problema)
         // senza toccare le singole Activity.
-        if (!isUnity) registerLifecycleLog()
+        registerLifecycleLog()
         logPreviousExitReason()
         AppLog.risorse(this, "avvio")
-        if (isUnity) {
-            AppLog.i("UnityIpc", "processo unity avviato")
-        } else {
-            // Connessione AIDL verso il Service in :unity; il callback dell'app
-            // viene registrato dentro onServiceConnected.
-            UnityIpc.bindApp(this)
-        }
 
         // Firebase. Gli errori di init vanno in AppLog (viewer in-app), non
         // solo in logcat: e' l'unico modo per vedere perche' un SIGSEGV nativo
@@ -108,9 +102,7 @@ class EggHuntApplication : Application() {
             AppLog.e("HuntixApp", "Persistence init failed: ${e.message}")
         }
 
-        // Tutto cio' che tocca profilo/prefs/uova/billing gira SOLO nel processo
-        // app: in :unity gli invii verso Unity passano per l'AIDL del Service.
-        if (!isUnity) {
+        // Tutto cio' che tocca profilo/prefs/uova/billing gira nel processo app.
             // Registra il sender Unity (compatibile con GameManager.OnEvent).
             // Gli invii passano dalla guardia di shutdown: con l'engine Unity in
             // smontaggio (uscita da MiAcitma/Indoor) un UnitySendMessage e' crash
@@ -174,7 +166,6 @@ class EggHuntApplication : Application() {
             } catch (e: Exception) {
                 AppLog.e("HuntixApp", "Starter kit failed: ${e.message}")
             }
-        }
     }
 
     /** Callback globali: evento raro per schermata, nessun costo per frame. */

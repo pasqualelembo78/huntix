@@ -207,6 +207,18 @@ FString UHuntixEggSubsystem::ExportSnapshot() const
 void UHuntixEggSubsystem::HandleAndroidEvent(const FString& Event, const FString& Json)
 {
 	TSharedPtr<FJsonObject> Object = ParseJson(Json);
+	if (Object.IsValid() && (Event == TEXT("setMode") || Event == TEXT("SetMode")))
+	{
+		FString Mode;
+		if (Object->TryGetStringField(TEXT("mode"), Mode) ||
+			Object->TryGetStringField(TEXT("unity_mode"), Mode))
+		{
+			ActiveMode = Mode;
+			UE_LOG(LogHuntix, Log, TEXT("[bridge] modalita' Android: %s"), *ActiveMode);
+		}
+		return;
+	}
+
 	if (Object.IsValid() && Event == TEXT("GeoOrigin"))
 	{
 		double Lat = 0.0;

@@ -451,14 +451,37 @@ class AreasEmit(osmium.SimpleHandler):
             if self.slice_ilat is not None and \
                     tile_idx_lat(clat) != self.slice_ilat:
                 return
+            # Altezza da OSM: building:levels (o levels) e/o height.
+            levels = None
+            for key in ("building:levels", "levels"):
+                raw = t.get(key)
+                if raw is not None:
+                    try:
+                        levels = int(str(raw).strip().split()[0])
+                    except (ValueError, IndexError):
+                        levels = None
+                    if levels is not None:
+                        break
+            height_m = None
+            raw_h = t.get("height")
+            if raw_h is not None:
+                try:
+                    height_m = float(str(raw_h).strip().split()[0])
+                except (ValueError, IndexError):
+                    height_m = None
+
             # Poligono semplificato (0.5 m tolleranza) per merge preciso
             # degli edifici adiacenti in Unity.
             ring = pts[:-1] if closed else pts
             bpts = simplify_polyline(ring, 0.5)
-            self.geo.write(tile_key(clat, clon),
-                           {"k": "b", "id": w.id, "c": cent, "d": dims,
-                            "r": rot, "t": bval, "nm": name,
-                            "pts": [list(p) for p in bpts]})
+            rec = {"k": "b", "id": w.id, "c": cent, "d": dims,
+                   "r": rot, "t": bval, "nm": name,
+                   "pts": [list(p) for p in bpts]}
+            if levels is not None:
+                rec["l"] = levels
+            if height_m is not None:
+                rec["h"] = height_m
+            self.geo.write(tile_key(clat, clon), rec)
             self.n_bld += 1
         elif kind == "p":
             ring = pts[:-1] if closed else pts

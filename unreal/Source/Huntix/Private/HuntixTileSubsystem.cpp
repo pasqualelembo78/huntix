@@ -145,6 +145,12 @@ UWorld* UHuntixTileSubsystem::FindGameWorld()
 	return nullptr;
 }
 
+void UHuntixTileSubsystem::SetGeoOrigin(double Lat, double Lng)
+{
+	RefLat = Lat;
+	RefLng = Lng;
+}
+
 void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 {
 	int32 CenterILat = 0;
@@ -158,6 +164,8 @@ void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 
 	CenterLat = Lat;
 	CenterLng = Lng;
+	RefLat = Lat;
+	RefLng = Lng;
 
 	RadiusTiles = FMath::Clamp(RadiusTiles, 0, 3);
 	const int32 BatchId = ++ActiveBatch;
@@ -370,6 +378,16 @@ bool UHuntixTileSubsystem::ParseGeo(const FString& Json, FHuntixTileGeo& Out) co
 			{
 				Building.Rotation = static_cast<float>(Rotation);
 			}
+			double Levels = 0.0;
+			if (Item->TryGetNumberField(TEXT("l"), Levels))
+			{
+				Building.Levels = static_cast<int32>(Levels);
+			}
+			double HeightM = 0.0;
+			if (Item->TryGetNumberField(TEXT("h"), HeightM))
+			{
+				Building.HeightMeters = static_cast<float>(HeightM);
+			}
 
 			const TArray<TSharedPtr<FJsonValue>>* Center = nullptr;
 			if (Item->TryGetArrayField(TEXT("c"), Center) && Center != nullptr && Center->Num() >= 2)
@@ -518,8 +536,7 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 		if (ReadNumberOrString(Object, TEXT("lat"), Lat) &&
 			ReadNumberOrString(Object, TEXT("lng"), Lng))
 		{
-			RefLat = Lat;
-			RefLng = Lng;
+			SetGeoOrigin(Lat, Lng);
 		}
 		return;
 	}

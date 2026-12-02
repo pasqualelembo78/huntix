@@ -16,5 +16,8 @@ public:
 	static bool SendToAndroid(const FString& Event, const FString& Json);
 
 	/** Android -> Unreal. Chiamata dal metodo nativo JNI e dal layer di test. */
+	/** Rilascia gli eventi arrivati prima della creazione dei subsystem. */
+	static bool FlushPending();
+
 	static void DispatchFromAndroid(const FString& Event, const FString& Json);
 };

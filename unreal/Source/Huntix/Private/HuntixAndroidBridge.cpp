@@ -8,6 +8,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Async/Async.h"
 
 #if PLATFORM_ANDROID
 #include "Android/AndroidJavaEnv.h"
@@ -76,6 +77,55 @@ bool FHuntixAndroidBridge::SendToAndroid(const FString& Event, const FString& Js
 #endif
 }
 
+namespace
+{
+	TArray<TPair<FString, FString>> GPendingAndroidEvents;
+
+	void DispatchNow(const FString& Event, const FString& Json)
+	{
+		UGameInstance* GameInstance = nullptr;
+		if (GEngine != nullptr)
+		{
+			for (const FWorldContext& Context : GEngine->GetWorldContexts())
+			{
+				if (Context.WorldType == EWorldType::Game || Context.WorldType == EWorldType::PIE)
+				{
+					GameInstance = Context.OwningGameInstance;
+					break;
+				}
+			}
+		}
+
+		UHuntixEggSubsystem* Eggs = GameInstance != nullptr
+			? GameInstance->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
+		UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+			? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+		UHuntixChunkSubsystem* Chunks = GameInstance != nullptr
+			? GameInstance->GetSubsystem<UHuntixChunkSubsystem>() : nullptr;
+		if (Eggs != nullptr) Eggs->HandleAndroidEvent(Event, Json);
+		if (Tiles != nullptr) Tiles->HandleAndroidEvent(Event, Json);
+		if (Chunks != nullptr) Chunks->HandleAndroidEvent(Event, Json);
+		if (Eggs == nullptr && Tiles == nullptr && Chunks == nullptr)
+		{
+			UE_LOG(LogHuntix, Warning,
+				TEXT("[bridge] Android -> Unreal ricevuto senza subsystem: %s"), *Event);
+		}
+	}
+}
+
+bool FHuntixAndroidBridge::FlushPending()
+{
+	bool bHadPlayerPosition = false;
+	TArray<TPair<FString, FString>> Pending = MoveTemp(GPendingAndroidEvents);
+	GPendingAndroidEvents.Reset();
+	for (const TPair<FString, FString>& Event : Pending)
+	{
+		if (Event.Key == TEXT("PlayerPosition")) bHadPlayerPosition = true;
+		DispatchNow(Event.Key, Event.Value);
+	}
+	return bHadPlayerPosition;
+}
+
 void FHuntixAndroidBridge::DispatchFromAndroid(const FString& Event, const FString& Json)
 {
 	UGameInstance* GameInstance = nullptr;
@@ -97,14 +147,18 @@ void FHuntixAndroidBridge::DispatchFromAndroid(const FString& Event, const FStri
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
 	UHuntixChunkSubsystem* Chunks = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixChunkSubsystem>() : nullptr;
-	if (Eggs != nullptr) Eggs->HandleAndroidEvent(Event, Json);
-	if (Tiles != nullptr) Tiles->HandleAndroidEvent(Event, Json);
-	if (Chunks != nullptr) Chunks->HandleAndroidEvent(Event, Json);
 	if (Eggs == nullptr && Tiles == nullptr && Chunks == nullptr)
 	{
-		UE_LOG(LogHuntix, Warning,
-			TEXT("[bridge] Android -> Unreal ricevuto senza subsystem: %s"), *Event);
+		if (GPendingAndroidEvents.Num() >= 32)
+		{
+			GPendingAndroidEvents.RemoveAt(0);
+		}
+		GPendingAndroidEvents.Emplace(Event, Json);
+		UE_LOG(LogHuntix, Log,
+			TEXT("[bridge] evento Android in coda prima dei subsystem: %s"), *Event);
+		return;
 	}
+	DispatchNow(Event, Json);
 }
 
 #if PLATFORM_ANDROID
@@ -118,10 +172,15 @@ extern "C"
 
 		const char* EventUtf8 = Env->GetStringUTFChars(Event, nullptr);
 		const char* JsonUtf8 = Env->GetStringUTFChars(Json, nullptr);
-		FHuntixAndroidBridge::DispatchFromAndroid(
-			UTF8_TO_TCHAR(EventUtf8), UTF8_TO_TCHAR(JsonUtf8));
+		const FString EventStr = UTF8_TO_TCHAR(EventUtf8);
+		const FString JsonStr = UTF8_TO_TCHAR(JsonUtf8);
 		Env->ReleaseStringUTFChars(Event, EventUtf8);
 		Env->ReleaseStringUTFChars(Json, JsonUtf8);
+
+		AsyncTask(ENamedThreads::GameThread, [EventStr, JsonStr]()
+		{
+			FHuntixAndroidBridge::DispatchFromAndroid(EventStr, JsonStr);
+		});
 	}
 }
 #endif

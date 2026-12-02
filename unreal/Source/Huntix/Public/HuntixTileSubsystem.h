@@ -64,6 +64,9 @@ public:
 
 	/** Geometria completa delle tile caricata (per il builder dei chunk). */
 	const TArray<FHuntixTileGeo>& GetLoadedGeos() const { return LoadedGeos; }
+	/** Origine geografica esplicita (Android/GameMode) prima del LoadArea. */
+	void SetGeoOrigin(double Lat, double Lng);
+
 	double GetRefLat() const { return RefLat; }
 	double GetRefLng() const { return RefLng; }
 

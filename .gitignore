@@ -24,6 +24,12 @@ google-services.json
 *.dex
 *.class
 
+# ── Artefatti Unreal generati (troppo grandi per GitHub, si ricopiano
+#    da desktop/Unreal con gli script di build) ──────────────────
+_fab_assets/
+app/src/main/jniLibs/arm64-v8a/libUnreal.so
+app/src/main/assets/main.obb.png
+
 # ── Unity Library cache (3.8GB, rigenerato ad ogni apertura) ──
 unity-project/Library/
 unity-project/Temp/

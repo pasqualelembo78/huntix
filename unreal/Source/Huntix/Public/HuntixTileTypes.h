@@ -30,6 +30,9 @@ struct FHuntixBuildingRec
 	float Width = 0.0f;
 	float Depth = 0.0f;
 	float Rotation = 0.0f;
+	/** Altezza edificio: levels (piani) e/o metri da OSM (0 = non disponibile). */
+	int32 Levels = 0;
+	float HeightMeters = 0.0f;
 };
 
 struct FHuntixParkRec

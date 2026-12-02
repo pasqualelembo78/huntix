@@ -30,7 +30,7 @@ def resolve(key, envName, fallback) {
 
 android {
     namespace 'com.intelligame.huntix'
-    compileSdk 35
+    compileSdk 36
 
     // ARCore Cloud Anchor API key (priorità: -P gradle prop > ENV > keystore.properties).
     // Se vuota, la <meta-data> API_KEY non viene inclusa e ARCore usa la keyless
@@ -39,7 +39,7 @@ android {
 
     defaultConfig {
         applicationId "com.intelligame.huntix"
-         minSdk 29
+         minSdk 28
         targetSdk 35
         versionCode 26
         versionName "1.16"
@@ -145,9 +145,9 @@ compileOptions {
     }
 
     packaging {
-        // [build_release.sh] Unity AAR: .so non compressi (richiesto da Unity)
+        // .so non compressi: nessuna estrazione di libUnreal.so (361 MB) a install.
         jniLibs {
-            useLegacyPackaging = true
+            useLegacyPackaging = false
         }
     }
 
@@ -225,6 +225,7 @@ dependencies {
     // Lifecycle per LiveData/ViewModel
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
+    implementation 'androidx.lifecycle:lifecycle-process:2.7.0'
     // Firebase Cloud Messaging (notifiche push eventi/missioni)
     implementation 'com.google.firebase:firebase-messaging-ktx:23.4.1'
     // Firebase Firestore (già incluso ma assicuriamo ktx)
@@ -235,9 +236,6 @@ dependencies {
     implementation 'androidx.webkit:webkit:1.10.0'
 
     // ── Unity AAR (hybrid integration) ──
-    implementation files('libs/unityLibrary-release.aar')
-    implementation files('libs/unityandroidpermissions.aar')
-    implementation files('libs/xrmanifest.androidlib-release.aar')
     
 
     // ── Test ──────────────────────────────────────────────────

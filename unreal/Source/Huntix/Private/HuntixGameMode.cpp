@@ -1,9 +1,13 @@
 #include "HuntixGameMode.h"
 
 #include "Huntix.h"
+#include "HuntixAndroidBridge.h"
+#include "HuntixCharacter.h"
 #include "HuntixEggActor.h"
 #include "HuntixEggSubsystem.h"
 #include "HuntixGeo.h"
+#include "HuntixLandmarkBuilding.h"
+#include "HuntixSkyDome.h"
 #include "HuntixTileSubsystem.h"
 #include "HuntixWorldBuilder.h"
 #include "Engine/World.h"
@@ -11,16 +15,26 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
-#include "GameFramework/SpectatorPawn.h"
 
 AHuntixGameMode::AHuntixGameMode()
 {
-	DefaultPawnClass = ASpectatorPawn::StaticClass();
+	DefaultPawnClass = AHuntixCharacter::StaticClass();
 }
 
 void AHuntixGameMode::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Cielo mobile: sfera IsSky con nodi SkyAtmosphere che segue la camera.
+	if (UWorld* World = GetWorld())
+	{
+		FActorSpawnParameters SkyParams;
+		SkyParams.SpawnCollisionHandlingOverride =
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		World->SpawnActor<AHuntixSkyDome>(
+			AHuntixSkyDome::StaticClass(),
+			FVector::ZeroVector, FRotator::ZeroRotator, SkyParams);
+	}
 
 	// Costruisce la geometria OSM dei chunk attorno allo stadio.
 	if (UWorld* World = GetWorld())
@@ -30,22 +44,30 @@ void AHuntixGameMode::BeginPlay()
 			FVector::ZeroVector, FRotator::ZeroRotator);
 	}
 
-	UHuntixEggSubsystem* Eggs = GetGameInstance() != nullptr
-		? GetGameInstance()->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
-	if (Eggs == nullptr) return;
-
-	Eggs->SetGeoOrigin(OriginLat, OriginLng);
-	Eggs->RegisterStadiumEggs();
-
-	// Prima area OSM: 3x3 tile cache-first, con uova POI posizionali.
 	UGameInstance* GameInstance = GetGameInstance();
+	UHuntixEggSubsystem* Eggs = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Eggs == nullptr && Tiles == nullptr) return;
+
+	// Default Foggia; gli eventi Android in coda (spawn reale, cache, mode)
+	// hanno priorita' e vengono applicati prima del primo LoadArea.
+	if (Eggs != nullptr) Eggs->SetGeoOrigin(OriginLat, OriginLng);
 	if (Tiles != nullptr)
 	{
+		Tiles->SetGeoOrigin(OriginLat, OriginLng);
 		Tiles->OnTilesLoaded.AddUObject(
 			this, &AHuntixGameMode::HandleTilesReady);
-		Tiles->LoadArea(OriginLat, OriginLng, 1);
+	}
+
+	const bool bAndroidLoadedArea = FHuntixAndroidBridge::FlushPending();
+	if (Eggs != nullptr) Eggs->RegisterStadiumEggs();
+
+	// Prima area OSM: 3x3 tile cache-first, con uova POI posizionali.
+	if (Tiles != nullptr && !bAndroidLoadedArea)
+	{
+		Tiles->LoadArea(Tiles->GetRefLat(), Tiles->GetRefLng(), 1);
 	}
 }
 
@@ -53,6 +75,7 @@ void AHuntixGameMode::HandleTilesReady()
 {
 	AlignPlayerToTerrain();
 	SpawnStadiumEggs();
+	SpawnLandmarkBuilding();
 }
 
 void AHuntixGameMode::AlignPlayerToTerrain()
@@ -143,4 +166,57 @@ void AHuntixGameMode::SpawnStadiumEggs()
 	UE_LOG(LogHuntix, Log,
 		TEXT("Stadio Unreal pronto: 3 uova sulla quota DEM (%.1f m) e bridge Android."),
 		GroundZ / 100.0);
+}
+
+void AHuntixGameMode::SpawnLandmarkBuilding()
+{
+	if (!bSpawnLandmarkBuilding || bLandmarkSpawned) return;
+
+	UWorld* World = GetWorld();
+	if (World == nullptr) return;
+
+	UGameInstance* GameInstance = GetGameInstance();
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+
+	const double RefLat = Tiles != nullptr ? Tiles->GetRefLat() : LandmarkLat;
+	const double RefLng = Tiles != nullptr ? Tiles->GetRefLng() : LandmarkLng;
+	const double GroundZ = Tiles != nullptr
+		? Tiles->GetElevationAt(LandmarkLat, LandmarkLng) * 100.0
+		: 0.0;
+
+	const FVector Location = HuntixGeo::ToLocalUE(
+		LandmarkLat, LandmarkLng, RefLat, RefLng, GroundZ);
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride =
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AHuntixLandmarkBuilding* Building = World->SpawnActor<AHuntixLandmarkBuilding>(
+		AHuntixLandmarkBuilding::StaticClass(),
+		Location, FRotator::ZeroRotator, Params);
+	if (Building == nullptr)
+	{
+		UE_LOG(LogHuntix, Warning,
+			TEXT("Spawn edificio entrabile fallito a (%.5f, %.5f)."),
+			LandmarkLat, LandmarkLng);
+		return;
+	}
+
+	bLandmarkSpawned = true;
+	UE_LOG(LogHuntix, Log,
+		TEXT("Edificio entrabile in Via Silvio Pellico (Foggia): (%.5f, %.5f) -> (%.0f, %.0f, %.0f) cm."),
+		LandmarkLat, LandmarkLng, Location.X, Location.Y, Location.Z);
+
+	// Mette il pedone davanti alla porta (lato sud), rivolto verso l'edificio.
+	APlayerController* Controller = World->GetFirstPlayerController();
+	APawn* Pawn = Controller != nullptr ? Controller->GetPawn() : nullptr;
+	if (Pawn != nullptr)
+	{
+		const FVector Spot = Location + FVector(0.f, -800.f, 150.f);
+		Pawn->TeleportTo(Spot, FRotator(0.f, 90.f, 0.f), false, true);
+		Controller->SetControlRotation(FRotator(-5.f, 90.f, 0.f));
+		UE_LOG(LogHuntix, Log,
+			TEXT("Pedone posizionato davanti all'ingresso a (%.0f, %.0f, %.0f)."),
+			Spot.X, Spot.Y, Spot.Z);
+	}
 }

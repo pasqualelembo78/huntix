@@ -82,7 +82,7 @@ private:
 	float ElevationAt(double Lat, double Lng) const;
 	bool InBuildRing(int32 I, int32 J) const;
 	bool TryGetPlayerGeo(double& OutLat, double& OutLng) const;
-	float BuildingHeight(const FString& Type, int64 Id) const;
+	float BuildingHeight(const FString& Type, int64 Id, int32 Levels = 0, float HeightMeters = 0.0f) const;
 	float RoadWidth(const FString& Highway) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")

@@ -52,7 +52,10 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Terrain = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Terrain"));
 	Terrain->SetupAttachment(Root);
 	Terrain->SetMobility(EComponentMobility::Movable);
-	Terrain->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Terrain->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Terrain->SetCollisionObjectType(ECC_WorldStatic);
+	Terrain->SetCollisionResponseToAllChannels(ECR_Block);
+	Terrain->bUseComplexAsSimpleCollision = true;
 	Terrain->SetCastShadow(false);
 
 	Roads = MakeISM(TEXT("Roads"));
@@ -227,8 +230,17 @@ bool AHuntixWorldBuilder::InBuildRing(int32 I, int32 J) const
 		FMath::Abs(J - CenterJ) <= BuildRadiusChunks;
 }
 
-float AHuntixWorldBuilder::BuildingHeight(const FString& Type, int64 Id) const
+float AHuntixWorldBuilder::BuildingHeight(const FString& Type, int64 Id, int32 Levels, float HeightMeters) const
 {
+	if (HeightMeters > 0.0f)
+	{
+		return FMath::Clamp(HeightMeters, 3.f, 200.f);
+	}
+	if (Levels > 0)
+	{
+		return FMath::Clamp(static_cast<float>(Levels) * 3.0f, 3.f, 200.f);
+	}
+
 	float Base = 9.f;
 	if (Type.Contains(TEXT("apartments")) || Type.Contains(TEXT("residential")))
 		Base = 22.f;
@@ -519,7 +531,7 @@ bool AHuntixWorldBuilder::BuildTerrainSection(const FHuntixTileGeo& Geo,
 	TArray<FLinearColor> Colors;
 	TArray<FProcMeshTangent> Tangents;
 	Terrain->CreateMeshSection_LinearColor(SectionIndex, Vertices, Triangles,
-		Normals, UVs, Colors, Tangents, false);
+		Normals, UVs, Colors, Tangents, true);
 	if (TerrainMaterial != nullptr)
 	{
 		Terrain->SetMaterial(SectionIndex, TerrainMaterial);
@@ -651,7 +663,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				? FMath::Clamp(Building.Depth, 3.f, 300.f) : BBoxDepth;
 			const float Yaw = FMath::Fmod(
 				180.f - Building.Rotation + 360.f, 360.f);
-			const float Height = BuildingHeight(Building.Type, Building.Id);
+			const float Height = BuildingHeight(Building.Type, Building.Id, Building.Levels, Building.HeightMeters);
 			const float GroundZ = ElevationAt(Lat, Lng) * 100.f;
 
 			const FTransform Transform(FRotator(0.f, Yaw, 0.f),

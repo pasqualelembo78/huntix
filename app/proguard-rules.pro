@@ -66,3 +66,6 @@
 -keep class com.intelligame.huntix.ui.BuildingInteriorActivity { *; }
 -keep class * extends android.app.Activity
 -keep class * extends androidx.appcompat.app.AppCompatActivity
+
+# Unreal JNI bridge: C++ resolves this class/method by string name.
+-keep class com.intelligame.huntix.bridge.UnrealBridge { *; }

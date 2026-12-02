@@ -64,6 +64,7 @@ private:
 	UPROPERTY()
 	TArray<FHuntixEggRecord> Eggs;
 
+	FString ActiveMode = TEXT("outdoor");
 	double OriginLat = 0.0;
 	double OriginLng = 0.0;
 };

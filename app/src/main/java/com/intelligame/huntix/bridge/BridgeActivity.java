@@ -441,14 +441,7 @@ public class BridgeActivity extends UnityPlayerActivity {
      */
     public void pauseUnityThenFinish() {
         android.util.Log.d("HuntixBridge", "pauseUnityThenFinish: pausa renderer Unity");
-        if (mUnityPlayer != null) {
-            try {
-                mUnityPlayer.pause();
-                android.util.Log.d("HuntixBridge", "pauseUnityThenFinish: pausa ok, finish tra 250ms");
-            } catch (Throwable t) {
-                android.util.Log.w("HuntixBridge", "pauseUnityThenFinish: pause fallita", t);
-            }
-        }
+        // Unity non piu' presente (migrazione Unreal): nessun renderer da mettere in pausa.
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override
             public void run() {

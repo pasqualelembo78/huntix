@@ -6,7 +6,7 @@
 
 /**
  * Modalita' iniziale Unreal: registro le uova dello stadio e le mostra in scena.
- * Sostituisce progressivamente le scene 3D di unity-project (conservato).
+ * Il giocatore e' un pedone che cammina davvero tra gli edifici.
  */
 UCLASS()
 class HUNTIX_API AHuntixGameMode : public AGameModeBase
@@ -19,15 +19,27 @@ public:
 
 	/** Coordinate del centro impianto, inviate da Android all'apertura. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Mondo")
-	double OriginLat = 41.9028;
+	double OriginLat = 41.45610;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Mondo")
-	double OriginLng = 12.4964;
+	double OriginLng = 15.53770;
+
+	/** Edificio civico entrabile (DowntownKit) da collocare in scena. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Edificio")
+	bool bSpawnLandmarkBuilding = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Edificio")
+	double LandmarkLat = 41.45631;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Edificio")
+	double LandmarkLng = 15.53770;
 
 private:
 	void HandleTilesReady();
 	void AlignPlayerToTerrain();
 	void SpawnStadiumEggs();
+	void SpawnLandmarkBuilding();
 
 	bool bStadiumEggsSpawned = false;
+	bool bLandmarkSpawned = false;
 };
