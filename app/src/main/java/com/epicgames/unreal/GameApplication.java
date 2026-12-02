@@ -50,6 +50,14 @@ return (Token.equals("FE165EB3A3A24DE497C9E57ACCA875CE"));
 	public void attachBaseContext(Context base) {
 		super.attachBaseContext(base);
 
+		// Il context va reso disponibile il prima possibile: <clinit> di
+		// GameActivity (e i ContentProvider, che girano prima di onCreate) lo
+		// leggono per decidere il tracing della memoria. Impostarlo qui evita
+		// un GameActivity.<clinit> con context nullo.
+		if (GameApplication.context == null && base != null) {
+			Context app = base.getApplicationContext();
+			GameApplication.context = (app != null) ? app : base;
+		}
 	}
 
 	@Override

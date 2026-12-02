@@ -83,7 +83,6 @@ import android.os.Bundle;
 import android.os.PersistableBundle;
 import android.util.Log;
 import android.system.Os;
-import android.system.ErrnoException;
 
 import android.hardware.input.InputManager;
 import android.os.Vibrator;
@@ -7446,6 +7445,11 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 
 	static
 	{
+		// ATTENZIONE: qualunque eccezione non catturata qui fa fallire <clinit>,
+		// quindi Android non riesce a istanziare l'Activity e l'app muore
+		// all'avvio con ExceptionInInitializerError (e SIGABRT nativo se il
+		// motore stava gia' chiamando un metodo Java). Per questo il corpo e'
+		// protetto da catch (Throwable), non solo dalle eccezioni "previste".
 		// We need to decide on enabling memory tracing before loading native code.
 		// It's not trivial to get a full command line before GameActivity is constructed, so fallback to a sentinel file.
 		try
@@ -7468,10 +7472,10 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 				}
 			}
 		}
-		catch (ErrnoException | NameNotFoundException e)
+		catch (Throwable t)
 		{
-			Log.debug(e.toString());
-			Log.debug("Cannot set \"UEEnableMemoryTracing\" environment variable");
+			// Mai propagare: il tracing della memoria e' opzionale, l'Activity no.
+			Log.debug("UEEnableMemoryTracing non impostato: " + t);
 		}
 
 		System.loadLibrary("Unreal");
