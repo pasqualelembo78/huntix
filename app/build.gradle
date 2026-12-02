@@ -6,9 +6,13 @@ plugins {
     id 'com.google.firebase.crashlytics'
 }
 
-// Carica keystore.properties se passato via -PkeystorePropsFile
+// Carica keystore.properties se passato via -PkeystorePropsFile.
+// Il percorso puo' essere relativo alla RADICE del repo (es. "keystore.properties"
+// passato da build_release.sh): `file()` da solo lo cercherebbe in app/.
 if (project.hasProperty("keystorePropsFile")) {
-    def propsFile = file(project.property("keystorePropsFile"))
+    def rawProps = project.property("keystorePropsFile")
+    def propsFile = file(rawProps)
+    if (!propsFile.isAbsolute()) propsFile = new File(rootProject.projectDir, rawProps)
     if (propsFile.exists()) {
         def props = new Properties()
         props.load(new FileInputStream(propsFile))
@@ -86,7 +90,12 @@ signingConfigs {
     release {
         if (project.hasProperty("keystoreProps")) {
             def keystoreProps = project.property("keystoreProps")
-            storeFile file(keystoreProps["storeFile"] as String)
+            // Nel file il keystore e' di norma relativo alla radice del repo
+            // ("huntix-release.keystore"), non alla cartella app/.
+            def rawStore = keystoreProps["storeFile"] as String
+            def store = new File(rawStore)
+            if (!store.isAbsolute()) store = new File(rootProject.projectDir, rawStore)
+            storeFile store
             storePassword keystoreProps["storePassword"] as String
             keyAlias keystoreProps["keyAlias"] as String
             keyPassword keystoreProps["keyPassword"] as String

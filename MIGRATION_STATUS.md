@@ -47,8 +47,10 @@ sorgenti restano recuperabili da `origin/unity` e dalla storia Git.
   `UnrealBridge.onEventFromUnreal` → `Bridge.onUnityMessage` (stesso dispatcher
   di Unity). Eventi: `FeatureEggHidden`, `EggCapturedInCity`, `CityProgress`,
   `CityReady`, `PlayerPosition`.
-- **Android → Unreal**: `GameActivity` invia all'apertura `GeoOrigin`,
-  `PlayerPosition`, `TileCacheDir`, `setMode`, `CityStateSnapshot` (uova già
+- **Android → Unreal**: `GameActivity` invia all'apertura, in quest'ordine,
+  `GeoOrigin`, `TileCacheDir` (cache reale del preloader, `filesDir/huntix_tiles`),
+  `setMode` (con `spawnLat`/`spawnLng`/`tileCacheDir` di fallback),
+  `PlayerPosition` (avvia `LoadArea`), `CityStateSnapshot` (uova già
   raccolte dall'inventario + snapshot `CityStateSync`) e
   `PlayerProfileSnapshot` (nome, XP, gemme, energia, personaggio, pet).
 - Coda eventi nel bridge C++ prima che i subsystem esistano (`FlushPending` al

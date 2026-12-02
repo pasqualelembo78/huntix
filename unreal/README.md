@@ -123,9 +123,17 @@ stesso dispatcher di prima: nessuna modifica richiesta al profilo esistente.
 `UnrealBridge.onEventFromUnreal` inoltra tutto lì; `StoreUnityBridge` aggancia
 `CityReady`/`CityProgress` a `GameActivity` tramite `CityLoadingOverlay`, così
 l'overlay di caricamento della città funziona anche senza Unity. All'apertura
-`GameActivity` invia `GeoOrigin`, `PlayerPosition`, `TileCacheDir`, `setMode`,
-`CityStateSnapshot` (uova già raccolte dall'inventario Android) e
-`PlayerProfileSnapshot`.
+`GameActivity` invia gli eventi **in quest'ordine**:
+`GeoOrigin`, `TileCacheDir` (la cartella reale del preloader,
+`filesDir/huntix_tiles`; se l'extra manca si usa lo stesso fallback),
+`setMode` (con `spawnLat`/`spawnLng`/`tileCacheDir` come ulteriore fallback),
+`PlayerPosition` (che fa partire `LoadArea`), poi `CityStateSnapshot` (uova
+già raccolte dall'inventario Android) e `PlayerProfileSnapshot`. L'ordine
+conta: se `PlayerPosition` arrivasse prima, le tile finirebbero nella cache di
+default di Unreal e il preload di `CityTilePreloader` non verrebbe riusato.
+L'edificio demo di Via Silvio Pellico (Foggia) viene creato solo se lo spawn è
+entro 3 km e il pedone ci viene teletrasportato solo entro 1,2 km: scegliendo
+un'altra città il mondo resta quello scelto.
 
 ## Riflesso della caccia alle uova
 
