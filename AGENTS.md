@@ -54,11 +54,10 @@
   poi l'area Mondo (intero mondo / una nazione). Autopilota non interattivo:
   `./aggiorna_mappa.sh italia | regione <slug> | citta <nome> | mondo | nazione <slug|nome>`.
   Tutte le operazioni sono idempotenti.
-- **build_release.sh** → pipeline storica del motore precedente (Unity). Il
-  flusso attuale è **`build-unreal.sh`** (default `--auto`, `--app` per l'app
-  integrata, `--install` per il device, `--shipping`, `--no-build`, `--package`).
-  `build-unreal.sh` non chiede dell'aggiornamento mappa: per quello usare
-  `aggiorna_mappa.sh` e `POST /api/tiles/cache/clear`.
+- **`build-unreal.sh`** è il flusso di build attuale (default `--auto`,
+  `--app` per l'app integrata, `--install` per il device, `--shipping`,
+  `--no-build`, `--package`). `build-unreal.sh` non chiede dell'aggiornamento
+  mappa: per quello usare `aggiorna_mappa.sh` e `POST /api/tiles/cache/clear`.
   **Regola fissa: generare sempre l'APK completo e integrato** dopo ogni modifica
   Android/Unreal da provare su device: `./build-unreal.sh --app` (oppure
   `--package --app --skip-install` se i contenuti Unreal sono già cotti e non c'è
@@ -69,8 +68,6 @@
   compilazione (`Build.sh Huntix Android Development` o
   `:app:compileDebugJavaWithJavac`) e non va consegnato il solo APK standalone
   del motore: serve sempre l'APK dell'app completa.
-  (Storico: `build_release.sh` all'avvio, PRIMA della creazione AAR Unity,
-  chiedeva "Vuoi aggiornare la mappa?"; skip con `SKIP_MAP_UPDATE=1`.)
 - **"aggiorna nazione <slug>"** (anche "aggiorna il paese <slug>", es. germania,
   francia, spagna, austria, portogallo, usa...) → esegui l'autopilota
   `nohup ./mondo_tile.sh <slug> > /tmp/mondo_tile.log 2>&1 &`. In un colpo solo:
