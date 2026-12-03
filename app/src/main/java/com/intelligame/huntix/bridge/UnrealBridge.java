@@ -18,18 +18,56 @@ public final class UnrealBridge {
     /** Unreal -> Android: instrada gli eventi al bridge esistente. */
     public static void onEventFromUnreal(String event, String json) {
         try {
+            diagEvent("<- Unreal: " + event + " " + clip(json));
             Bridge.onUnityMessage(event, json);
         } catch (Throwable t) {
             Log.e(TAG, "Evento Unreal non instradato: " + event, t);
+            com.intelligame.huntix.AppLog.INSTANCE.e(
+                    "UnrealBridge", "Evento Unreal non instradato: " + event, t);
+        }
+    }
+
+    /**
+     * Diagnostica scritta dal motore nativo nel log disco dell'app: senza
+     * adb/logcat e' l'unico modo per vedere cosa fa Unreal prima della prima
+     * partita. Chiamata via JNI da HuntixAndroidBridge.cpp.
+     */
+    public static void onNativeDiag(String msg) {
+        try {
+            Log.d(TAG, "[Unreal] " + msg);
+            com.intelligame.huntix.AppLog.INSTANCE.d("Unreal", msg);
+        } catch (Throwable ignored) {
+            // La diagnostica non deve mai far cadere il gioco.
         }
     }
 
     /** Android -> Unreal: da chiamare dal profilo per ripristinare lo stato. */
     public static void sendToUnreal(String event, String json) {
         try {
+            diagEvent("-> Unreal: " + event + " " + clip(json));
             nativeEventFromAndroid(event, json);
         } catch (UnsatisfiedLinkError e) {
             Log.w(TAG, "Libreria Unreal non caricata, evento ignorato: " + event);
+            com.intelligame.huntix.AppLog.INSTANCE.w(
+                    "UnrealBridge", "Libreria Unreal non caricata, evento ignorato: " + event);
         }
+    }
+
+    // PlayerPosition arriva ogni pochi secondi: si logga il primo e poi uno
+    // ogni 2 secondi, così il file di log resta leggibile su un device reale.
+    private static long lastPosLogMs = 0L;
+
+    private static void diagEvent(String line) {
+        if (line.contains("PlayerPosition")) {
+            long now = System.currentTimeMillis();
+            if (now - lastPosLogMs < 2000L) return;
+            lastPosLogMs = now;
+        }
+        com.intelligame.huntix.AppLog.INSTANCE.d("UnrealBridge", clip(line));
+    }
+
+    private static String clip(String s) {
+        if (s == null) return "";
+        return s.length() <= 260 ? s : s.substring(0, 260) + "…";
     }
 }

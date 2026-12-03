@@ -455,6 +455,7 @@ public class GameActivity extends NativeActivity implements SurfaceHolder.Callba
 
 	/** Flag to ensure we have finished startup before allowing nativeOnActivityResult to get called */
 	private boolean InitCompletedOK = false;
+	private boolean bSurfaceDiagnosticsLogged = false;
 
 	private boolean bConfigRulesError = false;
 	private String ConfigRulesStatus = "UNSET";
@@ -2708,10 +2709,15 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 
 			sendCityStateSnapshot();
 			sendPlayerProfileSnapshot();
+			com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+				"Stato iniziale Android -> Unreal inviato (mode=" +
+				(mode == null ? "-" : mode) + ")");
 		}
 		catch (Throwable t)
 		{
 			android.util.Log.w("HuntixUnreal", "Stato iniziale Unreal non inviato", t);
+			com.intelligame.huntix.AppLog.INSTANCE.e(
+				"Unreal", "Stato iniziale Unreal non inviato", t);
 		}
 	}
 
@@ -2786,6 +2792,8 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 	/** Overlay di caricamento città sopra la surface Unreal (vedi CityLoadingOverlay). */
 	public void showCityLoading()
 	{
+		com.intelligame.huntix.AppLog.INSTANCE.i(
+			"Unreal", "overlay caricamento citta' mostrato");
 		if (cityLoadingOverlay == null)
 		{
 			cityLoadingOverlay = new com.intelligame.huntix.bridge.CityLoadingOverlay(this);
@@ -2795,6 +2803,8 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 
 	public void updateCityProgress(String phase, String section, int percent, long bytes)
 	{
+		com.intelligame.huntix.AppLog.INSTANCE.d("Unreal",
+			"CityProgress: " + phase + " / " + section + " " + percent + "% " + bytes + " B");
 		if (cityLoadingOverlay != null)
 		{
 			cityLoadingOverlay.update(phase, section, percent, bytes);
@@ -2803,6 +2813,7 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 
 	public void dismissCityLoading()
 	{
+		com.intelligame.huntix.AppLog.INSTANCE.i("Unreal", "overlay caricamento citta' rimosso");
 		if (cityLoadingOverlay != null) cityLoadingOverlay.dismiss();
 	}
 
@@ -3928,8 +3939,13 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 		if(HasAllFiles)
 		{
 			Log.debug("==============> Resuming main init");
+			com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+				"nativeResumeMainInit: avvio (standalone=" + isStandalone +
+				", PackageDataInsideApk=" + PackageDataInsideApkValue + ")");
 			nativeResumeMainInit();
 			InitCompletedOK = true;
+			com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+				"nativeResumeMainInit: tornato, InitCompletedOK=true");
 		}
 		else if (!isStandalone)
 		{
@@ -4407,6 +4423,13 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 		else
 		{
 			super.surfaceChanged(holder, format, width, height);
+		}
+		if (!bSurfaceDiagnosticsLogged)
+		{
+			bSurfaceDiagnosticsLogged = true;
+			com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+				"surfaceChanged: " + width + "x" + height +
+				", bUseSurfaceView=" + bUseSurfaceView);
 		}
 	}
 

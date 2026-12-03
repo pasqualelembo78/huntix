@@ -180,6 +180,10 @@ void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 		}
 	}
 
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Tile] LoadArea lat=%.6f lng=%.6f raggio=%d tile=%d cache=%s"),
+		Lat, Lng, RadiusTiles, Keys.Num(), *CacheDirectory));
+
 	LoadedTiles.Reset();
 	LoadedGeos.Reset();
 	TotalBytes = 0;
@@ -202,6 +206,8 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId)
 	FString Cached;
 	if (FFileHelper::LoadFileToString(Cached, *Path))
 	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Tile] %s: cache HIT (%d byte)"), *Key, Cached.Len()));
 		OnTileReady(Key, Cached, JsonBytes(Cached), true, BatchId);
 		return;
 	}
@@ -209,6 +215,8 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId)
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request =
 		FHttpModule::Get().CreateRequest();
 	Request->SetURL(ServerUrl + TEXT("/api/tiles/") + Key + TEXT("/geo"));
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Tile] %s: cache MISS, GET %s"), *Key, *Request->GetURL()));
 	Request->SetVerb(TEXT("GET"));
 	Request->SetTimeout(240.f);
 	Request->OnProcessRequestComplete().BindLambda(
@@ -275,6 +283,9 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 			? GameInstance->GetSubsystem<UHuntixChunkSubsystem>() : nullptr;
 		if (Chunks != nullptr) Chunks->RebuildFromTiles();
 
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Tile] mappa pronta: %d geo validi, %d uova POI; invio CityReady"),
+			LoadedTiles.Num(), EggsRegisteredThisBatch));
 		SendPlayerPosition(CenterLat, CenterLng);
 		FHuntixAndroidBridge::SendToAndroid(TEXT("CityReady"), TEXT("{}"));
 		UE_LOG(LogHuntix, Log,
@@ -550,6 +561,8 @@ void UHuntixTileSubsystem::NotifyPlayerMoved(const FVector& WorldLocation)
 
 void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FString& Json)
 {
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Tile] HandleAndroidEvent: %s"), *Event));
 	TSharedPtr<FJsonObject> Object = FromJsonString(Json);
 	if (!Object.IsValid()) return;
 
@@ -582,6 +595,8 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 			ReadNumberOrString(Object, TEXT("lng"), Lng))
 		{
 			SetGeoOrigin(Lat, Lng);
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Tile] GeoOrigin %.6f,%.6f"), Lat, Lng));
 		}
 		return;
 	}
@@ -593,6 +608,8 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 			Object->TryGetStringField(TEXT("dir"), Path))
 		{
 			SetCacheDirectory(Path);
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Tile] TileCacheDir %s"), *Path));
 		}
 		return;
 	}
@@ -604,7 +621,14 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 		if (ReadNumberOrString(Object, TEXT("lat"), Lat) &&
 			ReadNumberOrString(Object, TEXT("lng"), Lng))
 		{
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Tile] PlayerPosition -> LoadArea %.6f,%.6f"), Lat, Lng));
 			LoadArea(Lat, Lng, 1);
+		}
+		else
+		{
+			FHuntixAndroidBridge::Diag(
+				TEXT("[Tile] PlayerPosition senza lat/lng validi: LoadArea NON avviato"));
 		}
 	}
 }

@@ -25,6 +25,8 @@ void AHuntixGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
+	FHuntixAndroidBridge::Diag(TEXT("[GameMode] BeginPlay start"));
+
 	// Cielo mobile: sfera IsSky con nodi SkyAtmosphere che segue la camera.
 	if (UWorld* World = GetWorld())
 	{
@@ -49,7 +51,12 @@ void AHuntixGameMode::BeginPlay()
 		? GameInstance->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
-	if (Eggs == nullptr && Tiles == nullptr) return;
+	if (Eggs == nullptr && Tiles == nullptr)
+	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[GameMode] nessun subsystem (Eggs/Tiles); esco da BeginPlay"));
+		return;
+	}
 
 	// Default Foggia; gli eventi Android in coda (spawn reale, cache, mode)
 	// hanno priorita' e vengono applicati prima del primo LoadArea.
@@ -62,12 +69,24 @@ void AHuntixGameMode::BeginPlay()
 	}
 
 	const bool bAndroidLoadedArea = FHuntixAndroidBridge::FlushPending();
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[GameMode] FlushPending: bAndroidLoadedArea=%d refLat=%.6f refLng=%.6f"),
+		bAndroidLoadedArea ? 1 : 0,
+		Tiles != nullptr ? Tiles->GetRefLat() : 0.0,
+		Tiles != nullptr ? Tiles->GetRefLng() : 0.0));
 	if (Eggs != nullptr) Eggs->RegisterStadiumEggs();
 
 	// Prima area OSM: 3x3 tile cache-first, con uova POI posizionali.
 	if (Tiles != nullptr && !bAndroidLoadedArea)
 	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[GameMode] Nessun PlayerPosition/LoadArea da Android: carico area default (3x3)"));
 		Tiles->LoadArea(Tiles->GetRefLat(), Tiles->GetRefLng(), 1);
+	}
+	else if (Tiles != nullptr && bAndroidLoadedArea)
+	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[GameMode] LoadArea avviato da eventi Android (PlayerPosition)."));
 	}
 }
 

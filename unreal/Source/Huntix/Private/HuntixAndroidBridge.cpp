@@ -14,36 +14,96 @@
 #include "Android/AndroidJavaEnv.h"
 #endif
 
+namespace
+{
+#if PLATFORM_ANDROID
+	/**
+	 * Carica UnrealBridge con il class loader dell'app. Usato sia per gli
+	 * eventi di gioco sia per la diagnostica: cosi' un fallimento di lookup e'
+	 * visibile identico in entrambi i casi.
+	 */
+	bool GetAppBridgeClass(JNIEnv*& OutEnv, jclass& OutClass)
+	{
+		OutEnv = AndroidJavaEnv::GetJavaEnv();
+		if (OutEnv == nullptr) return false;
+
+		jobject Loader = AndroidJavaEnv::GetClassLoader();
+		if (Loader == nullptr) return false;
+
+		jclass LoaderClass = OutEnv->GetObjectClass(Loader);
+		jmethodID LoadClass = OutEnv->GetMethodID(LoaderClass, "loadClass",
+			"(Ljava/lang/String;)Ljava/lang/Class;");
+		if (LoadClass == nullptr)
+		{
+			if (OutEnv->ExceptionCheck()) OutEnv->ExceptionClear();
+			OutEnv->DeleteLocalRef(LoaderClass);
+			return false;
+		}
+
+		jstring ClassName = OutEnv->NewStringUTF(
+			"com.intelligame.huntix.bridge.UnrealBridge");
+		OutClass = static_cast<jclass>(
+			OutEnv->CallObjectMethod(Loader, LoadClass, ClassName));
+		OutEnv->DeleteLocalRef(ClassName);
+		OutEnv->DeleteLocalRef(LoaderClass);
+		if (OutEnv->ExceptionCheck() || OutClass == nullptr)
+		{
+			if (OutEnv->ExceptionCheck()) OutEnv->ExceptionClear();
+			return false;
+		}
+		return true;
+	}
+#endif
+
+	/**
+	 * Lo stato del motore finisce nel log disco dell'app (AppLog ->
+	 * city3d_debug.log): e' l'unico canale diagnostico su device senza adb.
+	 * Non passa da SendToAndroid: se il ponte e' rotto, qui si vede comunque.
+	 */
+	void DiagToAndroid(const FString& Msg)
+	{
+		UE_LOG(LogHuntix, Log, TEXT("[diag Unreal] %s"), *Msg);
+#if PLATFORM_ANDROID
+		JNIEnv* Env = nullptr;
+		jclass Class = nullptr;
+		if (!GetAppBridgeClass(Env, Class)) return;
+
+		jmethodID Method = Env->GetStaticMethodID(Class, "onNativeDiag",
+			"(Ljava/lang/String;)V");
+		if (Method == nullptr)
+		{
+			if (Env->ExceptionCheck()) Env->ExceptionClear();
+			Env->DeleteLocalRef(Class);
+			return;
+		}
+
+		jstring JMsg = Env->NewStringUTF(TCHAR_TO_UTF8(*Msg));
+		Env->CallStaticVoidMethod(Class, Method, JMsg);
+		Env->DeleteLocalRef(JMsg);
+		Env->DeleteLocalRef(Class);
+		if (Env->ExceptionCheck())
+		{
+			Env->ExceptionDescribe();
+			Env->ExceptionClear();
+		}
+#endif
+	}
+}
+
+void FHuntixAndroidBridge::Diag(const FString& Message)
+{
+	DiagToAndroid(Message);
+}
+
 bool FHuntixAndroidBridge::SendToAndroid(const FString& Event, const FString& Json)
 {
 #if PLATFORM_ANDROID
-	JNIEnv* Env = AndroidJavaEnv::GetJavaEnv();
-	if (Env == nullptr) return false;
-
-	// Carica la classe dell'app con il class loader di Android: se l'APK
-	// gira da solo (senza host) la classe manca e l'evento viene ignorato.
-	jobject Loader = AndroidJavaEnv::GetClassLoader();
-	if (Loader == nullptr) return false;
-
-	jclass LoaderClass = Env->GetObjectClass(Loader);
-	jmethodID LoadClass = Env->GetMethodID(LoaderClass, "loadClass",
-		"(Ljava/lang/String;)Ljava/lang/Class;");
-	if (LoadClass == nullptr)
+	JNIEnv* Env = nullptr;
+	jclass Class = nullptr;
+	if (!GetAppBridgeClass(Env, Class))
 	{
-		if (Env->ExceptionCheck()) Env->ExceptionClear();
-		Env->DeleteLocalRef(LoaderClass);
-		return false;
-	}
-
-	jstring ClassName = Env->NewStringUTF(
-		"com.intelligame.huntix.bridge.UnrealBridge");
-	jclass Class = static_cast<jclass>(
-		Env->CallObjectMethod(Loader, LoadClass, ClassName));
-	Env->DeleteLocalRef(ClassName);
-	Env->DeleteLocalRef(LoaderClass);
-	if (Env->ExceptionCheck() || Class == nullptr)
-	{
-		if (Env->ExceptionCheck()) Env->ExceptionClear();
+		DiagToAndroid(FString::Printf(
+			TEXT("invio a Android non riuscito (class loader): %s"), *Event));
 		return false;
 	}
 
@@ -53,6 +113,8 @@ bool FHuntixAndroidBridge::SendToAndroid(const FString& Event, const FString& Js
 	{
 		if (Env->ExceptionCheck()) Env->ExceptionClear();
 		Env->DeleteLocalRef(Class);
+		DiagToAndroid(FString::Printf(
+			TEXT("invio a Android non riuscito (onEventFromUnreal mancante): %s"), *Event));
 		return false;
 	}
 
@@ -67,6 +129,8 @@ bool FHuntixAndroidBridge::SendToAndroid(const FString& Event, const FString& Js
 	{
 		Env->ExceptionDescribe();
 		Env->ExceptionClear();
+		DiagToAndroid(FString::Printf(
+			TEXT("invio a Android non riuscito (eccezione JNI): %s"), *Event));
 		return false;
 	}
 	return true;
@@ -138,9 +202,14 @@ bool FHuntixAndroidBridge::FlushPending()
 	}
 	GPendingAndroidEvents.Reset();
 
+	DiagToAndroid(FString::Printf(
+		TEXT("FlushPending: consegno %d eventi Android"), Pending.Num()));
+
 	bool bHadPlayerPosition = false;
 	for (const TPair<FString, FString>& Event : Pending)
 	{
+		DiagToAndroid(FString::Printf(TEXT("dispatch %s %s"),
+			*Event.Key, *Event.Value.Left(200)));
 		if (Event.Key == TEXT("PlayerPosition")) bHadPlayerPosition = true;
 		DispatchNow(Event.Key, Event.Value);
 	}
@@ -216,9 +285,13 @@ extern "C"
 			FPlatformMisc::LowLevelOutputDebugStringf(
 				TEXT("[bridge] evento Android in coda prima del TaskGraph: %s\n"),
 				*EventStr);
+			DiagToAndroid(FString::Printf(
+				TEXT("evento Android parcheggiato (TaskGraph non attivo): %s"), *EventStr));
 			return;
 		}
 
+		DiagToAndroid(FString::Printf(
+			TEXT("evento Android in coda sul GameThread: %s"), *EventStr));
 		AsyncTask(ENamedThreads::GameThread, [EventStr, JsonStr]()
 		{
 			FHuntixAndroidBridge::DispatchFromAndroid(EventStr, JsonStr);
