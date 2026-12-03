@@ -79,7 +79,16 @@ bool FHuntixAndroidBridge::SendToAndroid(const FString& Event, const FString& Js
 
 namespace
 {
+	// Eventi arrivati da Android prima che i subsystem esistano: vengono
+	// consegnati da FlushPending() sul game thread a inizio partita.
 	TArray<TPair<FString, FString>> GPendingAndroidEvents;
+
+	// Eventi arrivati dal thread UI (es. GameActivity.onCreate) PRIMA che il
+	// TaskGraph sia inizializzato. In quella fase AsyncTask() va in crash in
+	// TGraphTask::SetupPrereqs (task graph nullo), quindi si parcheggiano qui
+	// e FlushPending() li travasa in GPendingAndroidEvents sul game thread.
+	TArray<TPair<FString, FString>> GEarlyAndroidEvents;
+	FCriticalSection GEarlyAndroidEventsLock;
 
 	void DispatchNow(const FString& Event, const FString& Json)
 	{
@@ -115,9 +124,21 @@ namespace
 
 bool FHuntixAndroidBridge::FlushPending()
 {
-	bool bHadPlayerPosition = false;
-	TArray<TPair<FString, FString>> Pending = MoveTemp(GPendingAndroidEvents);
+	// Gli eventi parcheggiati prima dell'avvio del TaskGraph sono i piu'
+	// vecchi: vanno consegnati prima di quelli gia' in GPendingAndroidEvents.
+	TArray<TPair<FString, FString>> Pending;
+	{
+		FScopeLock Lock(&GEarlyAndroidEventsLock);
+		Pending = MoveTemp(GEarlyAndroidEvents);
+		GEarlyAndroidEvents.Reset();
+	}
+	for (TPair<FString, FString>& Late : GPendingAndroidEvents)
+	{
+		Pending.Emplace(MoveTemp(Late.Key), MoveTemp(Late.Value));
+	}
 	GPendingAndroidEvents.Reset();
+
+	bool bHadPlayerPosition = false;
 	for (const TPair<FString, FString>& Event : Pending)
 	{
 		if (Event.Key == TEXT("PlayerPosition")) bHadPlayerPosition = true;
@@ -176,6 +197,27 @@ extern "C"
 		const FString JsonStr = UTF8_TO_TCHAR(JsonUtf8);
 		Env->ReleaseStringUTFChars(Event, EventUtf8);
 		Env->ReleaseStringUTFChars(Json, JsonUtf8);
+
+		// GameActivity.onCreate -> sendInitialStateToUnreal() arriva qui prima
+		// che il TaskGraph sia inizializzato: AsyncTask in quella fase va in
+		// crash (TGraphTask<FAsyncGraphTask>::SetupPrereqs dereferenzia il task
+		// graph nullo). Si parcheggia l'evento; FlushPending() lo consegna sul
+		// game thread quando i subsystem sono pronti.
+		if (!FTaskGraphInterface::IsRunning())
+		{
+			FScopeLock Lock(&GEarlyAndroidEventsLock);
+			if (GEarlyAndroidEvents.Num() >= 32)
+			{
+				GEarlyAndroidEvents.RemoveAt(0);
+			}
+			GEarlyAndroidEvents.Emplace(EventStr, JsonStr);
+			// Log a basso livello: in questa fase il log di Unreal puo' non
+			// essere ancora inizializzato.
+			FPlatformMisc::LowLevelOutputDebugStringf(
+				TEXT("[bridge] evento Android in coda prima del TaskGraph: %s\n"),
+				*EventStr);
+			return;
+		}
 
 		AsyncTask(ENamedThreads::GameThread, [EventStr, JsonStr]()
 		{
