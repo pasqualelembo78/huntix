@@ -62,10 +62,12 @@
   **Regola fissa: generare sempre l'APK completo e integrato** dopo ogni modifica
   Android/Unreal da provare su device: `./build-unreal.sh --app` (oppure
   `--package --app --skip-install` se i contenuti Unreal sono già cotti e non c'è
-  device collegato), poi archiviare il risultato in
-  `/root/huntix-builds/android-dev/Huntix-app-arm64.apk` e riportare SHA-256 e
-  versione. Non basta la sola compilazione (`Build.sh Huntix Android Development`
-  o `:app:compileDebugJavaWithJavac`) e non va consegnato il solo APK standalone
+  device collegato), poi usare direttamente
+  `app/build/outputs/apk/release/app-release.apk` (o `app-release-signed.apk` se
+  Gradle usa quel nome) e riportare SHA-256 e versione. Non copiare l'APK dell'app
+  in archivio: resta solo nella cartella release di Gradle. Non basta la sola
+  compilazione (`Build.sh Huntix Android Development` o
+  `:app:compileDebugJavaWithJavac`) e non va consegnato il solo APK standalone
   del motore: serve sempre l'APK dell'app completa.
   (Storico: `build_release.sh` all'avvio, PRIMA della creazione AAR Unity,
   chiedeva "Vuoi aggiornare la mappa?"; skip con `SKIP_MAP_UPDATE=1`.)

@@ -35,8 +35,8 @@
 # Output:
 #   unreal/Binaries/Android/Huntix-arm64.apk          (APK di UAT)
 #   unreal/Binaries/Android/Huntix-arm64-signed.apk   (firma release, app standalone)
-#   app/build/outputs/apk/release/app-release-signed.apk (con --app: app completa)
-#   <HUNTIX_ARCHIVE_DIR>/Huntix-arm64.apk             (copia archiviata)
+#   app/build/outputs/apk/release/app-release.apk    (con --app: app completa)
+#   <HUNTIX_ARCHIVE_DIR>/Huntix-arm64.apk             (solo APK standalone del motore)
 #
 set -euo pipefail
 
@@ -395,9 +395,9 @@ if [ "$APP_BUILD" = "1" ]; then
         exit 1
     fi
     SIGNED_APK="$APP_APK"
-    cp -f "$APP_APK" "$ARCHIVE_DIR/Huntix-app-arm64.apk"
+    # L'APK dell'app completa resta solo nella cartella release di Gradle:
+    # niente copia in archivio, cosi' non ci sono due file da tenere allineati.
     echo ">> APK app integrata: $APP_APK ($(du -h "$APP_APK" | cut -f1))"
-    echo ">> Archivio app: $ARCHIVE_DIR/Huntix-app-arm64.apk"
 fi
 
 # ── Installazione su device ─────────────────────────────────────
