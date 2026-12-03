@@ -7478,8 +7478,19 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 			Log.debug("UEEnableMemoryTracing non impostato: " + t);
 		}
 
-		System.loadLibrary("Unreal");
-
+		// ATTENZIONE: qui NON si chiama System.loadLibrary("Unreal").
+		//
+		// libUnreal.so viene caricata da EggHuntApplication.onCreate() DOPO aver
+		// forzato l'inizializzazione di questa classe. Se il caricamento partisse
+		// da dentro <clinit> (come nel template stock di Epic), JNI_OnLoad ->
+		// FindClass(GameActivity) farebbe ripartire <clinit> e questo blocco
+		// richiamerebbe System.loadLibrary mentre la stessa libreria e' in fase
+		// di caricamento: <clinit> fallisce, la classe resta "erroneous" e la
+		// GetMethodID successiva di AndroidJNI.cpp abortisce il processo con
+		//   FATAL "JNI GetMethodID called with pending exception"
+		//   (FJavaWrapper::FindClassesAndMethods <- JNI_OnLoad)
+		// Caricando dopo l'init della classe, JNI_OnLoad trova una classe gia'
+		// inizializzata e tutti i lookup AndroidThunkJava_* riescono.
 	}
 
 	public native void nativeHandleSensorEvents(float[] tilt, float[] rotation_rate, float[] gravity, float[] acceleration);

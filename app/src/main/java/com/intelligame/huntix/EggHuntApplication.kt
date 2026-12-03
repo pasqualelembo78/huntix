@@ -24,9 +24,37 @@ class EggHuntApplication : GameApplication() {
 
         UnityAppContext.context = applicationContext
 
+        // AppLog PRIMA di tutto: deve esistere gia' quando si carica il motore
+        // nativo, altrimenti gli errori di JNI_OnLoad non finiscono da nessuna parte.
+        AppLog.init(this, "", rotate = true)
+        AppLog.installCrashHandler()
+
         // Caricamento motore Unreal solo nel processo che ospita GameActivity.
         // Evita di mappare libUnreal.so (361 MB) anche nel processo legacy :unity.
         if (!UnityIpc.isUnity) {
+            // ORDINE OBBLIGATORIO (non invertire):
+            //  1) inizializzazione statica completa di GameActivity
+            //  2) SYSTEM.loadLibrary("Unreal")
+            //
+            // JNI_OnLoad -> FJavaWrapper::FindClassesAndMethods fa
+            // FindClass("com/epicgames/unreal/GameActivity") e poi una
+            // GetMethodID per ogni AndroidThunkJava_*. Se la classe non fosse
+            // ancora inizializzata, FindClass avvierebbe <clinit> *dentro*
+            // JNI_OnLoad; con il vecchio <clinit> che richiamava
+            // System.loadLibrary("Unreal") si aveva un caricamento rientrante
+            // della stessa libreria, <clinit> andava in errore, la classe
+            // restava "erroneous" e la GetMethodID seguente faceva abortire la
+            // ART (SIGABRT in JNI_OnLoad). Inizializzando la classe qui il
+            // flusso diventa quello stock di Unreal e tutti i lookup riescono.
+            try {
+                Class.forName("com.epicgames.unreal.GameActivity", true, classLoader)
+                AppLog.i("Unreal", "GameActivity inizializzata prima del caricamento nativo")
+            } catch (t: Throwable) {
+                AppLog.e("Unreal", "GameActivity.<clinit> fallita: ${t.message}", t)
+            }
+
+            checkJniContract()
+
             try {
                 System.loadLibrary("Unreal")
                 AppLog.i("Unreal", "libUnreal.so caricata")
@@ -35,9 +63,6 @@ class EggHuntApplication : GameApplication() {
             }
         }
 
-        // AppLog — must be first so all other init logs are captured.
-        AppLog.init(this, "", rotate = true)
-        AppLog.installCrashHandler()
         // Tracciamento lifecycle di TUTTE le Activity: permette di ricostruire
         // l'andamento del gioco (quale schermata era attiva prima del problema)
         // senza toccare le singole Activity.
@@ -166,6 +191,65 @@ class EggHuntApplication : GameApplication() {
             } catch (e: Exception) {
                 AppLog.e("HuntixApp", "Starter kit failed: ${e.message}")
             }
+    }
+
+    /**
+     * Preflight diagnostico della "contract" JNI.
+     *
+     * FJavaWrapper::FindClassesAndMethods (libUnreal.so, JNI_OnLoad) cerca per
+     * nome e firma questi metodi/classi. Se uno solo manca, in una build
+     * Development il checkf di AndroidJNI.cpp non ferma il thread: resta
+     * un'eccezione Java pendente e la GetMethodID successiva fa abortire la
+     * ART. Qui non si puo' "aggiustare" nulla, ma si scrive nell'AppLog
+     * esattamente cosa manca, cosi' un crash all'avvio e' diagnosticabile
+     * senza adb/logcat.
+     */
+    private fun checkJniContract() {
+        try {
+            val cls = Class.forName("com.epicgames.unreal.GameActivity", false, classLoader)
+
+            val required: List<Pair<String, Array<Class<*>>>> = listOf(
+                "AndroidThunkJava_ShowConsoleWindow" to arrayOf(String::class.java),
+                "AndroidThunkJava_ShowVirtualKeyboardInputDialog" to
+                    arrayOf(Int::class.javaPrimitiveType!!, String::class.java, String::class.java),
+                "AndroidThunkJava_HideVirtualKeyboardInputDialog" to arrayOf(),
+                "AndroidThunkJava_GetFontDirectory" to arrayOf(),
+                "AndroidThunkJava_GetInputDeviceInfo" to arrayOf(Int::class.javaPrimitiveType!!),
+                "AndroidThunkJava_LocalNotificationGetLaunchNotification" to arrayOf(),
+                "AndroidThunkJava_GetCellularPreference" to arrayOf(),
+                "AndroidThunkJava_SetCellularPreference" to arrayOf(Int::class.javaPrimitiveType!!),
+                "AndroidThunkJava_IsScreenCaptureDisabled" to arrayOf(),
+                "AndroidThunkJava_DisableScreenCapture" to arrayOf(Boolean::class.javaPrimitiveType!!),
+                "AndroidThunkJava_GetNativeDisplayRefreshRate" to arrayOf(),
+                "AndroidThunkJava_EnableMotion" to arrayOf(Boolean::class.javaPrimitiveType!!),
+                "AndroidThunkJava_RestartApplication" to arrayOf(String::class.java)
+            )
+
+            var missing = 0
+            for ((name, params) in required) {
+                try {
+                    cls.getMethod(name, *params)
+                } catch (t: Throwable) {
+                    missing++
+                    AppLog.e("Unreal", "JNI mancante: $name(${params.joinToString { it.simpleName }}) - $t")
+                }
+            }
+
+            for (inner in listOf("GameActivity\$InputDeviceInfo", "GameActivity\$LaunchNotification")) {
+                try {
+                    Class.forName("com.epicgames.unreal.$inner", false, classLoader)
+                } catch (t: Throwable) {
+                    missing++
+                    AppLog.e("Unreal", "JNI classe mancante: $inner - $t")
+                }
+            }
+
+            if (missing == 0) {
+                AppLog.i("Unreal", "JNI contract OK (${required.size} metodi + 2 classi)")
+            }
+        } catch (t: Throwable) {
+            AppLog.e("Unreal", "Preflight JNI fallito: ${t.message}", t)
+        }
     }
 
     /** Callback globali: evento raro per schermata, nessun costo per frame. */
