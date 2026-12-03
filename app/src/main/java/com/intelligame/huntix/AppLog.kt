@@ -107,6 +107,30 @@ object AppLog {
         log(Level.I, "AppLog", "=== NEW SESSION === ${Build.MANUFACTURER} ${Build.MODEL} (API ${Build.VERSION.SDK_INT}) pid=${android.os.Process.myPid()}")
         log(Level.I, "AppLog", "SESSIONE ID ${sessionId()} (start ${synchronized(sdf) { sdf.format(Date()) }})")
         log(Level.I, "AppLog", "DISCO: segmento=${SEGMENT_MAX_BYTES / 1048576}MB budget=${TOTAL_LOG_BUDGET_BYTES / 1048576}MB (archivi con testa+coda)")
+        // Coda del log motore della sessione precedente: fondamentale quando
+        // il processo esce con EXIT_SELF prima dei watchdog (es. crash rapido
+        // dopo StartupModule). Il file Unreal persiste su disco tra i run.
+        // Legge anche lo snapshot periodico scritto da GameActivity (cattura
+        // crash rapidi prima del watchdog a 1s).
+        try {
+            Thread({
+                try {
+                    val snap = File(context.filesDir, "last_unreal_tail.txt")
+                    if (snap.exists() && snap.length() > 0L) {
+                        val txt = snap.readText().take(16000)
+                        log(Level.I, "UnrealPrev", "Snapshot coda motore (ultimo poll prima del crash):\n$txt")
+                    }
+                } catch (t: Throwable) {
+                    log(Level.W, "UnrealPrev", "Impossibile leggere snapshot motore: ${t.message}")
+                }
+                try {
+                    val tail = unrealLogTail(context, 16000)
+                    log(Level.I, "UnrealPrev", "Coda log motore sessione precedente:\n$tail")
+                } catch (t: Throwable) {
+                    log(Level.W, "UnrealPrev", "Impossibile leggere log motore precedente: ${t.message}")
+                }
+            }, "huntix-prev-ue-log").start()
+        } catch (_: Throwable) {}
         try {
             val pm = context.packageManager
             val pi = pm.getPackageInfo(context.packageName, 0)
@@ -385,6 +409,11 @@ object AppLog {
             val s = File(ctx.filesDir, base + "_summary.log")
             if (s.exists() && s.length() >= 2L) out.add(s)
         }
+        // Log del motore Unreal: fondamentali quando il processo esce prima
+        // che i watchdog scrivano la coda (EXIT_SELF rapido dopo StartupModule).
+        try {
+            out.addAll(unrealLogFiles(ctx))
+        } catch (_: Exception) {}
         return out
     }
 

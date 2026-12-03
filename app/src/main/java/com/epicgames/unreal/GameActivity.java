@@ -2833,8 +2833,44 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 	{
 		if (bStartupWatchdogScheduled) return;
 		bStartupWatchdogScheduled = true;
+		// Poll rapido della coda log Unreal: se il processo esce con EXIT_SELF
+		// prima del primo watchdog, lo snapshot resta su disco e la sessione
+		// successiva lo mostra in AppLog (UnrealPrev).
+		new Thread(new Runnable()
+		{
+			@Override public void run()
+			{
+				final java.io.File snap = new java.io.File(getFilesDir(), "last_unreal_tail.txt");
+				for (int i = 0; i < 40; i++)
+				{
+					try
+					{
+						String tail = com.intelligame.huntix.AppLog.INSTANCE.unrealLogTail(
+							GameActivity.this, 16000);
+						java.io.File tmp = new java.io.File(getFilesDir(), "last_unreal_tail.txt.tmp");
+						java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp);
+						try { fos.write(tail.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+						finally { fos.close(); }
+						if (!tmp.renameTo(snap))
+						{
+							// fallback: scrivi direttamente
+							java.io.FileOutputStream fos2 = new java.io.FileOutputStream(snap);
+							try { fos2.write(tail.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+							finally { fos2.close(); }
+							tmp.delete();
+						}
+					}
+					catch (Throwable t)
+					{
+						// non bloccare il poller
+					}
+					try { Thread.sleep(500L); } catch (InterruptedException ignored) { return; }
+					try { if (isFinishing() || isDestroyed()) return; } catch (Throwable ignored) {}
+				}
+			}
+		}, "huntix-ue-log-poll").start();
 		final Handler watchdogHandler = new Handler(Looper.getMainLooper());
-		final long[] delays = new long[] { 5000L, 15000L, 30000L, 60000L };
+		final long[] delays = new long[] { 1000L, 2000L, 3000L, 5000L, 15000L, 30000L, 60000L };
 		for (final long delay : delays)
 		{
 			watchdogHandler.postDelayed(new Runnable()
@@ -3150,6 +3186,7 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 			params.setMargins(0, 0, 0, 0);
 			activityLayout = new LinearLayout(_activity);
 			_activity.setContentView(activityLayout, params);
+			Log.debug("LIFECYCLE: onCreateBody: activityLayout.setContentView -> parent=" + getParent() + " id=" + findViewById(android.R.id.content));
 		}
 
 		//
@@ -3690,13 +3727,15 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 			//TODO: ASIS need to refactor how MySurfaceView is used since the surface can be external and also can be a TextureView
 
 			// Need to create our surface view here regardless of if we are going to end up using it
-			getWindow().takeSurface(null);
 			MySurfaceView = new SurfaceView(getThisActivity());
 			MySurfaceView.setBackgroundColor(Color.TRANSPARENT);
 			MySurfaceView.getHolder().addCallback(this);
+			// Note: SurfaceView.Callback2 handles surface attachment via addCallback(this);
+			// setSurfaceHolder was deprecated and is not needed when using addCallback.
 			containerFrameLayout.addView(MySurfaceView);
 			containerFrameLayout.addView(virtualKeyboardLayout);
 			setContentView(containerFrameLayout);
+			Log.debug("LIFECYCLE: onCreateBody: setContentView(containerFrameLayout) -> parent=" + getParent() + " contains MySurfaceView=" + (MySurfaceView != null));
 
 			// cache a reference to the main content view and set it so it can be focused on
 			mainView = findViewById( android.R.id.content );
@@ -4293,7 +4332,17 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults)
 	{
 		super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-
+		if (requestCode == 1101)
+		{
+			try
+			{
+				com.google.vr.sdk.samples.permission.PermissionHelper.onAcquirePermissions(permissions, grantResults);
+			}
+			catch (Throwable t)
+			{
+				Log.debug("PermissionHelper callback failed: " + t);
+			}
+		}
 	}
 	
 	@Override
