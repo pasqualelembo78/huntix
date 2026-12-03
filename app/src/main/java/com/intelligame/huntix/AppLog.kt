@@ -402,7 +402,85 @@ object AppLog {
         val app = File(context.filesDir, LOG_FILE)
         if (unity.exists() && unity.length() >= 2L) out.add(unity)
         if (app.exists() && app.length() >= 2L) out.add(app)
+        // Log scritti dal MOTORE Unreal (Saved/Logs): senza questi l'export
+        // dell'app mostra solo il lato Android e non dove si e' fermato il
+        // motore (PreInit, RHI, caricamento mappa).
+        out.addAll(unrealLogFiles(context).sortedBy { it.lastModified() })
         return out
+    }
+
+    /**
+     * File di log del motore Unreal. Il motore li scrive sotto la cartella
+     * persistente dell'app (files/UnrealGame/Huntix/Saved/Logs o la gemella
+     * in Android/data), quindi si cercano solo file *.log con nome Huntix/Unreal
+     * o dentro una cartella "Logs", evitando le decine di migliaia di file
+     * delle tile.
+     */
+    fun unrealLogFiles(context: Context): List<File> {
+        val roots = listOfNotNull(context.filesDir, context.getExternalFilesDir(null))
+        val found = mutableListOf<File>()
+        for (root in roots) {
+            // Percorso canonico Unreal:
+            //   <files>/UnrealGame/<Progetto>/<Progetto>/Saved/Logs
+            val dirs = listOf(
+                File(root, "UnrealGame/Huntix/Huntix/Saved/Logs"),
+                File(root, "UnrealGame/Huntix/Saved/Logs"),
+                File(root, "UnrealGame/Saved/Logs"),
+                File(root, "Huntix/Saved/Logs"),
+                File(root, "Saved/Logs")
+            )
+            for (d in dirs) {
+                try {
+                    if (d.isDirectory) {
+                        d.listFiles()?.forEach { f ->
+                            if (f.isFile && f.name.endsWith(".log", ignoreCase = true)) found.add(f)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            // Fallback: cerca solo dentro cartelle "Logs" (mai le tile).
+            try {
+                root.walkTopDown()
+                    .maxDepth(8)
+                    .onEnter { it.name != "huntix_tiles" && it.name != "Cache" && it.name != "unreal" }
+                    .forEach { f ->
+                        if (!f.isFile || !f.name.endsWith(".log", ignoreCase = true)) return@forEach
+                        if (f.name.startsWith("city3d_debug")) return@forEach
+                        val path = f.absolutePath
+                        if (path.contains("/Logs/") || path.contains("\\Logs\\")) found.add(f)
+                    }
+            } catch (_: Exception) {
+            }
+        }
+        return found.distinctBy { it.absolutePath }
+            .sortedByDescending { it.lastModified() }
+            .take(4)
+    }
+
+    /** Coda leggibile del log motore piu' recente (per il watchdog). */
+    fun unrealLogTail(context: Context, maxBytes: Int = 12000): String {
+        val files = unrealLogFiles(context)
+        if (files.isEmpty()) {
+            return "log motore Unreal NON trovato (cercato in files/ e Android/data)"
+        }
+        val f = files.first()
+        val out = StringBuilder()
+        out.append("motore Unreal: ").append(f.absolutePath)
+            .append(" (").append(f.length()).append(" byte)\n")
+        try {
+            val len = f.length()
+            val start = (len - maxBytes).coerceAtLeast(0L)
+            java.io.RandomAccessFile(f, "r").use { raf ->
+                raf.seek(start)
+                val buf = ByteArray((len - start).toInt())
+                raf.readFully(buf)
+                out.append(String(buf, Charsets.UTF_8))
+            }
+        } catch (e: Exception) {
+            out.append("lettura log motore fallita: ").append(e.message)
+        }
+        return out.toString()
     }
 
     /** Legge INIZIO e CODA di un file: la coda porta il contesto del crash. */

@@ -14,6 +14,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import com.intelligame.huntix.AppLog
 import com.intelligame.huntix.R
 import java.util.Locale
 
@@ -41,7 +42,7 @@ class CityLoadingOverlay(private val activity: Activity) {
 
     private val timeout = Runnable {
         android.util.Log.d(TAG, "timeout ${TIMEOUT_MS / 1000}s, rimuovo overlay")
-        dismiss()
+        dismiss("timeout ${TIMEOUT_MS / 1000}s")
     }
 
     /** Mostra l'overlay (idempotente, sempre sul thread UI). */
@@ -107,7 +108,7 @@ class CityLoadingOverlay(private val activity: Activity) {
                 setTextColor(0xFF87CEEB.toInt())
                 gravity = Gravity.CENTER
                 setPadding(0, dp(8), 0, 0)
-                setOnClickListener { dismiss() }
+                setOnClickListener { dismiss("Salta attesa") }
             }
             scrim.addView(skip, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -152,7 +153,12 @@ class CityLoadingOverlay(private val activity: Activity) {
     }
 
     /** Rimuove l'overlay (CityReady, "Salta attesa" o timeout). */
-    fun dismiss() {
+    fun dismiss() = dismiss("richiesta")
+
+    /** Come [dismiss], ma scrive nel log il motivo: serve a capire se la
+     *  chiusura viene da CityReady (motore avviato), da "Salta attesa"
+     *  (utente) o dal timeout di sicurezza. */
+    fun dismiss(reason: String) {
         activity.runOnUiThread {
             handler.removeCallbacks(timeout)
             val view = root ?: return@runOnUiThread
@@ -161,7 +167,8 @@ class CityLoadingOverlay(private val activity: Activity) {
             progressBar = null
             statusText = null
             bytesText = null
-            android.util.Log.d(TAG, "overlay rimosso")
+            android.util.Log.d(TAG, "overlay rimosso ($reason)")
+            AppLog.i("Unreal", "overlay caricamento citta' rimosso: $reason")
         }
     }
 

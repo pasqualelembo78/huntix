@@ -21,8 +21,17 @@ AHuntixGameMode::AHuntixGameMode()
 	DefaultPawnClass = AHuntixCharacter::StaticClass();
 }
 
+void AHuntixGameMode::InitGame(const FString& MapName, const FString& Options,
+	FString& ErrorMessage)
+{
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[GameMode] InitGame map=%s options=%s"), *MapName, *Options));
+	Super::InitGame(MapName, Options, ErrorMessage);
+}
+
 void AHuntixGameMode::BeginPlay()
 {
+	FHuntixAndroidBridge::Diag(TEXT("[GameMode] BeginPlay entered (prima di Super)"));
 	Super::BeginPlay();
 
 	FHuntixAndroidBridge::Diag(TEXT("[GameMode] BeginPlay start"));

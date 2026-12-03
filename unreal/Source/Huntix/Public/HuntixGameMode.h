@@ -15,6 +15,8 @@ class HUNTIX_API AHuntixGameMode : public AGameModeBase
 
 public:
 	AHuntixGameMode();
+	virtual void InitGame(const FString& MapName, const FString& Options,
+		FString& ErrorMessage) override;
 	virtual void BeginPlay() override;
 
 	/** Coordinate del centro impianto, inviate da Android all'apertura. */

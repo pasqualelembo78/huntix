@@ -1,6 +1,7 @@
 #include "HuntixWorldBuilder.h"
 
 #include "Huntix.h"
+#include "HuntixAndroidBridge.h"
 #include "HuntixGeo.h"
 #include "HuntixTileSubsystem.h"
 #include "HuntixTileTypes.h"
@@ -83,6 +84,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 void AHuntixWorldBuilder::BeginPlay()
 {
 	Super::BeginPlay();
+	FHuntixAndroidBridge::Diag(TEXT("[WorldBuilder] BeginPlay"));
 	SetupMaterials();
 
 	UWorld* World = GetWorld();

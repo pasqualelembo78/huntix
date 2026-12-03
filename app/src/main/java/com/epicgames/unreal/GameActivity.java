@@ -2649,9 +2649,13 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 		AssetManagerReference = this.getAssets();
 
 		super.onCreate(savedInstanceState);
+		com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+			"GameActivity.onCreate: super.onCreate tornato (Standalone=" + isStandalone + ")");
 
 		onCreateBody(savedInstanceState);
 		sendInitialStateToUnreal();
+		com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+			"GameActivity.onCreate: completato, attendo onResume");
 	}
 
 	private void sendInitialStateToUnreal()
@@ -2788,6 +2792,8 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 	}
 
 	private com.intelligame.huntix.bridge.CityLoadingOverlay cityLoadingOverlay;
+	/** Un solo watchdog per Activity: niente duplicati se onResume torna piu' volte. */
+	private boolean bStartupWatchdogScheduled = false;
 
 	/** Overlay di caricamento città sopra la surface Unreal (vedi CityLoadingOverlay). */
 	public void showCityLoading()
@@ -2813,8 +2819,65 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 
 	public void dismissCityLoading()
 	{
-		com.intelligame.huntix.AppLog.INSTANCE.i("Unreal", "overlay caricamento citta' rimosso");
-		if (cityLoadingOverlay != null) cityLoadingOverlay.dismiss();
+		com.intelligame.huntix.AppLog.INSTANCE.i("Unreal", "overlay caricamento citta' rimosso (CityReady)");
+		if (cityLoadingOverlay != null) cityLoadingOverlay.dismiss("CityReady");
+	}
+
+	/**
+	 * Se il motore non arriva a BeginPlay, il log Android si ferma e non
+	 * sappiamo dove si e' bloccato. Ogni 5/15/30/60 s scriviamo stato della
+	 * surface e la coda del log del MOTORE (Saved/Logs) nell'AppLog: cosi'
+	 * anche un black screen senza logcat e' diagnosticabile.
+	 */
+	private void scheduleStartupWatchdog()
+	{
+		if (bStartupWatchdogScheduled) return;
+		bStartupWatchdogScheduled = true;
+		final Handler watchdogHandler = new Handler(Looper.getMainLooper());
+		final long[] delays = new long[] { 5000L, 15000L, 30000L, 60000L };
+		for (final long delay : delays)
+		{
+			watchdogHandler.postDelayed(new Runnable()
+			{
+				@Override public void run()
+				{
+					String surface = "SurfaceView=null";
+					try
+					{
+						if (MySurfaceView != null)
+						{
+							surface = "SurfaceView attached=" + MySurfaceView.isAttachedToWindow()
+								+ " shown=" + MySurfaceView.isShown()
+								+ " valid=" + MySurfaceView.getHolder().getSurface().isValid()
+								+ " frame=" + MySurfaceView.getHolder().getSurfaceFrame();
+						}
+					}
+					catch (Throwable t) { surface = "SurfaceView errore: " + t; }
+
+					com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+						"watchdog " + (delay / 1000) + "s: InitCompletedOK=" + InitCompletedOK
+						+ " overlay=" + (cityLoadingOverlay != null)
+						+ " focus=" + hasWindowFocus()
+						+ " " + surface);
+
+					new Thread(new Runnable()
+					{
+						@Override public void run()
+						{
+							String tail = "";
+							try
+							{
+								tail = com.intelligame.huntix.AppLog.INSTANCE.unrealLogTail(
+									GameActivity.this, 16000);
+							}
+							catch (Throwable t) { tail = "lettura log motore fallita: " + t; }
+							com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+								"watchdog " + (delay / 1000) + "s, coda log motore:\n" + tail);
+						}
+					}, "huntix-ue-log-" + delay).start();
+				}
+			}, delay);
+		}
 	}
 
 	protected void onCreateBody(Bundle savedInstanceState)
@@ -3946,6 +4009,7 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 			InitCompletedOK = true;
 			com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
 				"nativeResumeMainInit: tornato, InitCompletedOK=true");
+			scheduleStartupWatchdog();
 		}
 		else if (!isStandalone)
 		{
@@ -3972,6 +4036,27 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 
 
 		Log.debug("==============> GameActive.onResume complete!");
+		com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+			"GameActivity.onResumeBody: completato (InitCompletedOK=" + InitCompletedOK + ")");
+	}
+
+	@Override
+	public void onAttachedToWindow()
+	{
+		super.onAttachedToWindow();
+		com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+			"GameActivity.onAttachedToWindow: surface view=" + (MySurfaceView != null));
+	}
+
+	@Override
+	public void onWindowFocusChanged(boolean hasFocus)
+	{
+		super.onWindowFocusChanged(hasFocus);
+		if (hasFocus)
+		{
+			com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
+				"GameActivity.onWindowFocusChanged: focus ottenuto");
+		}
 	}
 
 	@Override
@@ -4372,7 +4457,7 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 	@Override
 	public void onDestroy()
 	{
-		dismissCityLoading();
+		if (cityLoadingOverlay != null) cityLoadingOverlay.dismiss("onDestroy");
 		synchronized(this)
 		{
 			if (memoryHandler != null)

@@ -1,5 +1,6 @@
 #include "HuntixCharacter.h"
 
+#include "HuntixAndroidBridge.h"
 #include "HuntixTileSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -30,6 +31,12 @@ AHuntixCharacter::AHuntixCharacter()
 	Camera->SetRelativeLocation(FVector(0.f, 0.f, 64.f));
 	Camera->bUsePawnControlRotation = true;
 	Camera->FieldOfView = 95.f;
+}
+
+void AHuntixCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	FHuntixAndroidBridge::Diag(TEXT("[Character] BeginPlay"));
 }
 
 void AHuntixCharacter::Tick(float DeltaSeconds)

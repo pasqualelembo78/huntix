@@ -93,6 +93,7 @@ namespace
 void UHuntixEggSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	FHuntixAndroidBridge::Diag(TEXT("[Subsystem] HuntixEggSubsystem::Initialize"));
 	UE_LOG(LogHuntix, Log, TEXT("Registro uova Unreal pronto (5 rarita', bridge Android)."));
 }
 

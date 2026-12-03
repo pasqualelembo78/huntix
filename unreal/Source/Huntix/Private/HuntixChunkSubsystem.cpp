@@ -61,6 +61,7 @@ namespace
 void UHuntixChunkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	FHuntixAndroidBridge::Diag(TEXT("[Subsystem] HuntixChunkSubsystem::Initialize"));
 	UE_LOG(LogHuntix, Log,
 		TEXT("Indice chunk Unreal pronto (raggio %d/%d)."), BuildRing, UnloadRing);
 }

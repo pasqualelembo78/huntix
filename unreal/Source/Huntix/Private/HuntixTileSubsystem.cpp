@@ -88,6 +88,7 @@ namespace
 void UHuntixTileSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	FHuntixAndroidBridge::Diag(TEXT("[Subsystem] HuntixTileSubsystem::Initialize"));
 	CacheDirectory = FPaths::Combine(FPaths::ProjectPersistentDownloadDir(),
 		TEXT("huntix_tiles"));
 	ServerUrl = HuntixGeo::TileServerBaseUrl();
