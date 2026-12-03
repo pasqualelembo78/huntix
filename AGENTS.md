@@ -59,6 +59,14 @@
   integrata, `--install` per il device, `--shipping`, `--no-build`, `--package`).
   `build-unreal.sh` non chiede dell'aggiornamento mappa: per quello usare
   `aggiorna_mappa.sh` e `POST /api/tiles/cache/clear`.
+  **Regola fissa: generare sempre l'APK completo e integrato** dopo ogni modifica
+  Android/Unreal da provare su device: `./build-unreal.sh --app` (oppure
+  `--package --app --skip-install` se i contenuti Unreal sono già cotti e non c'è
+  device collegato), poi archiviare il risultato in
+  `/root/huntix-builds/android-dev/Huntix-app-arm64.apk` e riportare SHA-256 e
+  versione. Non basta la sola compilazione (`Build.sh Huntix Android Development`
+  o `:app:compileDebugJavaWithJavac`) e non va consegnato il solo APK standalone
+  del motore: serve sempre l'APK dell'app completa.
   (Storico: `build_release.sh` all'avvio, PRIMA della creazione AAR Unity,
   chiedeva "Vuoi aggiornare la mappa?"; skip con `SKIP_MAP_UPDATE=1`.)
 - **"aggiorna nazione <slug>"** (anche "aggiorna il paese <slug>", es. germania,
