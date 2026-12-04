@@ -6,6 +6,7 @@
 
 class UCameraComponent;
 class USpringArmComponent;
+class UAnimSequence;
 
 /**
  * Pedone giocabile: cammina davvero (gravita, collisioni, capsule) e guarda
@@ -56,8 +57,24 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
 	FVector ThirdPersonSocketOffset = FVector(0.f, 0.f, 40.f);
 
+	void UpdateThirdPersonAnim();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> IdleAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> WalkAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> RunAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> JumpAnim;
+
 private:
 	void ApplyCameraMode();
 
 	bool bThirdPerson = false;
+	uint8 CurrentAnimState = 255;
+
 };

@@ -2,12 +2,16 @@
 
 #include "HuntixAndroidBridge.h"
 #include "HuntixTileSubsystem.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "UObject/ConstructorHelpers.h"
 
 AHuntixCharacter::AHuntixCharacter()
 {
@@ -42,18 +46,47 @@ AHuntixCharacter::AHuntixCharacter()
 	Camera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	Camera->bUsePawnControlRotation = false;
 	Camera->FieldOfView = 95.f;
+
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> RemyMesh(TEXT("/Game/Huntix/Characters/Remy/Remy.Remy"));
+	if (RemyMesh.Succeeded() && GetMesh())
+	{
+		GetMesh()->SetSkeletalMesh(RemyMesh.Object);
+		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -88.f));
+		GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+		GetMesh()->SetOwnerNoSee(true);
+		GetMesh()->SetVisibility(true, true);
+	}
+
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> IdleObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Idle_mixamo_com.Idle_mixamo_com"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Walk_mixamo_com.Walk_mixamo_com"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> RunObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Run_mixamo_com.Run_mixamo_com"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> JumpObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com.Jump_mixamo_com"));
+	if (IdleObj.Succeeded()) IdleAnim = IdleObj.Object;
+	if (WalkObj.Succeeded()) WalkAnim = WalkObj.Object;
+	if (RunObj.Succeeded()) RunAnim = RunObj.Object;
+	if (JumpObj.Succeeded()) JumpAnim = JumpObj.Object;
 }
 
 void AHuntixCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyCameraMode();
+	if (GetMesh())
+	{
+		GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		if (IdleAnim)
+		{
+			GetMesh()->PlayAnimation(IdleAnim, true);
+			CurrentAnimState = 0;
+		}
+	}
 	FHuntixAndroidBridge::Diag(TEXT("[Character] BeginPlay"));
 }
 
 void AHuntixCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateThirdPersonAnim();
 }
 
 void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -110,6 +143,11 @@ void AHuntixCharacter::ApplyCameraMode()
 		CameraBoom->bEnableCameraLag = false;
 		Camera->SetRelativeLocation(FirstPersonCameraOffset);
 	}
+	if (GetMesh())
+	{
+		GetMesh()->SetOwnerNoSee(!bThirdPerson);
+	}
+	CurrentAnimState = 255;
 }
 
 void AHuntixCharacter::MoveForward(float Value)
@@ -136,4 +174,42 @@ void AHuntixCharacter::Turn(float Value)
 void AHuntixCharacter::LookUp(float Value)
 {
 	AddControllerPitchInput(Value * LookSensitivity);
+}
+
+
+void AHuntixCharacter::UpdateThirdPersonAnim()
+{
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!MeshComp || !Move) return;
+
+	uint8 Desired = 0;
+	UAnimSequence* DesiredAnim = IdleAnim;
+	const bool bFalling = Move->IsFalling();
+	const float Speed2D = GetVelocity().Size2D();
+
+	if (bFalling && JumpAnim)
+	{
+		Desired = 3;
+		DesiredAnim = JumpAnim;
+	}
+	else if (Speed2D > 250.f && RunAnim)
+	{
+		Desired = 2;
+		DesiredAnim = RunAnim;
+	}
+	else if (Speed2D > 10.f && WalkAnim)
+	{
+		Desired = 1;
+		DesiredAnim = WalkAnim;
+	}
+	else
+	{
+		Desired = 0;
+		DesiredAnim = IdleAnim;
+	}
+
+	if (Desired == CurrentAnimState || !DesiredAnim) return;
+	CurrentAnimState = Desired;
+	MeshComp->PlayAnimation(DesiredAnim, true);
 }
