@@ -15,6 +15,15 @@ class UScrollBox;
 class AHuntixCharacter;
 
 UCLASS()
+class HUNTIX_API UHuntixMenuActionProxy : public UObject
+{
+	GENERATED_BODY()
+public:
+	TFunction<void()> Action;
+	UFUNCTION() void HandleClick() { if (Action) Action(); }
+};
+
+UCLASS()
 class HUNTIX_API UHuntixHUDWidget : public UUserWidget
 {
 	GENERATED_BODY()
@@ -66,6 +75,11 @@ private:
 
 	float ToastRemaining = 0.f;
 
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UHuntixMenuActionProxy>> MenuProxies;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UHuntixMenuActionProxy>> ActionProxies;
+
 	AHuntixCharacter* GetHuntixCharacter() const;
 	void SetHamburgerOpen(bool bOpen);
 	void SetActionOpen(bool bOpen);
@@ -76,8 +90,7 @@ private:
 	UButton* AddButton(UWidget* Parent, const FString& Name, const FString& Label,
 		const FLinearColor& Bg, const FVector2D& Pos, const FVector2D& Size,
 		const FAnchors& Anchors, const FVector2D& Align,
-		const FOnClicked::FDelegate& OnClicked, UTextBlock** OutText = nullptr,
-		int32 FontSize = 24);
+		UTextBlock** OutText = nullptr, int32 FontSize = 24);
 
 	UCanvasPanel* AddPanel(UCanvasPanel* Parent, const FString& Name,
 		const FVector2D& Pos, const FVector2D& Size, const FAnchors& Anchors,

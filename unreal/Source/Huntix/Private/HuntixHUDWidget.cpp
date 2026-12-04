@@ -49,12 +49,11 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 	// Top-left: 1st/3rd person toggle
 	{
 		const FAnchors Anchors(0.f, 0.f);
-		AddButton(RootCanvas, TEXT("BtnCamera"), TEXT("3P"),
+		{ UButton* B = AddButton(RootCanvas, TEXT("BtnCamera"), TEXT("3P"),
 			FLinearColor(0.12f, 0.14f, 0.18f, 0.85f),
 			FVector2D(24.f, 24.f), FVector2D(110.f, 64.f),
 			Anchors, FVector2D(0.f, 0.f),
-			FOnClicked::FDelegate::CreateUObject(this, &UHuntixHUDWidget::OnCameraToggleClicked),
-			&CameraButtonText, 28);
+			&CameraButtonText, 28); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnCameraToggleClicked); }
 	}
 
 	// Hamburger button - middle right
@@ -63,35 +62,31 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 			FLinearColor(0.28f, 0.30f, 0.34f, 0.92f),
 			FVector2D(-88.f, -36.f), FVector2D(88.f, 72.f),
 			FAnchors(1.f, 0.5f, 1.f, 0.5f), FVector2D(1.f, 0.5f),
-			FOnClicked::FDelegate::CreateUObject(this, &UHuntixHUDWidget::OnHamburgerClicked),
-			nullptr, 20);
+			nullptr, 20); Btn->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnHamburgerClicked);
 		(void)Btn;
 	}
 
 	// Bottom action button
 	{
-		AddButton(RootCanvas, TEXT("BtnAction"), TEXT("AZIONI"),
+		{ UButton* B = AddButton(RootCanvas, TEXT("BtnAction"), TEXT("AZIONI"),
 			FLinearColor(0.95f, 0.75f, 0.20f, 0.95f),
 			FVector2D(0.f, -100.f), FVector2D(180.f, 74.f),
 			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f),
-			FOnClicked::FDelegate::CreateUObject(this, &UHuntixHUDWidget::OnActionClicked),
-			&ActionButtonText, 26);
+			&ActionButtonText, 26); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnActionClicked); }
 	}
 
 	// Top-right: reward ad + bestiario (come vecchia HUD Unity)
 	{
-		AddButton(RootCanvas, TEXT("BtnReward"), TEXT("VIDEO +EUR25"),
+		{ UButton* B = AddButton(RootCanvas, TEXT("BtnReward"), TEXT("VIDEO +EUR25"),
 			FLinearColor(0.90f, 0.70f, 0.10f, 0.88f),
 			FVector2D(-24.f, 24.f), FVector2D(190.f, 54.f),
 			FAnchors(1.f, 0.f, 1.f, 0.f), FVector2D(1.f, 0.f),
-			FOnClicked::FDelegate::CreateUObject(this, &UHuntixHUDWidget::OnRewardClicked),
-			nullptr, 20);
-		AddButton(RootCanvas, TEXT("BtnBestiary"), TEXT("BESTIARIO"),
+			nullptr, 20); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnRewardClicked); }
+		{ UButton* B = AddButton(RootCanvas, TEXT("BtnBestiary"), TEXT("BESTIARIO"),
 			FLinearColor(0.40f, 0.55f, 0.85f, 0.88f),
 			FVector2D(-224.f, 24.f), FVector2D(150.f, 54.f),
 			FAnchors(1.f, 0.f, 1.f, 0.f), FVector2D(1.f, 0.f),
-			FOnClicked::FDelegate::CreateUObject(this, &UHuntixHUDWidget::OnBestiaryClicked),
-			nullptr, 20);
+			nullptr, 20); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnBestiaryClicked); }
 	}
 
 	// Toast
@@ -151,16 +146,16 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 		AddLabel(ExitPanel, TEXT("ExitSub"), TEXT("Il gioco verra chiuso e tornerai alla schermata principale."), 20,
 			FLinearColor(1.f, 1.f, 1.f, 0.7f), FVector2D(0.f, 80.f), FVector2D(520.f, 40.f),
 			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
-		AddButton(ExitPanel, TEXT("BtnExitYes"), TEXT("Si, esci"),
+		{ UButton* B = AddButton(ExitPanel, TEXT("BtnExitYes"), TEXT("Si, esci"),
 			FLinearColor(0.75f, 0.20f, 0.20f, 0.95f),
 			FVector2D(-110.f, -30.f), FVector2D(180.f, 56.f),
 			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f),
-			FOnClicked::FDelegate::CreateUObject(this, &UHuntixHUDWidget::OnExitConfirm), nullptr, 24);
-		AddButton(ExitPanel, TEXT("BtnExitNo"), TEXT("Annulla"),
+			nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnExitConfirm); }
+		{ UButton* B = AddButton(ExitPanel, TEXT("BtnExitNo"), TEXT("Annulla"),
 			FLinearColor(0.28f, 0.30f, 0.34f, 1.f),
 			FVector2D(110.f, -30.f), FVector2D(180.f, 56.f),
 			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f),
-			FOnClicked::FDelegate::CreateUObject(this, &UHuntixHUDWidget::OnExitCancel), nullptr, 24);
+			nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnExitCancel); }
 	}
 
 	// Legal panel (simple)
@@ -173,11 +168,11 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 		AddLabel(LegalPanel, TEXT("LegalTitle"), TEXT("Note legali"), 32,
 			FLinearColor::White, FVector2D(0.f, 18.f), FVector2D(680.f, 44.f),
 			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
-		AddButton(LegalPanel, TEXT("BtnLegalClose"), TEXT("Chiudi"),
+		{ UButton* B = AddButton(LegalPanel, TEXT("BtnLegalClose"), TEXT("Chiudi"),
 			FLinearColor(0.28f, 0.30f, 0.34f, 1.f),
 			FVector2D(0.f, -24.f), FVector2D(160.f, 52.f),
 			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f),
-			FOnClicked::FDelegate::CreateUObject(this, &UHuntixHUDWidget::OnLegalClose), nullptr, 24);
+			nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnLegalClose); }
 		UTextBlock* LegalBody = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("LegalBody"));
 		LegalBody->SetText(FText::FromString(
 			TEXT("Huntix / Miacitta\n\n")
@@ -194,7 +189,7 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 		BodySlot->SetOffsets(FMargin(24.f, 72.f, 24.f, 90.f));
 	}
 
-	return RootCanvas.ToSharedRef();
+	return Super::RebuildWidget();
 }
 
 void UHuntixHUDWidget::NativeConstruct()
@@ -393,6 +388,7 @@ void UHuntixHUDWidget::RebuildActionList()
 {
 	if (!ActionList) return;
 	ActionList->ClearChildren();
+	ActionProxies.Reset();
 	TArray<FMenuEntry> Entries;
 	BuildActionEntries(Entries);
 	for (const FMenuEntry& E : Entries) AddActionRow(E);
@@ -401,7 +397,7 @@ void UHuntixHUDWidget::RebuildActionList()
 UButton* UHuntixHUDWidget::AddButton(UWidget* Parent, const FString& Name, const FString& Label,
 	const FLinearColor& Bg, const FVector2D& Pos, const FVector2D& Size,
 	const FAnchors& Anchors, const FVector2D& Align,
-	const FOnClicked::FDelegate& OnClicked, UTextBlock** OutText, int32 FontSize)
+	UTextBlock** OutText, int32 FontSize)
 {
 	UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), FName(*Name));
 	FButtonStyle Style = Btn->GetStyle();
@@ -416,7 +412,6 @@ UButton* UHuntixHUDWidget::AddButton(UWidget* Parent, const FString& Name, const
 	FSlateBrush Pressed = Brush; Pressed.TintColor = FSlateColor(Bg * 0.8f);
 	Style.SetPressed(Pressed);
 	Btn->SetStyle(Style);
-	Btn->OnClicked.Add(OnClicked);
 
 	UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), FName(*(Name + TEXT("_Text"))));
 	Txt->SetText(FText::FromString(Label));
@@ -498,8 +493,10 @@ void UHuntixHUDWidget::AddHamburgerRow(const FMenuEntry& Entry)
 	FSlateBrush Hov = Brush; Hov.TintColor = FSlateColor(FLinearColor(0.30f,0.32f,0.36f,1.f));
 	Style.SetHovered(Hov);
 	Btn->SetStyle(Style);
-	FMenuEntry Copy = Entry;
-	Btn->OnClicked.AddLambda([Copy]() { if (Copy.Action) Copy.Action(); });
+	UHuntixMenuActionProxy* Proxy = NewObject<UHuntixMenuActionProxy>(this);
+	Proxy->Action = Entry.Action;
+	MenuProxies.Add(Proxy);
+	Btn->OnClicked.AddDynamic(Proxy, &UHuntixMenuActionProxy::HandleClick);
 
 	UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Txt->SetText(FText::FromString(Entry.Label));
@@ -527,8 +524,10 @@ void UHuntixHUDWidget::AddActionRow(const FMenuEntry& Entry)
 	FSlateBrush Hov = Brush; Hov.TintColor = FSlateColor(FLinearColor(0.32f,0.62f,0.52f,1.f));
 	Style.SetHovered(Hov);
 	Btn->SetStyle(Style);
-	FMenuEntry Copy = Entry;
-	Btn->OnClicked.AddLambda([Copy]() { if (Copy.Action) Copy.Action(); });
+	UHuntixMenuActionProxy* Proxy = NewObject<UHuntixMenuActionProxy>(this);
+	Proxy->Action = Entry.Action;
+	ActionProxies.Add(Proxy);
+	Btn->OnClicked.AddDynamic(Proxy, &UHuntixMenuActionProxy::HandleClick);
 
 	UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Txt->SetText(FText::FromString(Entry.Label));
