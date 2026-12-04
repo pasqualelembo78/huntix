@@ -6,6 +6,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Scalability.h"
@@ -64,29 +65,56 @@ namespace
 		return true;
 	}
 
+	int32 QualityToLevel(const FString& Quality)
+	{
+		if (Quality == TEXT("low")) return 0;
+		if (Quality == TEXT("high")) return 2;
+		if (Quality == TEXT("ultra") || Quality == TEXT("epic")) return 3;
+		return 1; // "medium" e qualunque valore sconosciuto
+	}
+
+	/** Forza un CVar con priorita' piu' alta del DeviceProfile. */
+	void ForceCVar(const TCHAR* Name, int32 Value)
+	{
+		if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			CVar->Set(Value, ECVF_SetByCode);
+		}
+	}
+
 	/** Applica il profilo grafico scelto in MiCitta' alle impostazioni UE. */
 	void ApplyQuality(const FString& Quality)
 	{
+		const int32 Level = QualityToLevel(Quality);
 		Scalability::FQualityLevels Levels = Scalability::GetQualityLevels();
-		if (Quality == TEXT("low"))
-		{
-			Levels.SetFromSingleQualityLevel(0);
-		}
-		else if (Quality == TEXT("high"))
-		{
-			Levels.SetFromSingleQualityLevel(2);
-		}
-		else if (Quality == TEXT("ultra") || Quality == TEXT("epic"))
-		{
-			Levels.SetFromSingleQualityLevel(3);
-		}
-		else // "medium" e qualunque valore sconosciuto
-		{
-			Levels.SetFromSingleQualityLevel(1);
-		}
+		Levels.SetFromSingleQualityLevel(Level);
 		Scalability::SetQualityLevels(Levels);
+
+		// Scalability::SetQualityLevels usa ECVF_SetByScalability, che ha
+		// priorita' INFERIORE al DeviceProfile: sul Mali il profilo Android_High
+		// riportava tutto a 2. Riapplichiamo i gruppi con ECVF_SetByCode.
+		ForceCVar(TEXT("sg.ViewDistanceQuality"), Level);
+		ForceCVar(TEXT("sg.AntiAliasingQuality"), Level);
+		ForceCVar(TEXT("sg.ShadowQuality"), Level);
+		ForceCVar(TEXT("sg.GlobalIlluminationQuality"), Level);
+		ForceCVar(TEXT("sg.ReflectionQuality"), Level);
+		ForceCVar(TEXT("sg.PostProcessQuality"), Level);
+		ForceCVar(TEXT("sg.TextureQuality"), Level);
+		ForceCVar(TEXT("sg.EffectsQuality"), Level);
+		ForceCVar(TEXT("sg.FoliageQuality"), Level);
+		ForceCVar(TEXT("sg.ShadingQuality"), Level);
+
+		// Mobile: niente shadow map costose ne' AA pesante ai livelli bassi.
+		ForceCVar(TEXT("r.Mobile.AntiAliasing"), Level >= 2 ? 2 : 1);
+		ForceCVar(TEXT("r.Shadow.MaxResolution"), Level >= 2 ? 1024 : 512);
+		ForceCVar(TEXT("r.MobileContentScaleFactor"), 1);
+
+		// PSO cache utente: persiste i PSO compilati tra un avvio e l'altro.
+		ForceCVar(TEXT("r.ShaderPipelineCache.SaveUserCache"), 1);
+
 		UE_LOG(LogHuntix, Log,
-			TEXT("[bridge] qualita' grafica Android applicata: %s"), *Quality);
+			TEXT("[bridge] qualita' grafica Android applicata: %s (livello %d)"),
+			*Quality, Level);
 	}
 }
 
@@ -94,6 +122,10 @@ void UHuntixEggSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	FHuntixAndroidBridge::Diag(TEXT("[Subsystem] HuntixEggSubsystem::Initialize"));
+	// Default prudente quando Android non invia cityQuality (il profilo
+	// DeviceProfile altrimenti resta su Android_High). L'app puo' sempre
+	// sovrascrivere inviando cityQuality in setMode.
+	ApplyQuality(TEXT("low"));
 	UE_LOG(LogHuntix, Log, TEXT("Registro uova Unreal pronto (5 rarita', bridge Android)."));
 }
 

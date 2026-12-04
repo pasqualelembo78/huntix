@@ -6,7 +6,7 @@
 #include "HuntixTileSubsystem.h"
 #include "HuntixTileTypes.h"
 
-#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -39,13 +39,15 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
 
-	auto MakeISM = [this](const TCHAR* Name) -> UInstancedStaticMeshComponent*
+	auto MakeISM = [this](const TCHAR* Name) -> UHierarchicalInstancedStaticMeshComponent*
 	{
-		UInstancedStaticMeshComponent* ISM =
-			CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
+		UHierarchicalInstancedStaticMeshComponent* ISM =
+			CreateDefaultSubobject<UHierarchicalInstancedStaticMeshComponent>(Name);
 		ISM->SetupAttachment(Root);
 		ISM->SetMobility(EComponentMobility::Movable);
 		ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ISM->SetGenerateOverlapEvents(false);
+		ISM->SetCanEverAffectNavigation(false);
 		ISM->SetCastShadow(false);
 		return ISM;
 	};
@@ -53,10 +55,14 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Terrain = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Terrain"));
 	Terrain->SetupAttachment(Root);
 	Terrain->SetMobility(EComponentMobility::Movable);
-	Terrain->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	// Il terreno e' statico: serve solo alle query (sweep del character), non
+	// alla simulazione fisica. QueryOnly evita il costo del solver rigido.
+	Terrain->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Terrain->SetCollisionObjectType(ECC_WorldStatic);
 	Terrain->SetCollisionResponseToAllChannels(ECR_Block);
 	Terrain->bUseComplexAsSimpleCollision = true;
+	// Il cook della collisione avviene in background: niente hitch al rebuild.
+	Terrain->bUseAsyncCooking = true;
 	Terrain->SetCastShadow(false);
 
 	Roads = MakeISM(TEXT("Roads"));
@@ -67,6 +73,17 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Parks = MakeISM(TEXT("Parks"));
 	Trees = MakeISM(TEXT("Trees"));
 	Vehicles = MakeISM(TEXT("Vehicles"));
+
+	// Culling per-istanza (HISM): le distanze sono in cm e vengono applicate
+	// dal renderer mobile, evitando di disegnare tutta la citta' ogni frame.
+	Roads->SetCullDistances(20000, 80000);
+	BuildingsSmall->SetCullDistances(30000, 100000);
+	BuildingsMedium->SetCullDistances(30000, 100000);
+	BuildingsLarge->SetCullDistances(30000, 120000);
+	Roofs->SetCullDistances(30000, 100000);
+	Parks->SetCullDistances(15000, 50000);
+	Trees->SetCullDistances(10000, 40000);
+	Vehicles->SetCullDistances(5000, 20000);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -165,6 +182,8 @@ void AHuntixWorldBuilder::HandleTilesReady()
 			bHasCenter = true;
 		}
 	}
+	// Tile ricaricate: anche la mesh del terreno va rigenerata.
+	bTerrainDirty = true;
 	BuildFromTiles();
 }
 
@@ -216,15 +235,15 @@ void AHuntixWorldBuilder::SetupMaterials()
 
 void AHuntixWorldBuilder::ClearInstances()
 {
-	if (Terrain != nullptr) Terrain->ClearAllMeshSections();
-
+	// Il terreno non dipende dallo streaming dei chunk: viene ricostruito solo
+	// quando cambiano le tile (vedi bTerrainDirty in RebuildAround).
 	TrafficLanes.Reset();
 	TrafficVehicles.Reset();
 
-	UInstancedStaticMeshComponent* Components[] =
+	UHierarchicalInstancedStaticMeshComponent* Components[] =
 		{ Roads.Get(), BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
 		  Roofs.Get(), Parks.Get(), Trees.Get(), Vehicles.Get() };
-	for (UInstancedStaticMeshComponent* ISM : Components)
+	for (UHierarchicalInstancedStaticMeshComponent* ISM : Components)
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
 	}
@@ -317,7 +336,9 @@ void AHuntixWorldBuilder::SeedTraffic(TArray<TArray<FVector>>& Lanes)
 		Lanes.Swap(Index, Random.RandRange(0, Index));
 	}
 
-	constexpr int32 MaxVehicles = 450;
+	// Densita' tarata per Mali-G68: 450 veicoli x 20 Hz erano un grosso costo
+	// CPU. 120 veicoli bastano a popolare le strade vicine.
+	constexpr int32 MaxVehicles = 120;
 	constexpr float MinLaneLength = 3000.f;
 
 	for (const TArray<FVector>& LanePoints : Lanes)
@@ -403,10 +424,29 @@ void AHuntixWorldBuilder::UpdateTraffic(float DeltaSeconds)
 {
 	if (TrafficVehicles.Num() == 0 || Vehicles == nullptr) return;
 
-	TrafficAccumulator += FMath::Min(DeltaSeconds, 0.25f);
-	if (TrafficAccumulator < 0.05f) return;
+	// 5 Hz: la simulazione resta fluida ma il costo CPU scende di 4x.
+	constexpr float UpdateInterval = 0.2f;
+	constexpr float FarDistanceCm = 25000.f; // 250 m
+	constexpr float FarDistanceSq = FarDistanceCm * FarDistanceCm;
+
+	TrafficAccumulator += FMath::Min(DeltaSeconds, 0.5f);
+	if (TrafficAccumulator < UpdateInterval) return;
 	const float Step = TrafficAccumulator;
 	TrafficAccumulator = 0.f;
+
+	FVector PlayerLocation = FVector::ZeroVector;
+	bool bHasPlayer = false;
+	if (UWorld* World = GetWorld())
+	{
+		if (APlayerController* Controller = World->GetFirstPlayerController())
+		{
+			if (APawn* Pawn = Controller->GetPawn())
+			{
+				PlayerLocation = Pawn->GetActorLocation();
+				bHasPlayer = true;
+			}
+		}
+	}
 
 	for (FTrafficVehicle& Vehicle : TrafficVehicles)
 	{
@@ -425,8 +465,16 @@ void AHuntixWorldBuilder::UpdateTraffic(float DeltaSeconds)
 			Vehicle.Direction = 1;
 		}
 
+		const FTransform Transform = TrafficTransform(Vehicle);
+		// I veicoli lontani sono gia' cullati dall'HISM: inutile aggiornarli.
+		if (bHasPlayer &&
+			FVector::DistSquared2D(Transform.GetLocation(), PlayerLocation) > FarDistanceSq)
+		{
+			continue;
+		}
+
 		Vehicles->UpdateInstanceTransform(Vehicle.InstanceIndex,
-			TrafficTransform(Vehicle), true, false, true);
+			Transform, true, false, true);
 	}
 }
 
@@ -564,6 +612,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
 	if (Tiles == nullptr || Tiles->GetLoadedTileCount() == 0) return;
 
+	// Se il centro non e' cambiato e le tile non sono state ricaricate non
+	// c'e' nulla da ricostruire.
+	if (bBuilt && !bTerrainDirty && InI == CenterI && InJ == CenterJ) return;
+
 	const int32 OldI = CenterI;
 	const int32 OldJ = CenterJ;
 	const bool bWasBuilt = bBuilt;
@@ -573,10 +625,17 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 
 	ClearInstances();
 
-	int32 TerrainSections = 0;
-	for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
+	// Il terreno dipende solo dalle tile caricate, non dal centro streaming:
+	// ricucinarlo ad ogni cambio chunk era il costo piu' grosso del rebuild.
+	if (bTerrainDirty)
 	{
-		if (BuildTerrainSection(Geo, TerrainSections)) ++TerrainSections;
+		Terrain->ClearAllMeshSections();
+		TerrainSectionCount = 0;
+		for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
+		{
+			if (BuildTerrainSection(Geo, TerrainSectionCount)) ++TerrainSectionCount;
+		}
+		bTerrainDirty = false;
 	}
 
 	const double RefLat = Tiles->GetRefLat();
@@ -685,7 +744,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 
 			// Porting vero: scegli mesh DowntownKit per dimensione
 			const float Footprint = Width * Depth;
-			UInstancedStaticMeshComponent* Target = BuildingsMedium;
+			UHierarchicalInstancedStaticMeshComponent* Target = BuildingsMedium;
 			if (Footprint < 180.f) Target = BuildingsSmall;
 			else if (Footprint > 900.f) Target = BuildingsLarge;
 			if (Target == nullptr) Target = BuildingsMedium;
@@ -790,7 +849,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		bWasBuilt ? TEXT("aggiornato") : TEXT("costruito"),
 		BuildRadiusChunks, CenterI, CenterJ,
 		RoadSegments, BuildingCount, RoofCount, ParkCount, TreeCount,
-		TerrainSections);
+		TerrainSectionCount);
 
 	bBuilt = true;
 	LastRebuildTime = GetWorld() != nullptr

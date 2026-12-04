@@ -5,7 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "HuntixWorldBuilder.generated.h"
 
-class UInstancedStaticMeshComponent;
+class UHierarchicalInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class USceneComponent;
@@ -33,7 +33,7 @@ public:
 
 	/** Raggio di chunk (1 km) costruito attorno al centro dello streaming. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Mondo")
-	int32 BuildRadiusChunks = 2;
+	int32 BuildRadiusChunks = 1;
 
 	/** Sposta il centro dello streaming e ricostruisce la fascia di mondo. */
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Mondo")
@@ -92,28 +92,28 @@ private:
 	TObjectPtr<UProceduralMeshComponent> Terrain;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> Roads;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Roads;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> BuildingsSmall;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BuildingsSmall;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> BuildingsMedium;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BuildingsMedium;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> BuildingsLarge;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BuildingsLarge;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> Roofs;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Roofs;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> Parks;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Parks;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> Trees;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Trees;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> Vehicles;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Vehicles;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> RoadMaterial;
@@ -141,6 +141,8 @@ private:
 	float TrafficAccumulator = 0.0f;
 
 	bool bBuilt = false;
+	bool bTerrainDirty = true;
+	int32 TerrainSectionCount = 0;
 	bool bHasCenter = false;
 	bool bStreamingSelfTest = false;
 	int32 CenterI = 0;
