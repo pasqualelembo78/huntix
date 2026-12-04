@@ -2,6 +2,7 @@
 
 #include "HuntixAndroidBridge.h"
 #include "HuntixCharacter.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
