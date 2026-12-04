@@ -16,7 +16,8 @@
 #   ./build-unreal.sh --install        # build completa + installazione su device
 #   ./build-unreal.sh --package        # solo stage+package (contenuti gia' cotti)
 #   ./build-unreal.sh --no-build       # cook incrementale + package (niente C++)
-#   ./build-unreal.sh --shipping       # clientconfig Shipping (default Development)
+#   ./build-unreal.sh --development    # clientconfig Development (default Shipping)
+#   ./build-unreal.sh --shipping       # clientconfig Shipping (default)
 #   ./build-unreal.sh --debug-sign     # lascia la firma debug di UAT
 #   ./build-unreal.sh --skip-backend   # non avvia/verifica il tile server
 #   ./build-unreal.sh --skip-install   # non installa anche con --auto/--install
@@ -27,7 +28,7 @@
 # ENV utili:
 #   UE_ENGINE_DIR=/opt/unreal-engine/estrazione
 #   ANDROID_HOME=/root/Android/Sdk  NDKROOT=...  JAVA_HOME=...
-#   HUNTIX_CONFIG=Development|Shipping
+#   HUNTIX_CONFIG=Shipping|Development
 #   HUNTIX_ARCHIVE_DIR=/root/huntix-builds/android-dev
 #   HUNTIX_ADB_TARGET=<serial>  HUNTIX_RESTART_BACKEND=1
 #   HUNTIX_APP_BUILD=1  SKIP_BACKEND=1  SKIP_INSTALL=1
@@ -55,7 +56,7 @@ SKIP_BACKEND="${SKIP_BACKEND:-0}"
 APP_BUILD="${HUNTIX_APP_BUILD:-0}"
 [ -n "${HUNTIX_INSTALL+x}" ] && BUILD_MODE_EXPLICIT=1
 [ "${SKIP_INSTALL:-0}" = "1" ] && BUILD_MODE_EXPLICIT=1
-CONFIG="${HUNTIX_CONFIG:-Development}"
+CONFIG="${HUNTIX_CONFIG:-Shipping}"
 
 for arg in "$@"; do
     case "$arg" in
@@ -65,6 +66,7 @@ for arg in "$@"; do
         --package)      MODE="package"; BUILD_MODE_EXPLICIT=1 ;;
         --no-build)     MODE="cook"; BUILD_MODE_EXPLICIT=1 ;;
         --shipping)     CONFIG="Shipping" ;;
+        --development)  CONFIG="Development" ;;
         --debug-sign)   SIGN_MODE="debug" ;;
         --skip-backend) SKIP_BACKEND=1 ;;
         --app)          APP_BUILD=1 ;;
@@ -266,7 +268,14 @@ start_huntix_backend
 # ── Build / cook / package con UAT ──────────────────────────────
 ARCHIVE_DIR="${HUNTIX_ARCHIVE_DIR:-/root/huntix-builds/android-dev}"
 mkdir -p "$ARCHIVE_DIR"
-if [ "$MODE" = "package" ] && [ ! -d "$UNREAL_DIR/Saved/Cooked/Android" ]; then
+# Texture format Android: il target generico "Android" cuoce DXT/desktop e
+# sul device Mali (SupportsBCTextureFormats=false) le texture restano senza
+# mip -> "contains no miplevels (Format: 0)" e mondo nero. UAT seleziona il
+# formato con -cookflavor=ASTC (NON con -targetplatform, che non esiste).
+# Override con HUNTIX_COOKFLAVOR=Multi|ETC2|DXT se serve.
+COOK_FLAVOR="${HUNTIX_COOKFLAVOR:-ASTC}"
+COOK_PLATFORM="Android_$COOK_FLAVOR"
+if [ "$MODE" = "package" ] && [ ! -d "$UNREAL_DIR/Saved/Cooked/$COOK_PLATFORM" ] && [ ! -d "$UNREAL_DIR/Saved/Cooked/Android" ]; then
     echo ">> Nessun contenuto cotto disponibile: passo a cook incrementale."
     MODE="cook"
 fi
@@ -274,7 +283,7 @@ LOG_DIR="${HUNTIX_LOG_DIR:-$ROOT_DIR/log}"
 mkdir -p "$LOG_DIR" 2>/dev/null || LOG_DIR="/tmp"
 LOG="$LOG_DIR/build-unreal-$(date +%Y%m%d-%H%M%S).log"
 
-UAT_ARGS=(BuildCookRun "-project=$PROJECT_FILE" -platform=Android "-clientconfig=$CONFIG")
+UAT_ARGS=(BuildCookRun "-project=$PROJECT_FILE" -platform=Android "-cookflavor=$COOK_FLAVOR" "-clientconfig=$CONFIG")
 case "$MODE" in
     full)    UAT_ARGS+=(-build -cook) ;;
     cook)    UAT_ARGS+=(-cook) ;;
@@ -295,6 +304,7 @@ echo "============================================================"
 echo " UAT BuildCookRun ($MODE, $CONFIG)"
 echo " Log: $LOG"
 echo "============================================================"
+BUILD_START_EPOCH="$(date +%s)"
 set +e
 "${RUN_CMD[@]}" "$RUNUAT" "${UAT_ARGS[@]}" 2>&1 | tee "$LOG"
 UAT_STATUS="${PIPESTATUS[0]}"
@@ -304,11 +314,24 @@ if [ "$UAT_STATUS" -ne 0 ]; then
     exit "$UAT_STATUS"
 fi
 
-SRC_APK="$UNREAL_DIR/Binaries/Android/Huntix-arm64.apk"
-if [ ! -f "$SRC_APK" ]; then
-    echo "!! APK non trovato: $SRC_APK" >&2
+# UAT cambia il nome dell'APK base in base alla configurazione
+# (es. Huntix-arm64.apk per Development, Huntix-Android-Shipping-arm64.apk
+# per Shipping). Seleziona l'APK base piu' recente prodotto da questa build,
+# ignorando copie firmate/allineate e l'APK accessorio AFS.
+SRC_APK="$(find "$UNREAL_DIR/Binaries/Android" -maxdepth 1 -type f \
+    -name 'Huntix*arm64*.apk' ! -name '*-signed.apk' ! -name '*-aligned.apk' \
+    -newermt "@$BUILD_START_EPOCH" -printf '%T@ %p\n' 2>/dev/null \
+    | sort -nr | head -1 | cut -d' ' -f2-)"
+if [ -z "$SRC_APK" ]; then
+    SRC_APK="$(find "$UNREAL_DIR/Binaries/Android" -maxdepth 1 -type f \
+        -name 'Huntix*arm64*.apk' ! -name '*-signed.apk' ! -name '*-aligned.apk' \
+        -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
+fi
+if [ -z "$SRC_APK" ] || [ ! -f "$SRC_APK" ]; then
+    echo "!! APK base non trovato in $UNREAL_DIR/Binaries/Android" >&2
     exit 1
 fi
+echo ">> APK base selezionato: $SRC_APK ($(du -h "$SRC_APK" | cut -f1))"
 
 # ── Controlli di sanita' sull'APK ───────────────────────────────
 UNZIP_LIST="$(unzip -l "$SRC_APK" 2>/dev/null || true)"
@@ -368,11 +391,29 @@ if [ "$APP_BUILD" = "1" ]; then
     ASSETS_DIR="$ROOT_DIR/app/src/main/assets"
     mkdir -p "$JNI_DIR" "$ASSETS_DIR"
     echo ">> Estraggo gli artefatti Unreal dall'APK standalone..."
+    # Nota: la lista va catturata una volta sola; unzip puo' uscire con codice
+    # diverso da 0 (warning su APK allineati/firmati) e con pipefail farebbe
+    # fallire il test di presenza anche quando l'entry esiste.
+    APK_ENTRIES="$(unzip -Z1 "$SIGNED_APK" 2>/dev/null || true)"
+    copy_entry() {
+        local entry="$1" dest="$2" tmp="${2}.tmp.$$"
+        if ! printf '%s\n' "$APK_ENTRIES" | grep -qx "$entry"; then
+            echo ">> Nota: $entry assente nell'APK, mantengo quello gia' presente."
+            return 0
+        fi
+        if unzip -p "$SIGNED_APK" "$entry" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+            mv -f "$tmp" "$dest"
+            echo ">> Estratto $entry"
+        else
+            rm -f "$tmp"
+            echo ">> Nota: estrazione di $entry fallita, mantengo quello gia' presente."
+        fi
+    }
     for lib in libUnreal.so libhwcpipe.so libpsoservice.so; do
-        unzip -p "$SIGNED_APK" "lib/arm64-v8a/$lib" > "$JNI_DIR/$lib"
+        copy_entry "lib/arm64-v8a/$lib" "$JNI_DIR/$lib"
     done
     for asset in main.obb.png UECommandLine.txt; do
-        unzip -p "$SIGNED_APK" "assets/$asset" > "$ASSETS_DIR/$asset"
+        copy_entry "assets/$asset" "$ASSETS_DIR/$asset"
     done
     if [ ! -s "$JNI_DIR/libUnreal.so" ]; then
         echo "!! libUnreal.so non estratta dall'APK: build app annullata." >&2
@@ -394,10 +435,19 @@ if [ "$APP_BUILD" = "1" ]; then
         echo "!! APK app integrata non trovato: $ROOT_DIR/app/build/outputs/apk/release/" >&2
         exit 1
     fi
-    SIGNED_APK="$APP_APK"
-    # L'APK dell'app completa resta solo nella cartella release di Gradle:
-    # niente copia in archivio, cosi' non ci sono due file da tenere allineati.
-    echo ">> APK app integrata: $APP_APK ($(du -h "$APP_APK" | cut -f1))"
+    # Deliverable: nella cartella release devono restare solo i due APK
+    # dell'app completa (Shipping e Development), con nomi fissi.
+    OUT_DIR="$ROOT_DIR/app/build/outputs/apk/release"
+    case "$CONFIG" in
+        Development) DELIVERABLE="$OUT_DIR/Huntix-app-development.apk" ;;
+        *)           DELIVERABLE="$OUT_DIR/Huntix-app-release.apk" ;;
+    esac
+    cp -f "$APP_APK" "$DELIVERABLE"
+    find "$OUT_DIR" -maxdepth 1 -type f -name '*.apk' \
+        ! -name 'Huntix-app-release.apk' ! -name 'Huntix-app-development.apk' -delete
+    find "$OUT_DIR" -maxdepth 1 -type f -name 'output-metadata.json' -delete
+    SIGNED_APK="$DELIVERABLE"
+    echo ">> APK app integrata ($CONFIG): $DELIVERABLE ($(du -h "$DELIVERABLE" | cut -f1))"
 fi
 
 # ── Installazione su device ─────────────────────────────────────

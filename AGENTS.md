@@ -61,11 +61,16 @@
   **Regola fissa: generare sempre l'APK completo e integrato** dopo ogni modifica
   Android/Unreal da provare su device: `./build-unreal.sh --app` (oppure
   `--package --app --skip-install` se i contenuti Unreal sono già cotti e non c'è
-  device collegato), poi usare direttamente
-  `app/build/outputs/apk/release/app-release.apk` (o `app-release-signed.apk` se
-  Gradle usa quel nome) e riportare SHA-256 e versione. Non copiare l'APK dell'app
-  in archivio: resta solo nella cartella release di Gradle. Non basta la sola
-  compilazione (`Build.sh Huntix Android Development` o
+  device collegato) e riportare SHA-256 e versione. Nella cartella
+  `app/build/outputs/apk/release/` devono restare **solo due deliverable**:
+  `Huntix-app-release.apk` (app completa, Unreal **Shipping**, per
+  distribuzione/prestazioni) e `Huntix-app-development.apk` (app completa, Unreal
+  **Development**, con log, solo per diagnosi). Qualsiasi altro APK (output grezzo
+  `app-release.apk`, standalone del motore, `AFS_*`, basi non firmate, duplicati
+  in `/root/huntix-builds/...`) va eliminato: non è un deliverable.
+  `build-unreal.sh` crea/aggiorna automaticamente il deliverable della
+  configurazione corrente e rimuove gli altri APK dalla cartella release. Non
+  basta la sola compilazione (`Build.sh Huntix Android Development` o
   `:app:compileDebugJavaWithJavac`) e non va consegnato il solo APK standalone
   del motore: serve sempre l'APK dell'app completa.
 - **"aggiorna nazione <slug>"** (anche "aggiorna il paese <slug>", es. germania,

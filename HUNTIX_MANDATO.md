@@ -463,6 +463,15 @@ tecnica** del gioco. Il mandato, il codice e la documentazione parlano solo di
   `./gradlew :app:assembleRelease -PkeystorePropsFile=keystore.properties`
   (i percorsi del keystore sono risolti rispetto alla radice del repo).
 - **Solo app Android**: `./gradlew :app:assembleRelease -PkeystorePropsFile=keystore.properties`.
+- **Deliverable APK (regola fissa)**: nella cartella
+  `app/build/outputs/apk/release/` devono restare **solo due APK**:
+  `Huntix-app-release.apk` (app completa, Unreal **Shipping**, per
+  distribuzione/prestazioni) e `Huntix-app-development.apk` (app completa, Unreal
+  **Development**, con log, solo per diagnosi). Ogni altro APK (output grezzo
+  `app-release.apk`, standalone del motore, `AFS_*`, basi non firmate, duplicati
+  in `/root/huntix-builds/...`) non è un deliverable e va eliminato.
+  `build-unreal.sh` crea/aggiorna il deliverable della configurazione corrente e
+  ripulisce automaticamente la cartella release.
 - **Verifica minima prima di dichiarare finito un lavoro**: editor Unreal
   compila; app Android compila; il tile server risponde
   (`/api/tiles/ping`, `/<chiave>/geo` con `ver` corrente); su dispositivo reale
@@ -488,6 +497,11 @@ tecnica** del gioco. Il mandato, il codice e la documentazione parlano solo di
 
 ### Registro delle revisioni
 
+- **04/12/2026** — Pulizia artefatti APK: nella cartella release restano solo i
+  due deliverable (Shipping `Huntix-app-release.apk` e Development
+  `Huntix-app-development.apk`); rimossi standalone del motore, `AFS_*`, basi non
+  firmate e duplicati. `build-unreal.sh` applica la regola automaticamente.
+  Eliminazione autorizzata esplicitamente dal proprietario.
 - **02/12/2026** — Unity rimosso dal mandato: **Unreal Engine 5 è l'unico motore
   grafico** di HUNTIX. Riscritti §1–§15 (universo unico, bridge Unreal ↔
   Android, riflesso uova, rarità, roadmap, asset, MiCittà, cache, build).
