@@ -180,6 +180,23 @@ object Bridge {
                 }
                 ctx.startActivity(intent)
             }
+            // ── HUD Unreal (porting): azioni menu/bottoni ──
+            "ExitToHome" -> {
+                try {
+                    val ctx = UnityAppContext.context
+                    val act = ctx as? android.app.Activity
+                    if (act != null) act.runOnUiThread { act.finish() }
+                    else (com.unity3d.player.UnityPlayer.currentActivity as? android.app.Activity)?.runOnUiThread {
+                        (com.unity3d.player.UnityPlayer.currentActivity as? android.app.Activity)?.finish()
+                    }
+                } catch (_: Throwable) { }
+            }
+            "ShowRewardedAd" -> {
+                // Rewarded ads: gestite lato Android MainActivity; qui fallback no-op sicuro.
+            }
+            "OpenBestiary", "OpenJobs", "OpenMap", "NavigateToPoiKind", "WhistleTaxi", "CameraModeChanged" -> {
+                // Gestiti nativamente nell'HUD Unreal; bridge mantenuto per integrazione/fallback.
+            }
             // ── MiAcitma: tap su un pedone → chat IA (RealLifeChatActivity) ──
             "NpcChatRequest" -> {
                 // roleplay: preferisci il personaggio RealLife mappato

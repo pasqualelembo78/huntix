@@ -47,6 +47,9 @@ protected:
 	UFUNCTION() void OnActionMenuClose();
 	UFUNCTION() void OnRewardClicked();
 	UFUNCTION() void OnBestiaryClicked();
+	UFUNCTION() void OnBestiaryClose();
+	UFUNCTION() void OnJobsClose();
+	UFUNCTION() void OnMapClose();
 
 private:
 	struct FMenuEntry
@@ -72,6 +75,22 @@ private:
 	UCanvasPanel* ExitPanel = nullptr;
 	UCanvasPanel* LegalPanel = nullptr;
 	UScrollBox* LegalScroll = nullptr;
+
+	UCanvasPanel* BestiaryPanel = nullptr;
+	UScrollBox* BestiaryList = nullptr;
+	UTextBlock* BestiarySummary = nullptr;
+
+	UCanvasPanel* JobsPanel = nullptr;
+	UVerticalBox* JobsList = nullptr;
+
+	UCanvasPanel* MapPanel = nullptr;
+	UTextBlock* MapBody = nullptr;
+
+	UTextBlock* NavLabel = nullptr;
+	bool bHasNavTarget = false;
+	double NavLat = 0.0;
+	double NavLng = 0.0;
+	FString NavName;
 
 	float ToastRemaining = 0.f;
 
@@ -103,4 +122,11 @@ private:
 
 	void AddHamburgerRow(const FMenuEntry& Entry);
 	void AddActionRow(const FMenuEntry& Entry);
+
+	void OpenBestiary();
+	void RebuildBestiary();
+	void OpenJobsPanel();
+	void OpenMapPanel();
+	void UpdateNavLabel();
+	void NavigateToNearestPoi(const FString& Kind, const FString& Display);
 };

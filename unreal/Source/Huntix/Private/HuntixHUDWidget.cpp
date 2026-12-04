@@ -2,6 +2,11 @@
 
 #include "HuntixAndroidBridge.h"
 #include "HuntixCharacter.h"
+#include "HuntixEggSubsystem.h"
+#include "HuntixEggTypes.h"
+#include "HuntixTileSubsystem.h"
+#include "HuntixTileTypes.h"
+#include "HuntixGeo.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -190,6 +195,83 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 		BodySlot->SetOffsets(FMargin(24.f, 72.f, 24.f, 90.f));
 	}
 
+	// Nav label (top-center)
+	NavLabel = AddLabel(RootCanvas, TEXT("NavLabel"), TEXT(""), 22,
+		FLinearColor(1.f, 0.95f, 0.5f, 1.f),
+		FVector2D(0.f, 24.f), FVector2D(700.f, 40.f),
+		FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
+	if (NavLabel) NavLabel->SetVisibility(ESlateVisibility::Collapsed);
+
+	// Bestiary panel
+	BestiaryPanel = AddPanel(RootCanvas, TEXT("BestiaryPanel"),
+		FVector2D(0.f, 0.f), FVector2D(760.f, 560.f),
+		FAnchors(0.5f, 0.5f, 0.5f, 0.5f), FVector2D(0.5f, 0.5f),
+		FLinearColor(0.09f, 0.10f, 0.13f, 0.98f), false);
+	if (BestiaryPanel)
+	{
+		AddLabel(BestiaryPanel, TEXT("BestiaryTitle"), TEXT("Bestiario Uova"), 32,
+			FLinearColor::White, FVector2D(0.f, 18.f), FVector2D(680.f, 44.f),
+			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
+		BestiarySummary = AddLabel(BestiaryPanel, TEXT("BestiarySummary"), TEXT(""), 20,
+			FLinearColor(0.9f,0.9f,0.6f,1.f), FVector2D(0.f, 58.f), FVector2D(680.f, 30.f),
+			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
+		{ UButton* B = AddButton(BestiaryPanel, TEXT("BtnBestiaryClose"), TEXT("Chiudi"),
+			FLinearColor(0.28f, 0.30f, 0.34f, 1.f),
+			FVector2D(0.f, -24.f), FVector2D(160.f, 52.f),
+			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f),
+			nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnBestiaryClose); }
+		BestiaryList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BestiaryList"));
+		UCanvasPanelSlot* Slot = BestiaryPanel->AddChildToCanvas(BestiaryList);
+		Slot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		Slot->SetOffsets(FMargin(20.f, 96.f, 20.f, 90.f));
+	}
+
+	// Jobs panel
+	JobsPanel = AddPanel(RootCanvas, TEXT("JobsPanel"),
+		FVector2D(0.f, 0.f), FVector2D(720.f, 460.f),
+		FAnchors(0.5f, 0.5f, 0.5f, 0.5f), FVector2D(0.5f, 0.5f),
+		FLinearColor(0.09f, 0.10f, 0.13f, 0.98f), false);
+	if (JobsPanel)
+	{
+		AddLabel(JobsPanel, TEXT("JobsTitle"), TEXT("Lavori"), 32,
+			FLinearColor::White, FVector2D(0.f, 18.f), FVector2D(680.f, 44.f),
+			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
+		{ UButton* B = AddButton(JobsPanel, TEXT("BtnJobsClose"), TEXT("Chiudi"),
+			FLinearColor(0.28f, 0.30f, 0.34f, 1.f),
+			FVector2D(0.f, -24.f), FVector2D(160.f, 52.f),
+			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f),
+			nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnJobsClose); }
+		JobsList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("JobsList"));
+		UCanvasPanelSlot* Slot = JobsPanel->AddChildToCanvas(JobsList);
+		Slot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		Slot->SetOffsets(FMargin(24.f, 76.f, 24.f, 90.f));
+	}
+
+	// Map panel
+	MapPanel = AddPanel(RootCanvas, TEXT("MapPanel"),
+		FVector2D(0.f, 0.f), FVector2D(760.f, 520.f),
+		FAnchors(0.5f, 0.5f, 0.5f, 0.5f), FVector2D(0.5f, 0.5f),
+		FLinearColor(0.09f, 0.10f, 0.13f, 0.98f), false);
+	if (MapPanel)
+	{
+		AddLabel(MapPanel, TEXT("MapTitle"), TEXT("Mappa espansa"), 32,
+			FLinearColor::White, FVector2D(0.f, 18.f), FVector2D(680.f, 44.f),
+			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
+		{ UButton* B = AddButton(MapPanel, TEXT("BtnMapClose"), TEXT("Chiudi"),
+			FLinearColor(0.28f, 0.30f, 0.34f, 1.f),
+			FVector2D(0.f, -24.f), FVector2D(160.f, 52.f),
+			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f),
+			nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnMapClose); }
+		MapBody = AddLabel(MapPanel, TEXT("MapBody"), TEXT(""), 20,
+			FLinearColor(0.92f,0.92f,0.92f,1.f), FVector2D(24.f, 72.f), FVector2D(712.f, 360.f),
+			FAnchors(0.f, 0.f, 0.f, 0.f), FVector2D(0.f, 0.f));
+		if (MapBody)
+		{
+			MapBody->SetJustification(ETextJustify::Left);
+			MapBody->SetAutoWrapText(true);
+		}
+	}
+
 	return Super::RebuildWidget();
 }
 
@@ -218,6 +300,7 @@ void UHuntixHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 			if (ToastText) ToastText->SetText(FText::GetEmpty());
 		}
 	}
+	UpdateNavLabel();
 }
 
 AHuntixCharacter* UHuntixHUDWidget::GetHuntixCharacter() const
@@ -315,8 +398,22 @@ void UHuntixHUDWidget::OnRewardClicked()
 
 void UHuntixHUDWidget::OnBestiaryClicked()
 {
-	FHuntixAndroidBridge::SendToAndroid(TEXT("OpenBestiary"), TEXT("{}"));
-	ShowToast(TEXT("Bestiario"));
+	OpenBestiary();
+}
+
+void UHuntixHUDWidget::OnBestiaryClose()
+{
+	if (BestiaryPanel) BestiaryPanel->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UHuntixHUDWidget::OnJobsClose()
+{
+	if (JobsPanel) JobsPanel->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UHuntixHUDWidget::OnMapClose()
+{
+	if (MapPanel) MapPanel->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UHuntixHUDWidget::BuildHamburgerEntries(TArray<FMenuEntry>& Out) const
@@ -540,4 +637,166 @@ void UHuntixHUDWidget::AddActionRow(const FMenuEntry& Entry)
 	UVerticalBoxSlot* Slot = ActionList->AddChildToVerticalBox(Btn);
 	Slot->SetPadding(FMargin(2.f, 3.f, 2.f, 3.f));
 	Slot->SetHorizontalAlignment(HAlign_Fill);
+}
+
+
+void UHuntixHUDWidget::OpenBestiary()
+{
+	RebuildBestiary();
+	if (BestiaryPanel) BestiaryPanel->SetVisibility(ESlateVisibility::Visible);
+}
+
+void UHuntixHUDWidget::RebuildBestiary()
+{
+	if (!BestiaryList) return;
+	BestiaryList->ClearChildren();
+	int32 Total = 0, Collected = 0;
+	if (UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr)
+	{
+		if (UHuntixEggSubsystem* Eggs = GI->GetSubsystem<UHuntixEggSubsystem>())
+		{
+			const TArray<FHuntixEggRecord> All = Eggs->GetEggs();
+			Total = All.Num();
+			for (const FHuntixEggRecord& E : All)
+			{
+				if (E.bCollected) ++Collected;
+				const FString Rarity = StaticEnum<EHuntixRarity>()->GetNameStringByValue((int64)E.Rarity);
+				const FString Line = FString::Printf(TEXT("%s [%s] %s - %s"),
+					E.bCollected ? TEXT("[X]") : TEXT("[ ]"),
+					*Rarity, *E.Label, *E.Place);
+				UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+				T->SetText(FText::FromString(Line));
+				T->SetFont(HudFont(20));
+				T->SetColorAndOpacity(FSlateColor(E.bCollected ? FLinearColor(0.7f,1.f,0.7f,1.f) : FLinearColor(0.9f,0.9f,0.9f,1.f)));
+				T->SetAutoWrapText(true);
+				BestiaryList->AddChild(T);
+			}
+		}
+	}
+	if (BestiarySummary)
+	{
+		BestiarySummary->SetText(FText::FromString(FString::Printf(TEXT("Raccolte: %d / %d"), Collected, Total)));
+	}
+}
+
+void UHuntixHUDWidget::OpenJobsPanel()
+{
+	if (!JobsPanel) return;
+	if (JobsList)
+	{
+		JobsList->ClearChildren();
+		auto Add = [this](const FString& Txt, const FLinearColor& C) {
+			UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			T->SetText(FText::FromString(Txt));
+			T->SetFont(HudFont(22));
+			T->SetAutoWrapText(true);
+			T->SetColorAndOpacity(FSlateColor(C));
+			UVerticalBoxSlot* S = JobsList->AddChildToVerticalBox(T);
+			S->SetPadding(FMargin(4.f, 6.f, 4.f, 6.f));
+		};
+		Add(TEXT("Lavori disponibili (porting Unreal):"), FLinearColor::White);
+		Add(TEXT("- Raccoglitore uova: raccogli le uova nel mondo."), FLinearColor(0.85f,0.95f,0.85f,1.f));
+		Add(TEXT("- Esploratore: visita POI e landmark della citta."), FLinearColor(0.85f,0.95f,0.85f,1.f));
+		Add(TEXT("- Corriere: raggiungi i punti indicati dalla navigazione."), FLinearColor(0.85f,0.95f,0.85f,1.f));
+		Add(TEXT("La logica avanzata JobManager/NPC Unity e in fase di porting; le ricompense complete vengono gestite via app/bridge."), FLinearColor(1.f,0.9f,0.6f,1.f));
+	}
+	JobsPanel->SetVisibility(ESlateVisibility::Visible);
+}
+
+void UHuntixHUDWidget::OpenMapPanel()
+{
+	if (!MapPanel) return;
+	FString Body = TEXT("Mappa espansa (porting Unreal)\n\n");
+	if (UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr)
+	{
+		if (UHuntixTileSubsystem* Tiles = GI->GetSubsystem<UHuntixTileSubsystem>())
+		{
+			Body += FString::Printf(TEXT("Riferimento: %.5f, %.5f\nTile caricate: %d\n\n"), Tiles->GetRefLat(), Tiles->GetRefLng(), Tiles->GetLoadedTileCount());
+			Body += TEXT("POI vicini (dalle tile caricate):\n");
+			int32 Count = 0;
+			for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
+			{
+				for (const FHuntixTilePoi& P : Geo.Pois)
+				{
+					Body += FString::Printf(TEXT("- %s [%s] (%.5f, %.5f)\n"), *P.Name, *P.Type, P.Lat, P.Lng);
+					if (++Count >= 20) break;
+				}
+				if (Count >= 20) break;
+			}
+			if (Count == 0) Body += TEXT("- Nessun POI caricato nell'area corrente.\n");
+		}
+	}
+	Body += TEXT("\nUsa il menu per impostare una destinazione su categorie POI.");
+	if (MapBody) MapBody->SetText(FText::FromString(Body));
+	MapPanel->SetVisibility(ESlateVisibility::Visible);
+}
+
+void UHuntixHUDWidget::NavigateToNearestPoi(const FString& Kind, const FString& Display)
+{
+	UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	UHuntixTileSubsystem* Tiles = GI ? GI->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	AHuntixCharacter* C = GetHuntixCharacter();
+	if (!Tiles || !C)
+	{
+		ShowToast(FString::Printf(TEXT("%s: dati non disponibili"), *Display));
+		return;
+	}
+
+	double PLat = Tiles->GetRefLat(), PLng = Tiles->GetRefLng();
+	HuntixGeo::ToGeo(C->GetActorLocation() / 100.0, Tiles->GetRefLat(), Tiles->GetRefLng(), PLat, PLng);
+
+	const FHuntixTilePoi* Best = nullptr;
+	double BestD2 = 1e18;
+	FString KindLower = Kind.ToLower();
+	for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
+	{
+		for (const FHuntixTilePoi& P : Geo.Pois)
+		{
+			const FString T = P.Type.ToLower();
+			if (!T.Contains(KindLower) && !KindLower.Contains(T)) continue;
+			const double DLat = (P.Lat - PLat) * 111320.0;
+			const double DLng = (P.Lng - PLng) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(PLat));
+			const double D2 = DLat * DLat + DLng * DLng;
+			if (D2 < BestD2) { BestD2 = D2; Best = &P; }
+		}
+	}
+	if (!Best)
+	{
+		bHasNavTarget = false;
+		if (NavLabel) NavLabel->SetVisibility(ESlateVisibility::Collapsed);
+		FHuntixAndroidBridge::SendToAndroid(TEXT("NavigateToPoiKind"), FString::Printf(TEXT("{\"kind\":\"%s\",\"label\":\"%s\",\"found\":false}"), *Kind, *Display));
+		ShowToast(FString::Printf(TEXT("Nessun %s nelle tile caricate"), *Display));
+		return;
+	}
+	bHasNavTarget = true;
+	NavLat = Best->Lat;
+	NavLng = Best->Lng;
+	NavName = Best->Name.IsEmpty() ? Display : Best->Name;
+	FHuntixAndroidBridge::SendToAndroid(TEXT("NavigateToPoiKind"),
+		FString::Printf(TEXT("{\"kind\":\"%s\",\"label\":\"%s\",\"found\":true,\"lat\":%.6f,\"lng\":%.6f}"), *Kind, *NavName, NavLat, NavLng));
+	ShowToast(FString::Printf(TEXT("Destinazione: %s"), *NavName));
+	UpdateNavLabel();
+}
+
+void UHuntixHUDWidget::UpdateNavLabel()
+{
+	if (!bHasNavTarget || !NavLabel) return;
+	UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	UHuntixTileSubsystem* Tiles = GI ? GI->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	AHuntixCharacter* C = GetHuntixCharacter();
+	if (!Tiles || !C) { NavLabel->SetVisibility(ESlateVisibility::Collapsed); return; }
+	double PLat = Tiles->GetRefLat(), PLng = Tiles->GetRefLng();
+	HuntixGeo::ToGeo(C->GetActorLocation() / 100.0, Tiles->GetRefLat(), Tiles->GetRefLng(), PLat, PLng);
+	const double DLat = (NavLat - PLat) * 111320.0;
+	const double DLng = (NavLng - PLng) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(PLat));
+	const double Dist = FMath::Sqrt(DLat * DLat + DLng * DLng);
+	const double Bearing = FMath::Atan2(DLng, DLat) * 180.0 / PI;
+	NavLabel->SetText(FText::FromString(FString::Printf(TEXT("-> %s: %.0fm"), *NavName, Dist)));
+	NavLabel->SetVisibility(ESlateVisibility::Visible);
+	if (Dist < 15.0)
+	{
+		ShowToast(FString::Printf(TEXT("Arrivato: %s"), *NavName));
+		bHasNavTarget = false;
+		NavLabel->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
