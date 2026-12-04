@@ -7,7 +7,8 @@ public class Huntix : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "HTTP",
-			"Json", "JsonUtilities", "ProceduralMeshComponent"
+			"Json", "JsonUtilities", "ProceduralMeshComponent",
+			"UMG", "Slate", "SlateCore"
 		});
 	}
 }

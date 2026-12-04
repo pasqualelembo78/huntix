@@ -60,7 +60,9 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Terrain->SetCastShadow(false);
 
 	Roads = MakeISM(TEXT("Roads"));
-	Buildings = MakeISM(TEXT("Buildings"));
+	BuildingsSmall = MakeISM(TEXT("BuildingsSmall"));
+	BuildingsMedium = MakeISM(TEXT("BuildingsMedium"));
+	BuildingsLarge = MakeISM(TEXT("BuildingsLarge"));
 	Roofs = MakeISM(TEXT("Roofs"));
 	Parks = MakeISM(TEXT("Parks"));
 	Trees = MakeISM(TEXT("Trees"));
@@ -70,15 +72,27 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(
 		TEXT("/Engine/BasicShapes/Cone.Cone"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
+		TEXT("/Game/DowntownKit/Meshes/Building_Small_1.Building_Small_1"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> MediumBld(
+		TEXT("/Game/DowntownKit/Meshes/Building_Medium_2_001.Building_Medium_2_001"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> LargeBld(
+		TEXT("/Game/DowntownKit/Meshes/Building_Large_2.Building_Large_2"));
 	if (CubeMesh.Succeeded())
 	{
 		Roads->SetStaticMesh(CubeMesh.Object);
-		Buildings->SetStaticMesh(CubeMesh.Object);
 		Roofs->SetStaticMesh(CubeMesh.Object);
 		Parks->SetStaticMesh(CubeMesh.Object);
 		Vehicles->SetStaticMesh(CubeMesh.Object);
 	}
 	if (ConeMesh.Succeeded()) Trees->SetStaticMesh(ConeMesh.Object);
+	// Edifici reali (porting DowntownKit): fallback su cubo se mesh mancanti.
+	UStaticMesh* BSmall = SmallBld.Succeeded() ? SmallBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
+	UStaticMesh* BMedium = MediumBld.Succeeded() ? MediumBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
+	UStaticMesh* BLarge = LargeBld.Succeeded() ? LargeBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
+	if (BSmall) BuildingsSmall->SetStaticMesh(BSmall);
+	if (BMedium) BuildingsMedium->SetStaticMesh(BMedium);
+	if (BLarge) BuildingsLarge->SetStaticMesh(BLarge);
 }
 
 void AHuntixWorldBuilder::BeginPlay()
@@ -192,7 +206,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 	MakeColor(VehicleMaterial, FLinearColor(0.65f, 0.18f, 0.12f));
 
 	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
-	if (BuildingMaterial != nullptr) Buildings->SetMaterial(0, BuildingMaterial);
+	// Edifici reali: mantieni i materiali propri dei mesh DowntownKit.
+	// if (BuildingMaterial != nullptr) Buildings->SetMaterial(0, BuildingMaterial);
 	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
 	if (TreeMaterial != nullptr) Trees->SetMaterial(0, TreeMaterial);
@@ -207,8 +222,8 @@ void AHuntixWorldBuilder::ClearInstances()
 	TrafficVehicles.Reset();
 
 	UInstancedStaticMeshComponent* Components[] =
-		{ Roads.Get(), Buildings.Get(), Roofs.Get(), Parks.Get(), Trees.Get(),
-		  Vehicles.Get() };
+		{ Roads.Get(), BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
+		  Roofs.Get(), Parks.Get(), Trees.Get(), Vehicles.Get() };
 	for (UInstancedStaticMeshComponent* ISM : Components)
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
@@ -668,17 +683,34 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			const float Height = BuildingHeight(Building.Type, Building.Id, Building.Levels, Building.HeightMeters);
 			const float GroundZ = ElevationAt(Lat, Lng) * 100.f;
 
-			const FTransform Transform(FRotator(0.f, Yaw, 0.f),
-				ToLocal(Lat, Lng, GroundZ + Height * 50.f),
-				FVector(Width, Depth, Height));
-			Buildings->AddInstance(Transform);
-			++BuildingCount;
+			// Porting vero: scegli mesh DowntownKit per dimensione
+			const float Footprint = Width * Depth;
+			UInstancedStaticMeshComponent* Target = BuildingsMedium;
+			if (Footprint < 180.f) Target = BuildingsSmall;
+			else if (Footprint > 900.f) Target = BuildingsLarge;
+			if (Target == nullptr) Target = BuildingsMedium;
 
-			const FTransform RoofTransform(FRotator(0.f, Yaw, 0.f),
-				ToLocal(Lat, Lng, GroundZ + Height * 100.f + 15.f),
-				FVector(Width + 0.8f, Depth + 0.8f, 0.3f));
-			Roofs->AddInstance(RoofTransform);
-			++RoofCount;
+			FVector Scale(Width, Depth, Height);
+			float ZOffset = Height * 50.f; // default cubo centrato
+			if (UStaticMesh* Mesh = Target->GetStaticMesh())
+			{
+				const FBoxSphereBounds B = Mesh->GetBounds();
+				const FVector Ext = B.BoxExtent * 2.f;
+				const float SX = Ext.X > 1.f ? (Width * 100.f) / Ext.X : Width;
+				const float SY = Ext.Y > 1.f ? (Depth * 100.f) / Ext.Y : Depth;
+				const float SZ = Ext.Z > 1.f ? (Height * 100.f) / Ext.Z : Height;
+				Scale = FVector(SX, SY, SZ);
+				// Posiziona la base del mesh a GroundZ
+				const float MeshMinZ = B.Origin.Z - B.BoxExtent.Z;
+				ZOffset = -MeshMinZ * SZ;
+			}
+
+			const FTransform Transform(FRotator(0.f, Yaw, 0.f),
+				ToLocal(Lat, Lng, GroundZ + ZOffset),
+				Scale);
+			Target->AddInstance(Transform);
+			++BuildingCount;
+			// Niente roof overlay: i mesh DowntownKit sono edifici completi.
 		}
 
 		for (const FHuntixParkRec& Park : Geo.ParkShapes)

@@ -1,0 +1,93 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "HuntixHUDWidget.generated.h"
+
+class UButton;
+class UCanvasPanel;
+class UCanvasPanelSlot;
+class UImage;
+class UOverlay;
+class UTextBlock;
+class UVerticalBox;
+class UScrollBox;
+class AHuntixCharacter;
+
+UCLASS()
+class HUNTIX_API UHuntixHUDWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeConstruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+
+	void ShowToast(const FString& Message);
+
+protected:
+	UFUNCTION() void OnCameraToggleClicked();
+	UFUNCTION() void OnHamburgerClicked();
+	UFUNCTION() void OnActionClicked();
+	UFUNCTION() void OnExitClicked();
+	UFUNCTION() void OnExitConfirm();
+	UFUNCTION() void OnExitCancel();
+	UFUNCTION() void OnLegalClicked();
+	UFUNCTION() void OnLegalClose();
+	UFUNCTION() void OnActionMenuClose();
+	UFUNCTION() void OnRewardClicked();
+	UFUNCTION() void OnBestiaryClicked();
+
+private:
+	struct FMenuEntry
+	{
+		FString Label;
+		TFunction<void()> Action;
+	};
+
+	UCanvasPanel* RootCanvas = nullptr;
+	UTextBlock* CameraButtonText = nullptr;
+	UTextBlock* ActionButtonText = nullptr;
+	UTextBlock* ToastText = nullptr;
+	UImage* ToastBg = nullptr;
+
+	UCanvasPanel* HamburgerPanel = nullptr;
+	UVerticalBox* HamburgerList = nullptr;
+	bool bHamburgerOpen = false;
+
+	UCanvasPanel* ActionPanel = nullptr;
+	UVerticalBox* ActionList = nullptr;
+	bool bActionOpen = false;
+
+	UCanvasPanel* ExitPanel = nullptr;
+	UCanvasPanel* LegalPanel = nullptr;
+	UScrollBox* LegalScroll = nullptr;
+
+	float ToastRemaining = 0.f;
+
+	AHuntixCharacter* GetHuntixCharacter() const;
+	void SetHamburgerOpen(bool bOpen);
+	void SetActionOpen(bool bOpen);
+	void BuildHamburgerEntries(TArray<FMenuEntry>& Out) const;
+	void BuildActionEntries(TArray<FMenuEntry>& Out) const;
+	void RebuildActionList();
+
+	UButton* AddButton(UWidget* Parent, const FString& Name, const FString& Label,
+		const FLinearColor& Bg, const FVector2D& Pos, const FVector2D& Size,
+		const FAnchors& Anchors, const FVector2D& Align,
+		const FOnClicked::FDelegate& OnClicked, UTextBlock** OutText = nullptr,
+		int32 FontSize = 24);
+
+	UCanvasPanel* AddPanel(UCanvasPanel* Parent, const FString& Name,
+		const FVector2D& Pos, const FVector2D& Size, const FAnchors& Anchors,
+		const FVector2D& Align, const FLinearColor& Bg, bool bVisible = true);
+
+	UTextBlock* AddLabel(UWidget* Parent, const FString& Name, const FString& Text,
+		int32 FontSize, const FLinearColor& Color,
+		const FVector2D& Pos, const FVector2D& Size,
+		const FAnchors& Anchors, const FVector2D& Align);
+
+	void AddHamburgerRow(const FMenuEntry& Entry);
+	void AddActionRow(const FMenuEntry& Entry);
+};

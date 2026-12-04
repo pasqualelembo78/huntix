@@ -7,6 +7,7 @@
 #include "HuntixEggSubsystem.h"
 #include "HuntixGeo.h"
 #include "HuntixLandmarkBuilding.h"
+#include "HuntixHUDWidget.h"
 #include "HuntixSkyDome.h"
 #include "HuntixTileSubsystem.h"
 #include "HuntixWorldBuilder.h"
@@ -35,6 +36,35 @@ void AHuntixGameMode::BeginPlay()
 	Super::BeginPlay();
 
 	FHuntixAndroidBridge::Diag(TEXT("[GameMode] BeginPlay start"));
+
+	// HUD Unreal: hamburger, azioni, toggle 1a/3a persona
+	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		UHuntixHUDWidget* HUD = CreateWidget<UHuntixHUDWidget>(PC, UHuntixHUDWidget::StaticClass());
+		if (HUD)
+		{
+			HUD->AddToViewport(10);
+			FHuntixAndroidBridge::Diag(TEXT("[GameMode] HUD Unreal creato"));
+		}
+	}
+	else
+	{
+		FTimerHandle HUDTimer;
+		GetWorldTimerManager().SetTimer(HUDTimer, [this]()
+		{
+			if (UWorld* W = GetWorld())
+			{
+				if (APlayerController* PC2 = W->GetFirstPlayerController())
+				{
+					if (UHuntixHUDWidget* HUD = CreateWidget<UHuntixHUDWidget>(PC2, UHuntixHUDWidget::StaticClass()))
+					{
+						HUD->AddToViewport(10);
+						FHuntixAndroidBridge::Diag(TEXT("[GameMode] HUD Unreal creato (deferred)"));
+					}
+				}
+			}
+		}, 0.5f, false);
+	}
 
 	// Cielo mobile: sfera IsSky con nodi SkyAtmosphere che segue la camera.
 	if (UWorld* World = GetWorld())

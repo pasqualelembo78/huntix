@@ -5,10 +5,11 @@
 #include "HuntixCharacter.generated.h"
 
 class UCameraComponent;
+class USpringArmComponent;
 
 /**
- * Pedone giocabile: cammina davvero (gravita', collisioni, capsule) e guarda
- * in prima persona. Input tastiera + joystick virtuale mobile.
+ * Pedone giocabile: cammina davvero (gravita, collisioni, capsule) e guarda
+ * in prima o terza persona. Input tastiera + joystick virtuale mobile.
  */
 UCLASS()
 class HUNTIX_API AHuntixCharacter : public ACharacter
@@ -17,6 +18,15 @@ class HUNTIX_API AHuntixCharacter : public ACharacter
 
 public:
 	AHuntixCharacter();
+
+	UFUNCTION(BlueprintCallable, Category = "Huntix|Camera")
+	void ToggleCameraMode();
+
+	UFUNCTION(BlueprintCallable, Category = "Huntix|Camera")
+	void SetThirdPerson(bool bEnable);
+
+	UFUNCTION(BlueprintPure, Category = "Huntix|Camera")
+	bool IsThirdPerson() const { return bThirdPerson; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -28,9 +38,26 @@ protected:
 	void Turn(float Value);
 	void LookUp(float Value);
 
-	UPROPERTY(VisibleAnywhere, Category = "Huntix|Pedone")
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Camera")
+	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Camera")
 	TObjectPtr<UCameraComponent> Camera;
 
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
 	float LookSensitivity = 2.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
+	float ThirdPersonArmLength = 320.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
+	FVector FirstPersonCameraOffset = FVector(0.f, 0.f, 64.f);
+
+	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
+	FVector ThirdPersonSocketOffset = FVector(0.f, 0.f, 40.f);
+
+private:
+	void ApplyCameraMode();
+
+	bool bThirdPerson = false;
 };

@@ -95,7 +95,13 @@ private:
 	TObjectPtr<UInstancedStaticMeshComponent> Roads;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UInstancedStaticMeshComponent> Buildings;
+	TObjectPtr<UInstancedStaticMeshComponent> BuildingsSmall;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UInstancedStaticMeshComponent> BuildingsMedium;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UInstancedStaticMeshComponent> BuildingsLarge;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UInstancedStaticMeshComponent> Roofs;
