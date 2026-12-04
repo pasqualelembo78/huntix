@@ -182,12 +182,17 @@ object Bridge {
             }
             // ── HUD Unreal (porting): azioni menu/bottoni ──
             "ExitToHome" -> {
+                // La richiesta arriva dal game thread Unreal: finish() va
+                // eseguito sul main thread, altrimenti ActivityManager
+                // chiude il processo in modo anomalo (false crash all'uscita).
                 try {
-                    val ctx = UnityAppContext.context
-                    val act = ctx as? android.app.Activity
-                    if (act != null) act.runOnUiThread { act.finish() }
-                    else (com.unity3d.player.UnityPlayer.currentActivity as? android.app.Activity)?.runOnUiThread {
-                        (com.unity3d.player.UnityPlayer.currentActivity as? android.app.Activity)?.finish()
+                    val act = com.epicgames.unreal.GameActivity.Get() as? android.app.Activity
+                    if (act != null) {
+                        act.runOnUiThread {
+                            try {
+                                act.finish()
+                            } catch (_: Throwable) { }
+                        }
                     }
                 } catch (_: Throwable) { }
             }

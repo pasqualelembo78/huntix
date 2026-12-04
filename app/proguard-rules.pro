@@ -84,3 +84,6 @@
 
 # Unreal JNI bridge: C++ resolves this class/method by string name.
 -keep class com.intelligame.huntix.bridge.UnrealBridge { *; }
+
+# AndroidPermission plugin: libUnreal.so resolves this class by string name.
+-keep class com.google.vr.sdk.samples.permission.** { *; }
