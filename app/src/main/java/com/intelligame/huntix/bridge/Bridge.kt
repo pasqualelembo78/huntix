@@ -2,6 +2,9 @@ package com.intelligame.huntix.bridge
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.widget.Toast
 import com.intelligame.huntix.legacy.poi.data.PoiRepository
 import com.intelligame.huntix.legacy.poi.gps.OutdoorManager
@@ -182,22 +185,50 @@ object Bridge {
             }
             // ── HUD Unreal (porting): azioni menu/bottoni ──
             "ExitToHome" -> {
-                // La richiesta arriva dal game thread Unreal: finish() va
-                // eseguito sul main thread, altrimenti ActivityManager
-                // chiude il processo in modo anomalo (false crash all'uscita).
+                // Non chiudere GameActivity: Unreal e Home girano nello stesso processo
+                // e finishAndRemoveTask() provoca lo shutdown del motore nativo
+                // (EXIT_SELF) che termina anche la Home. Portiamo la Home in primo piano
+                // lasciando viva l'Activity Unreal.
                 try {
                     val act = com.epicgames.unreal.GameActivity.Get() as? android.app.Activity
                     if (act != null) {
+                        Log.i("HuntixBridge", "ExitToHome: ritorno a Home senza chiudere GameActivity")
                         act.runOnUiThread {
                             try {
-                                act.finish()
-                            } catch (_: Throwable) { }
+                                val homeIntent = Intent(act, com.intelligame.huntix.HomeActivity::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                        Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                }
+                                act.startActivity(homeIntent)
+                                // Non chiamare finish(): evita shutdown Unreal che termina il processo.
+                                Log.i("HuntixBridge", "ExitToHome: Home portata in primo piano")
+                            } catch (t: Throwable) {
+                                Log.w("HuntixBridge", "ExitToHome: fallback moveTaskToBack", t)
+                                try { act.moveTaskToBack(true) } catch (_: Throwable) {}
+                            }
                         }
+                    } else {
+                        Log.w("HuntixBridge", "ExitToHome: GameActivity non disponibile")
                     }
-                } catch (_: Throwable) { }
+                } catch (t: Throwable) {
+                    Log.w("HuntixBridge", "ExitToHome: errore", t)
+                }
             }
             "ShowRewardedAd" -> {
                 // Rewarded ads: gestite lato Android MainActivity; qui fallback no-op sicuro.
+            }
+            "StarterHouseSave" -> {
+                // Casa di partenza Unreal: punto salvataggio progressi.
+                try {
+                    val ctx = (UnityAppContext.context)
+                    if (ctx != null) {
+                        val sp = ctx.getSharedPreferences("huntix_bridge_data", android.content.Context.MODE_PRIVATE)
+                        sp.edit().putLong("starter_house_last_save_ms", System.currentTimeMillis()).apply()
+                        Log.i("HuntixBridge", "StarterHouseSave: salvataggio locale registrato")
+                    }
+                } catch (t: Throwable) {
+                    Log.w("HuntixBridge", "StarterHouseSave: errore", t)
+                }
             }
             "OpenBestiary", "OpenJobs", "OpenMap", "NavigateToPoiKind", "WhistleTaxi", "CameraModeChanged" -> {
                 // Gestiti nativamente nell'HUD Unreal; bridge mantenuto per integrazione/fallback.

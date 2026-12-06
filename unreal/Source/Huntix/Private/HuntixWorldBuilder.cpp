@@ -3,11 +3,13 @@
 #include "Huntix.h"
 #include "HuntixAndroidBridge.h"
 #include "HuntixGeo.h"
+#include "HuntixPlaces.h"
 #include "HuntixTileSubsystem.h"
 #include "HuntixTileTypes.h"
 
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -61,34 +63,56 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Terrain->SetCollisionObjectType(ECC_WorldStatic);
 	Terrain->SetCollisionResponseToAllChannels(ECR_Block);
 	Terrain->bUseComplexAsSimpleCollision = true;
-	// Il cook della collisione avviene in background: niente hitch al rebuild.
-	Terrain->bUseAsyncCooking = true;
+	// Collisione sincrona: con async il pawn puo' cadere nel vuoto prima che il cook finisca.
+	Terrain->bUseAsyncCooking = false;
 	Terrain->SetCastShadow(false);
 
 	Roads = MakeISM(TEXT("Roads"));
+	Sidewalks = MakeISM(TEXT("Sidewalks"));
+	RoadLines = MakeISM(TEXT("RoadLines"));
 	BuildingsSmall = MakeISM(TEXT("BuildingsSmall"));
 	BuildingsMedium = MakeISM(TEXT("BuildingsMedium"));
 	BuildingsLarge = MakeISM(TEXT("BuildingsLarge"));
 	Roofs = MakeISM(TEXT("Roofs"));
 	Parks = MakeISM(TEXT("Parks"));
 	Trees = MakeISM(TEXT("Trees"));
+	Trunks = MakeISM(TEXT("Trunks"));
 	Vehicles = MakeISM(TEXT("Vehicles"));
+
+	// Collisione edifici: volume semplice e nascosto. Il mesh visibile resta
+	// senza collisione (i DowntownKit hanno troppi triangoli per la collisione
+	// complessa mobile).
+	BuildingColliders = MakeISM(TEXT("BuildingColliders"));
+	BuildingColliders->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	BuildingColliders->SetCollisionObjectType(ECC_WorldStatic);
+	BuildingColliders->SetCollisionResponseToAllChannels(ECR_Block);
+	BuildingColliders->SetCollisionProfileName(TEXT("BlockAll"));
+	BuildingColliders->SetGenerateOverlapEvents(false);
+	BuildingColliders->SetHiddenInGame(true);
+	BuildingColliders->SetCastShadow(false);
 
 	// Culling per-istanza (HISM): le distanze sono in cm e vengono applicate
 	// dal renderer mobile, evitando di disegnare tutta la citta' ogni frame.
 	Roads->SetCullDistances(20000, 80000);
+	Sidewalks->SetCullDistances(15000, 50000);
+	RoadLines->SetCullDistances(15000, 50000);
 	BuildingsSmall->SetCullDistances(30000, 100000);
 	BuildingsMedium->SetCullDistances(30000, 100000);
 	BuildingsLarge->SetCullDistances(30000, 120000);
 	Roofs->SetCullDistances(30000, 100000);
 	Parks->SetCullDistances(15000, 50000);
 	Trees->SetCullDistances(10000, 40000);
+	Trunks->SetCullDistances(10000, 40000);
 	Vehicles->SetCullDistances(5000, 20000);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(
 		TEXT("/Engine/BasicShapes/Cone.Cone"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(
+		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshAsset(
+		TEXT("/Game/DowntownKit/Meshes/Street_Asphalt_6x6.Street_Asphalt_6x6"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
 		TEXT("/Game/DowntownKit/Meshes/Building_Small_1.Building_Small_1"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> MediumBld(
@@ -98,11 +122,19 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	if (CubeMesh.Succeeded())
 	{
 		Roads->SetStaticMesh(CubeMesh.Object);
+		Sidewalks->SetStaticMesh(CubeMesh.Object);
+		RoadLines->SetStaticMesh(CubeMesh.Object);
 		Roofs->SetStaticMesh(CubeMesh.Object);
 		Parks->SetStaticMesh(CubeMesh.Object);
 		Vehicles->SetStaticMesh(CubeMesh.Object);
+		BuildingColliders->SetStaticMesh(CubeMesh.Object);
+	}
+	if (RoadMeshAsset.Succeeded())
+	{
+		Roads->SetStaticMesh(RoadMeshAsset.Object);
 	}
 	if (ConeMesh.Succeeded()) Trees->SetStaticMesh(ConeMesh.Object);
+	if (CylinderMesh.Succeeded()) Trunks->SetStaticMesh(CylinderMesh.Object);
 	// Edifici reali (porting DowntownKit): fallback su cubo se mesh mancanti.
 	UStaticMesh* BSmall = SmallBld.Succeeded() ? SmallBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
 	UStaticMesh* BMedium = MediumBld.Succeeded() ? MediumBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
@@ -170,7 +202,8 @@ void AHuntixWorldBuilder::HandleTilesReady()
 	// altrimenti mantiene il centro streaming corrente.
 	double Lat = 0.0;
 	double Lng = 0.0;
-	if (TryGetPlayerGeo(Lat, Lng))
+	const bool bHasPlayerGeo = TryGetPlayerGeo(Lat, Lng);
+	if (bHasPlayerGeo)
 	{
 		UGameInstance* GameInstance = GetWorld() != nullptr
 			? GetWorld()->GetGameInstance() : nullptr;
@@ -184,6 +217,14 @@ void AHuntixWorldBuilder::HandleTilesReady()
 	}
 	// Tile ricaricate: anche la mesh del terreno va rigenerata.
 	bTerrainDirty = true;
+	{
+		UGameInstance* GameInstance = GetWorld() != nullptr ? GetWorld()->GetGameInstance() : nullptr;
+		UHuntixTileSubsystem* Tiles = GameInstance != nullptr ? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[WorldBuilder] HandleTilesReady geos=%d playerGeo=%d center=(%d,%d) radius=%d"),
+			Tiles != nullptr ? Tiles->GetLoadedGeos().Num() : -1,
+			bHasPlayerGeo ? 1 : 0, CenterI, CenterJ, BuildRadiusChunks));
+	}
 	BuildFromTiles();
 }
 
@@ -193,7 +234,11 @@ void AHuntixWorldBuilder::BuildIfReady()
 		? GetWorld()->GetGameInstance() : nullptr;
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
-	if (Tiles != nullptr && Tiles->IsAreaReady())
+	const bool bReady = Tiles != nullptr && Tiles->IsAreaReady();
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[WorldBuilder] BuildIfReady ready=%d geos=%d"),
+		bReady ? 1 : 0, Tiles != nullptr ? Tiles->GetLoadedGeos().Num() : -1));
+	if (bReady)
 	{
 		BuildFromTiles();
 	}
@@ -201,35 +246,83 @@ void AHuntixWorldBuilder::BuildIfReady()
 
 void AHuntixWorldBuilder::SetupMaterials()
 {
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr,
-		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	if (Base == nullptr) Base = UMaterial::GetDefaultMaterial(MD_Surface);
-	if (Base == nullptr) return;
-
-	auto MakeColor = [this, Base](TObjectPtr<UMaterialInstanceDynamic>& Out,
-		const FLinearColor& Color)
+	// Materiali dedicati HUNTIX (cotti con /Game/Huntix/Materials):
+	//  - superficie "world aligned" per asfalto/erba/marciapiede, cosi' le
+	//    texture non si stirano sulle strade lunghe e sui poligoni grandi;
+	//  - colore piatto per alberi, tronchi, veicoli e linee di mezzeria.
+	// Se un asset manca (build non cotta) si ricade su BasicShapeMaterial,
+	// poi sul materiale di default: il mondo resta visibile, mai nero.
+	auto LoadMat = [](const TCHAR* Path) -> UMaterialInterface*
 	{
-		Out = UMaterialInstanceDynamic::Create(Base, this);
+		return LoadObject<UMaterialInterface>(nullptr, Path);
+	};
+	UMaterialInterface* FlatBase = LoadMat(
+		TEXT("/Game/Huntix/Materials/M_HuntixFlat.M_HuntixFlat"));
+	UMaterialInterface* RoadBase = LoadMat(
+		TEXT("/Game/Huntix/Materials/M_HuntixRoad.M_HuntixRoad"));
+	if (RoadBase == nullptr)
+	{
+		RoadBase = LoadMat(TEXT("/Game/DowntownKit/Materials/M_Asphalt.M_Asphalt"));
+	}
+	UMaterialInterface* GrassBase = LoadMat(
+		TEXT("/Game/Huntix/Materials/M_HuntixGrass.M_HuntixGrass"));
+	UMaterialInterface* SidewalkBase = LoadMat(
+		TEXT("/Game/Huntix/Materials/M_HuntixSidewalk.M_HuntixSidewalk"));
+
+	UMaterialInterface* Legacy = LoadMat(
+		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (Legacy == nullptr)
+	{
+		Legacy = LoadMat(TEXT("/Engine/BasicShapes/BasicShapeMaterial"));
+	}
+	if (FlatBase == nullptr) FlatBase = Legacy;
+	if (FlatBase == nullptr) FlatBase = UMaterial::GetDefaultMaterial(MD_Surface);
+	if (RoadBase == nullptr) RoadBase = FlatBase;
+	if (GrassBase == nullptr) GrassBase = FlatBase;
+	if (SidewalkBase == nullptr) SidewalkBase = FlatBase;
+
+	UE_LOG(LogHuntix, Log,
+		TEXT("[WorldBuilder] SetupMaterials flat=%s road=%s grass=%s side=%s"),
+		FlatBase != nullptr ? *FlatBase->GetPathName() : TEXT("NULL"),
+		RoadBase != nullptr ? *RoadBase->GetPathName() : TEXT("NULL"),
+		GrassBase != nullptr ? *GrassBase->GetPathName() : TEXT("NULL"),
+		SidewalkBase != nullptr ? *SidewalkBase->GetPathName() : TEXT("NULL"));
+
+	auto MakeMID = [this](TObjectPtr<UMaterialInstanceDynamic>& Out,
+		UMaterialInterface* Parent)
+	{
+		if (Parent == nullptr) return;
+		Out = UMaterialInstanceDynamic::Create(Parent, this);
+	};
+	auto MakeColor = [&MakeMID](TObjectPtr<UMaterialInstanceDynamic>& Out,
+		UMaterialInterface* Parent, const FLinearColor& Color)
+	{
+		MakeMID(Out, Parent);
 		if (Out != nullptr)
 		{
 			Out->SetVectorParameterValue(TEXT("Color"), Color);
 		}
 	};
 
-	MakeColor(RoadMaterial, FLinearColor(0.04f, 0.04f, 0.05f));
-	MakeColor(BuildingMaterial, FLinearColor(0.55f, 0.55f, 0.60f));
-	MakeColor(RoofMaterial, FLinearColor(0.24f, 0.19f, 0.16f));
-	MakeColor(ParkMaterial, FLinearColor(0.10f, 0.42f, 0.12f));
-	MakeColor(TreeMaterial, FLinearColor(0.05f, 0.28f, 0.06f));
-	MakeColor(TerrainMaterial, FLinearColor(0.16f, 0.20f, 0.13f));
-	MakeColor(VehicleMaterial, FLinearColor(0.65f, 0.18f, 0.12f));
+	MakeMID(RoadMaterial, RoadBase);
+	MakeMID(TerrainMaterial, GrassBase);
+	MakeMID(ParkMaterial, GrassBase);
+	MakeMID(SidewalkMaterial, SidewalkBase);
+	MakeColor(BuildingMaterial, FlatBase, FLinearColor(0.55f, 0.55f, 0.60f));
+	MakeColor(RoofMaterial, FlatBase, FLinearColor(0.24f, 0.19f, 0.16f));
+	MakeColor(TreeMaterial, FlatBase, FLinearColor(0.10f, 0.42f, 0.12f));
+	MakeColor(TrunkMaterial, FlatBase, FLinearColor(0.28f, 0.18f, 0.10f));
+	MakeColor(LineMaterial, FlatBase, FLinearColor(0.90f, 0.78f, 0.18f));
+	MakeColor(VehicleMaterial, FlatBase, FLinearColor(0.65f, 0.18f, 0.12f));
 
 	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
-	// Edifici reali: mantieni i materiali propri dei mesh DowntownKit.
-	// if (BuildingMaterial != nullptr) Buildings->SetMaterial(0, BuildingMaterial);
+	if (SidewalkMaterial != nullptr) Sidewalks->SetMaterial(0, SidewalkMaterial);
+	if (LineMaterial != nullptr) RoadLines->SetMaterial(0, LineMaterial);
+	// Edifici reali: mantieni i materiali texturizzati dei mesh DowntownKit.
 	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
 	if (TreeMaterial != nullptr) Trees->SetMaterial(0, TreeMaterial);
+	if (TrunkMaterial != nullptr) Trunks->SetMaterial(0, TrunkMaterial);
 	if (VehicleMaterial != nullptr) Vehicles->SetMaterial(0, VehicleMaterial);
 }
 
@@ -240,9 +333,20 @@ void AHuntixWorldBuilder::ClearInstances()
 	TrafficLanes.Reset();
 	TrafficVehicles.Reset();
 
+	for (TObjectPtr<UTextRenderComponent>& Label : StreetLabels)
+	{
+		if (Label != nullptr)
+		{
+			Label->DestroyComponent();
+		}
+	}
+	StreetLabels.Reset();
+
 	UHierarchicalInstancedStaticMeshComponent* Components[] =
-		{ Roads.Get(), BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
-		  Roofs.Get(), Parks.Get(), Trees.Get(), Vehicles.Get() };
+		{ Roads.Get(), Sidewalks.Get(), RoadLines.Get(),
+		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
+		  Roofs.Get(), Parks.Get(), Trees.Get(), Trunks.Get(), Vehicles.Get(),
+		  BuildingColliders.Get() };
 	for (UHierarchicalInstancedStaticMeshComponent* ISM : Components)
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
@@ -517,7 +621,15 @@ float AHuntixWorldBuilder::ElevationAt(double Lat, double Lng) const
 bool AHuntixWorldBuilder::BuildTerrainSection(const FHuntixTileGeo& Geo,
 	int32 SectionIndex)
 {
-	if (Geo.LatMax <= Geo.LatMin || Geo.LngMax <= Geo.LngMin) return false;
+	if (Geo.LatMax <= Geo.LatMin || Geo.LngMax <= Geo.LngMin)
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[WorldBuilder] terreno SKIP key=%s bbox invalida"), *Geo.Key));
+		return false;
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[WorldBuilder] terreno section=%d key=%s ele=%d rows=%d cols=%d"),
+		SectionIndex, *Geo.Key, Geo.bHasElevation ? 1 : 0, Geo.EleRows, Geo.EleCols));
 
 	int32 Rows = Geo.EleRows;
 	int32 Cols = Geo.EleCols;
@@ -593,7 +705,11 @@ bool AHuntixWorldBuilder::BuildTerrainSection(const FHuntixTileGeo& Geo,
 		}
 	}
 
+	// Colori vertice come fallback robusto: anche se il materiale base manca
+	// (es. BasicShapeMaterial non caricato in build cooked) il terreno non resta
+	// grigio piatto. Il materiale, se presente, modula ulteriormente il colore.
 	TArray<FLinearColor> Colors;
+	Colors.Init(FLinearColor(0.20f, 0.26f, 0.16f, 1.0f), Vertices.Num());
 	TArray<FProcMeshTangent> Tangents;
 	Terrain->CreateMeshSection_LinearColor(SectionIndex, Vertices, Triangles,
 		Normals, UVs, Colors, Tangents, true);
@@ -614,7 +730,16 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 
 	// Se il centro non e' cambiato e le tile non sono state ricaricate non
 	// c'e' nulla da ricostruire.
-	if (bBuilt && !bTerrainDirty && InI == CenterI && InJ == CenterJ) return;
+	if (bBuilt && !bTerrainDirty && InI == CenterI && InJ == CenterJ)
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[WorldBuilder] RebuildAround skip: center=(%d,%d) terrainDirty=0 built=1 geos=%d"),
+			InI, InJ, Tiles->GetLoadedGeos().Num()));
+		return;
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[WorldBuilder] RebuildAround start: in=(%d,%d) center=(%d,%d) built=%d terrainDirty=%d geos=%d"),
+		InI, InJ, CenterI, CenterJ, bBuilt ? 1 : 0, bTerrainDirty ? 1 : 0, Tiles->GetLoadedGeos().Num()));
 
 	const int32 OldI = CenterI;
 	const int32 OldJ = CenterJ;
@@ -631,11 +756,16 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	{
 		Terrain->ClearAllMeshSections();
 		TerrainSectionCount = 0;
+		int32 TerrainSkipped = 0;
 		for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
 		{
 			if (BuildTerrainSection(Geo, TerrainSectionCount)) ++TerrainSectionCount;
+			else ++TerrainSkipped;
 		}
 		bTerrainDirty = false;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[WorldBuilder] Terreno: geos=%d sezioni=%d scartate=%d"),
+			Tiles->GetLoadedGeos().Num(), TerrainSectionCount, TerrainSkipped));
 	}
 
 	const double RefLat = Tiles->GetRefLat();
@@ -646,6 +776,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	int32 RoofCount = 0;
 	int32 ParkCount = 0;
 	int32 TreeCount = 0;
+	int32 LandmarkBuildingsSkipped = 0;
 	TArray<TArray<FVector>> TrafficCandidates;
 
 	for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
@@ -655,6 +786,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			const float Width = RoadWidth(Road.Highway);
 			const bool bDrivable = IsDrivableRoad(Road.Highway);
 			TArray<FVector> Lane;
+			// Per il nome strada: teniamo il segmento piu' lungo nel raggio.
+			float BestLabelLen = 0.f;
+			FVector BestLabelMid = FVector::ZeroVector;
+			float BestLabelYaw = 0.f;
 			for (int32 Index = 1; Index < Road.Points.Num(); ++Index)
 			{
 				const FHuntixGeoPoint& P0 = Road.Points[Index - 1];
@@ -684,10 +819,50 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const FVector Mid = (A + B) * 0.5f;
 				const float Yaw = FMath::RadiansToDegrees(
 					FMath::Atan2(Delta.Y, Delta.X));
-				const FTransform Transform(FRotator(0.f, Yaw, 0.f), Mid,
-					FVector((Length + 2.f) * 0.01f, Width, RoadThickness));
+				const FRotator SegmentRot(0.f, Yaw, 0.f);
+				FVector RoadScale((Length + 2.f) * 0.01f, Width, RoadThickness);
+				if (UStaticMesh* RoadMesh = Roads->GetStaticMesh())
+				{
+					const FBoxSphereBounds RB = RoadMesh->GetBounds();
+					const FVector RExt = RB.BoxExtent * 2.f;
+					const float RSX = RExt.X > 1.f ? ((Length + 2.f)) / RExt.X : RoadScale.X;
+					const float RSY = RExt.Y > 1.f ? (Width * 100.f) / RExt.Y : RoadScale.Y;
+					const float RSZ = RExt.Z > 1.f ? (RoadThickness * 100.f) / RExt.Z : RoadScale.Z;
+					RoadScale = FVector(RSX, RSY, RSZ);
+				}
+				const FTransform Transform(SegmentRot, Mid, RoadScale);
 				Roads->AddInstance(Transform);
 				++RoadSegments;
+
+				// Marciapiedi: due lastre chiare ai lati della carreggiata.
+				// Solo strade carrabili larghe e segmenti non minuscoli, per
+				// non riempire la scena di cubi inutili.
+				if (bDrivable && Width >= 5.f && Length >= 500.f)
+				{
+					const float SideOffsetM = Width * 0.5f + 1.25f;
+					const FVector SideAcross(0.f, SideOffsetM * 100.f, 0.f);
+					const FVector SideShift = SegmentRot.RotateVector(SideAcross);
+					const FVector SideScale((Length + 2.f) * 0.01f, 2.5f, 0.16f);
+					Sidewalks->AddInstance(FTransform(SegmentRot,
+						Mid + SideShift + FVector(0.f, 0.f, 3.f), SideScale));
+					Sidewalks->AddInstance(FTransform(SegmentRot,
+						Mid - SideShift + FVector(0.f, 0.f, 3.f), SideScale));
+				}
+
+				// Linea di mezzeria: una striscia continua sopra l'asfalto.
+				if (bDrivable && Width >= 6.f && Length >= 600.f)
+				{
+					RoadLines->AddInstance(FTransform(SegmentRot,
+						Mid + FVector(0.f, 0.f, 11.5f),
+						FVector((Length - 100.f) * 0.01f, 0.18f, 0.03f)));
+				}
+
+				if (Length > BestLabelLen)
+				{
+					BestLabelLen = Length;
+					BestLabelMid = Mid;
+					BestLabelYaw = Yaw;
+				}
 
 				if (bDrivable)
 				{
@@ -698,6 +873,28 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			if (bDrivable && Lane.Num() >= 2)
 			{
 				TrafficCandidates.Add(MoveTemp(Lane));
+			}
+
+			// Etichetta nome strada (una per strada, sul segmento piu' lungo).
+			if (!Road.Name.IsEmpty() && BestLabelLen > 600.f && StreetLabels.Num() < 400)
+			{
+				UTextRenderComponent* Label = NewObject<UTextRenderComponent>(this);
+				if (Label != nullptr)
+				{
+					Label->SetupAttachment(Root);
+					Label->SetHorizontalAlignment(EHTA_Center);
+					Label->SetVerticalAlignment(EVerticalTextAligment::EVRTA_TextCenter);
+					Label->SetWorldSize(180.f);
+					Label->SetTextRenderColor(FColor(245, 245, 230));
+					Label->SetText(FText::FromString(Road.Name));
+					// Piatto sopra la strada, orientato come il segmento.
+					Label->SetWorldLocation(BestLabelMid + FVector(0.f, 0.f, 40.f));
+					Label->SetWorldRotation(FRotator(90.f, BestLabelYaw, 0.f));
+					Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Label->SetCastShadow(false);
+					Label->RegisterComponent();
+					StreetLabels.Add(Label);
+				}
 			}
 		}
 
@@ -726,6 +923,25 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			HuntixGeo::ChunkIndex(Lat, Lng, I, J);
 			if (!InBuildRing(I, J)) continue;
 
+			// Il landmark demo ha la sua stanza 6x6 m: un edificio OSM qui
+			// riempirebbe l'interno con un cubo di collisione invisibile e
+			// bloccherebbe il pedone. Saltiamo cio' che cade nel raggio libero.
+			const FVector LandmarkOffsetM = HuntixGeo::ToLocal(Lat, Lng,
+				HuntixPlaces::LandmarkLat, HuntixPlaces::LandmarkLng);
+			const double LandmarkDistM = FMath::Sqrt(
+				LandmarkOffsetM.X * LandmarkOffsetM.X +
+				LandmarkOffsetM.Y * LandmarkOffsetM.Y);
+			const FVector StarterOffsetM = HuntixGeo::ToLocal(Lat, Lng,
+				HuntixPlaces::StarterHouseLat, HuntixPlaces::StarterHouseLng);
+			const double StarterDistM = FMath::Sqrt(
+				StarterOffsetM.X * StarterOffsetM.X + StarterOffsetM.Y * StarterOffsetM.Y);
+			if (LandmarkDistM < HuntixPlaces::LandmarkClearRadiusM ||
+				StarterDistM < HuntixPlaces::StarterHouseClearRadiusM)
+			{
+				++LandmarkBuildingsSkipped;
+				continue;
+			}
+
 			const double CosLat = FMath::Cos(FMath::DegreesToRadians(Lat));
 			const float BBoxWidth = FMath::Clamp(
 				static_cast<float>((LngMax - LngMin) *
@@ -750,7 +966,11 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			if (Target == nullptr) Target = BuildingsMedium;
 
 			FVector Scale(Width, Depth, Height);
-			float ZOffset = Height * 50.f; // default cubo centrato
+			// I mesh DowntownKit non hanno il pivot al centro dell'impronta:
+			// senza compensare l'origine il palazzo risulta spostato di 5-8 m
+			// e si sovrappone alle strade vicine. Lo spostamento e' in spazio
+			// locale e va ruotato con l'edificio.
+			FVector LocalShift(0.f, 0.f, Height * 50.f);
 			if (UStaticMesh* Mesh = Target->GetStaticMesh())
 			{
 				const FBoxSphereBounds B = Mesh->GetBounds();
@@ -759,15 +979,24 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const float SY = Ext.Y > 1.f ? (Depth * 100.f) / Ext.Y : Depth;
 				const float SZ = Ext.Z > 1.f ? (Height * 100.f) / Ext.Z : Height;
 				Scale = FVector(SX, SY, SZ);
-				// Posiziona la base del mesh a GroundZ
+				// Centra l'impronta sull'origine e appoggia la base a GroundZ.
 				const float MeshMinZ = B.Origin.Z - B.BoxExtent.Z;
-				ZOffset = -MeshMinZ * SZ;
+				LocalShift = FVector(-B.Origin.X * SX, -B.Origin.Y * SY,
+					-MeshMinZ * SZ);
 			}
 
-			const FTransform Transform(FRotator(0.f, Yaw, 0.f),
-				ToLocal(Lat, Lng, GroundZ + ZOffset),
+			const FRotator BuildingRot(0.f, Yaw, 0.f);
+			const FVector WorldShift = BuildingRot.RotateVector(LocalShift);
+			const FTransform Transform(BuildingRot,
+				ToLocal(Lat, Lng, GroundZ) + WorldShift,
 				Scale);
 			Target->AddInstance(Transform);
+
+			// Collisione semplice: cubo BlockAll allineato all'impronta OSM.
+			// Il mesh visibile resta NoCollision (risparmio CPU/GPU mobile).
+			BuildingColliders->AddInstance(FTransform(BuildingRot,
+				ToLocal(Lat, Lng, GroundZ + Height * 50.f),
+				FVector(Width, Depth, Height)));
 			++BuildingCount;
 			// Niente roof overlay: i mesh DowntownKit sono edifici completi.
 		}
@@ -823,6 +1052,13 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				ToLocal(Tree.Lat, Tree.Lng, GroundZ + 200.f),
 				FVector(3.f, 3.f, 4.f));
 			Trees->AddInstance(Transform);
+
+			// Tronco: cilindro marrone sotto la chioma a cono. Il pivot del
+			// cilindro engine e' alla base, quindi poggia a GroundZ.
+			const FTransform TrunkTransform(FRotator::ZeroRotator,
+				ToLocal(Tree.Lat, Tree.Lng, GroundZ),
+				FVector(0.5f, 0.5f, 2.0f));
+			Trunks->AddInstance(TrunkTransform);
 			++TreeCount;
 		}
 	}
@@ -845,11 +1081,17 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	}
 
 	UE_LOG(LogHuntix, Log,
-		TEXT("Mondo Unreal %s (raggio %d chunk, centro %d,%d): %d strade, %d edifici, %d tetti, %d parchi, %d alberi, %d sezioni terreno."),
+		TEXT("Mondo Unreal %s (raggio %d chunk, centro %d,%d): %d strade, %d edifici, %d tetti, %d parchi, %d alberi, %d sezioni terreno, %d OSM esclusi vicino landmark."),
 		bWasBuilt ? TEXT("aggiornato") : TEXT("costruito"),
 		BuildRadiusChunks, CenterI, CenterJ,
 		RoadSegments, BuildingCount, RoofCount, ParkCount, TreeCount,
-		TerrainSectionCount);
+		TerrainSectionCount, LandmarkBuildingsSkipped);
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[WorldBuilder] %s radius=%d center=(%d,%d) roads=%d bld=%d parks=%d trees=%d terrainSections=%d geos=%d landmarkSkipped=%d"),
+		bWasBuilt ? TEXT("aggiornato") : TEXT("costruito"),
+		BuildRadiusChunks, CenterI, CenterJ,
+		RoadSegments, BuildingCount, ParkCount, TreeCount, TerrainSectionCount,
+		Tiles->GetLoadedGeos().Num(), LandmarkBuildingsSkipped));
 
 	bBuilt = true;
 	LastRebuildTime = GetWorld() != nullptr

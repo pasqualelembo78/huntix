@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "HuntixPlaces.h"
 #include "HuntixGameMode.generated.h"
 
 /**
@@ -31,19 +32,38 @@ public:
 	bool bSpawnLandmarkBuilding = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Edificio")
-	double LandmarkLat = 41.45631;
+	double LandmarkLat = HuntixPlaces::LandmarkLat;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Edificio")
-	double LandmarkLng = 15.53770;
+	double LandmarkLng = HuntixPlaces::LandmarkLng;
 
 private:
 	void HandleTilesReady();
 	void AlignPlayerToTerrain();
 	void SpawnStadiumEggs();
 	void SpawnLandmarkBuilding();
+	void SpawnStarterHouse();
+
+	/** Porta il pedone davanti alla porta del landmark quando il pawn esiste. */
+	void TeleportPlayerToLandmark();
+	void TeleportPlayerToStarterHouse();
+
+	/** Rende sole e skylight mobili e luminosi, adatti al renderer mobile. */
+	void SetupSceneLighting();
 
 	bool bStadiumEggsSpawned = false;
 	bool bLandmarkSpawned = false;
+	bool bStarterHouseSpawned = false;
 	/** Se falso il landmark viene creato ma il pedone non ci viene teletrasportato. */
-	bool bTeleportToLandmark = true;
+	bool bTeleportToLandmark = false;
+	/** Casa di partenza: prioritaria rispetto al landmark. */
+	bool bTeleportToStarterHouse = true;
+
+	/** Punto libero davanti alla porta sud del landmark (unita' Unreal). */
+	FVector LandmarkDoorSpot = FVector::ZeroVector;
+	/** Vero finche' il pedone non e' stato portato davanti alla porta. */
+	bool bPendingLandmarkTeleport = false;
+	FTimerHandle LandmarkTeleportTimer;
+	FVector StarterHouseSpawnPoint = FVector::ZeroVector;
+	bool bPendingStarterTeleport = false;
 };
