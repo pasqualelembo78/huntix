@@ -51,6 +51,11 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 {
 	RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("RootCanvas"));
 	WidgetTree->RootWidget = RootCanvas;
+	// L'HUD e' a schermo intero: senza questo il CanvasPanel (Visibile) intercetta
+	// i tocchi nell'area vuota e li sottrae al virtual joystick sottostante.
+	// SelfHitTestInvisible lascia cliccabili i pulsanti/figli ma fa passare i tocchi
+	// sullo sfondo (joystick, camera, mira).
+	RootCanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
 	// Top-left: 1st/3rd person toggle
 	{
@@ -282,6 +287,7 @@ void UHuntixHUDWidget::NativeConstruct()
 	BuildHamburgerEntries(Entries);
 	for (const FMenuEntry& E : Entries) AddHamburgerRow(E);
 	RebuildActionList();
+	FHuntixAndroidBridge::Diag(TEXT("[HUD] NativeConstruct ready"));
 }
 
 void UHuntixHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -429,10 +435,10 @@ void UHuntixHUDWidget::BuildHamburgerEntries(TArray<FMenuEntry>& Out) const
 		const_cast<UHuntixHUDWidget*>(this)->ShowToast(TEXT("Mappa espansa"));
 	}});
 	auto Nav = [this](const TCHAR* Kind, const TCHAR* Display) {
-		const_cast<UHuntixHUDWidget*>(this)->SetHamburgerOpen(false);
-		const FString Json = FString::Printf(TEXT("{\"kind\":\"%s\",\"label\":\"%s\"}"), Kind, Display);
-		FHuntixAndroidBridge::SendToAndroid(TEXT("NavigateToPoiKind"), Json);
-		const_cast<UHuntixHUDWidget*>(this)->ShowToast(FString::Printf(TEXT("%s: destinazione richiesta"), Display));
+		UHuntixHUDWidget* Self = const_cast<UHuntixHUDWidget*>(this);
+		Self->SetHamburgerOpen(false);
+		// Calcola destinazione locale (imposta freccia HUD) e notifica Android.
+		Self->NavigateToNearestPoi(Kind, Display);
 	};
 	Out.Add({TEXT("ATM / Banca (freccia)"), [Nav]() { Nav(TEXT("bank"), TEXT("ATM / Banca")); }});
 	Out.Add({TEXT("Bar (freccia)"), [Nav]() { Nav(TEXT("bar"), TEXT("Bar")); }});
@@ -790,8 +796,19 @@ void UHuntixHUDWidget::UpdateNavLabel()
 	const double DLat = (NavLat - PLat) * 111320.0;
 	const double DLng = (NavLng - PLng) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(PLat));
 	const double Dist = FMath::Sqrt(DLat * DLat + DLng * DLng);
-	const double Bearing = FMath::Atan2(DLng, DLat) * 180.0 / PI;
-	NavLabel->SetText(FText::FromString(FString::Printf(TEXT("-> %s: %.0fm"), *NavName, Dist)));
+	const double Bearing = FMath::Atan2(DLng, DLat) * 180.0 / PI; // 0=N, 90=E
+	double Rel = Bearing;
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0))
+	{
+		Rel = Bearing - PC->GetControlRotation().Yaw;
+	}
+	while (Rel > 180.0) Rel -= 360.0;
+	while (Rel < -180.0) Rel += 360.0;
+	const TCHAR* Arrow = TEXT("^");
+	if (Rel > 45.0 && Rel <= 135.0) Arrow = TEXT(">");
+	else if (Rel < -45.0 && Rel >= -135.0) Arrow = TEXT("<");
+	else if (FMath::Abs(Rel) > 135.0) Arrow = TEXT("v");
+	NavLabel->SetText(FText::FromString(FString::Printf(TEXT("%s %s: %.0fm"), Arrow, *NavName, Dist)));
 	NavLabel->SetVisibility(ESlateVisibility::Visible);
 	if (Dist < 15.0)
 	{

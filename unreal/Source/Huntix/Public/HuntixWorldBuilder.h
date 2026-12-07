@@ -9,6 +9,7 @@ class UHierarchicalInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class USceneComponent;
+class UTextRenderComponent;
 struct FHuntixTileGeo;
 
 /**
@@ -33,7 +34,7 @@ public:
 
 	/** Raggio di chunk (1 km) costruito attorno al centro dello streaming. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Mondo")
-	int32 BuildRadiusChunks = 1;
+	int32 BuildRadiusChunks = 3;
 
 	/** Sposta il centro dello streaming e ricostruisce la fascia di mondo. */
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Mondo")
@@ -94,6 +95,14 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Roads;
 
+	/** Marciapiedi ai lati delle strade (lastre chiare, nessuna collisione). */
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Sidewalks;
+
+	/** Linea di mezzeria gialla/bianca sopra l'asfalto. */
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadLines;
+
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BuildingsSmall;
 
@@ -111,6 +120,18 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Trees;
+
+	/** Tronchi degli alberi (cilindri), sotto la chioma a cono. */
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Trunks;
+
+	/**
+	 * Collisione degli edifici: cubi nascosti con BlockAll. I mesh DowntownKit
+	 * sono troppo dettagliati per la collisione complessa su mobile, quindi la
+	 * collisione e' un volume semplice allineato all'impronta OSM.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BuildingColliders;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Vehicles;
@@ -134,11 +155,28 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> TerrainMaterial;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> SidewalkMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TrunkMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LineMaterial;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> VehicleMaterial;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> BuildingMaterials;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> BuildingAccentMaterials;
 
 	TArray<FTrafficLane> TrafficLanes;
 	TArray<FTrafficVehicle> TrafficVehicles;
 	float TrafficAccumulator = 0.0f;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextRenderComponent>> StreetLabels;
 
 	bool bBuilt = false;
 	bool bTerrainDirty = true;

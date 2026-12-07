@@ -301,6 +301,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 		if (Out != nullptr)
 		{
 			Out->SetVectorParameterValue(TEXT("Color"), Color);
+			Out->SetVectorParameterValue(TEXT("BaseColor"), Color);
+			Out->SetVectorParameterValue(TEXT("Tint"), Color);
 		}
 	};
 
@@ -308,7 +310,38 @@ void AHuntixWorldBuilder::SetupMaterials()
 	MakeMID(TerrainMaterial, GrassBase);
 	MakeMID(ParkMaterial, GrassBase);
 	MakeMID(SidewalkMaterial, SidewalkBase);
-	MakeColor(BuildingMaterial, FlatBase, FLinearColor(0.55f, 0.55f, 0.60f));
+	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
+	BuildingMaterials.Reset();
+	BuildingAccentMaterials.Reset();
+	static const FLinearColor WallPalette[] = {
+		FLinearColor(0.78f, 0.74f, 0.68f),
+		FLinearColor(0.86f, 0.82f, 0.76f),
+		FLinearColor(0.70f, 0.66f, 0.62f),
+		FLinearColor(0.82f, 0.76f, 0.66f),
+		FLinearColor(0.74f, 0.78f, 0.80f),
+		FLinearColor(0.88f, 0.84f, 0.80f),
+		FLinearColor(0.76f, 0.70f, 0.64f),
+		FLinearColor(0.68f, 0.72f, 0.74f),
+	};
+	static const FLinearColor AccentPalette[] = {
+		FLinearColor(0.26f, 0.20f, 0.17f),
+		FLinearColor(0.34f, 0.24f, 0.20f),
+		FLinearColor(0.22f, 0.28f, 0.34f),
+		FLinearColor(0.30f, 0.34f, 0.28f),
+	};
+	for (const FLinearColor& C : WallPalette)
+	{
+		TObjectPtr<UMaterialInstanceDynamic> Mat;
+		MakeColor(Mat, FlatBase, C);
+		if (Mat != nullptr) BuildingMaterials.Add(Mat);
+	}
+	for (const FLinearColor& C : AccentPalette)
+	{
+		TObjectPtr<UMaterialInstanceDynamic> Mat;
+		MakeColor(Mat, FlatBase, C);
+		if (Mat != nullptr) BuildingAccentMaterials.Add(Mat);
+	}
+	MakeColor(BuildingMaterial, FlatBase, FLinearColor(0.78f, 0.74f, 0.68f));
 	MakeColor(RoofMaterial, FlatBase, FLinearColor(0.24f, 0.19f, 0.16f));
 	MakeColor(TreeMaterial, FlatBase, FLinearColor(0.10f, 0.42f, 0.12f));
 	MakeColor(TrunkMaterial, FlatBase, FLinearColor(0.28f, 0.18f, 0.10f));
@@ -318,7 +351,16 @@ void AHuntixWorldBuilder::SetupMaterials()
 	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
 	if (SidewalkMaterial != nullptr) Sidewalks->SetMaterial(0, SidewalkMaterial);
 	if (LineMaterial != nullptr) RoadLines->SetMaterial(0, LineMaterial);
-	// Edifici reali: mantieni i materiali texturizzati dei mesh DowntownKit.
+	// Edifici: applica materiale colorato (i materiali DowntownKit risultano neri su mobile).
+	// Usa palette diverse per dare varieta' ai quartieri.
+	{
+		UMaterialInterface* WallA = BuildingMaterials.IsValidIndex(0) ? (UMaterialInterface*)BuildingMaterials[0].Get() : (UMaterialInterface*)BuildingMaterial.Get();
+		UMaterialInterface* WallB = BuildingMaterials.IsValidIndex(2) ? (UMaterialInterface*)BuildingMaterials[2].Get() : WallA;
+		UMaterialInterface* WallC = BuildingMaterials.IsValidIndex(4) ? (UMaterialInterface*)BuildingMaterials[4].Get() : WallA;
+		if (WallA) BuildingsSmall->SetMaterial(0, WallA);
+		if (WallB) BuildingsMedium->SetMaterial(0, WallB);
+		if (WallC) BuildingsLarge->SetMaterial(0, WallC);
+	}
 	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
 	if (TreeMaterial != nullptr) Trees->SetMaterial(0, TreeMaterial);

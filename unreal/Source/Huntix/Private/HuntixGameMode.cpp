@@ -15,6 +15,7 @@
 #include "HuntixTileSubsystem.h"
 #include "HuntixWorldBuilder.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
@@ -129,9 +130,29 @@ void AHuntixGameMode::BeginPlay()
 		}, 0.5f, false);
 	}
 
-	// Cielo mobile: sfera IsSky con nodi SkyAtmosphere che segue la camera.
+	// Cielo mobile: sfera che segue la camera (vedi HuntixSkyDome).
+	// La mappa puo' contenere un SkyAtmosphere non compatibile col cielo mesh su mobile:
+	// disattivalo per evitare il warning/visual nero "IsSky + SkyAtmosphere nodes".
 	if (UWorld* World = GetWorld())
 	{
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			TArray<USkyAtmosphereComponent*> SkyAtmos;
+			It->GetComponents<USkyAtmosphereComponent>(SkyAtmos);
+			for (USkyAtmosphereComponent* Comp : SkyAtmos)
+			{
+					if (Comp != nullptr)
+				{
+					// Rimuovi dal pass mobile: solo SetVisibility non basta a evitare il warning.
+					Comp->SetVisibility(false, true);
+					Comp->SetHiddenInGame(true, true);
+					Comp->SetActive(false);
+					Comp->bHoldout = false;
+					Comp->SetComponentTickEnabled(false);
+					Comp->MarkRenderStateDirty();
+				}
+			}
+		}
 		FActorSpawnParameters SkyParams;
 		SkyParams.SpawnCollisionHandlingOverride =
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -172,11 +193,21 @@ void AHuntixGameMode::BeginPlay()
 
 	const bool bAndroidLoadedArea = FHuntixAndroidBridge::FlushPending();
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[GameMode] FlushPending: bAndroidLoadedArea=%d refLat=%.6f refLng=%.6f"),
+		TEXT("[GameMode] FlushPending: bAndroidLoadedArea=%d refLat=%.6f refLng=%.6f starterHouse=%d"),
 		bAndroidLoadedArea ? 1 : 0,
 		Tiles != nullptr ? Tiles->GetRefLat() : 0.0,
-		Tiles != nullptr ? Tiles->GetRefLng() : 0.0));
+		Tiles != nullptr ? Tiles->GetRefLng() : 0.0,
+		bTeleportToStarterHouse ? 1 : 0));
 	if (Eggs != nullptr) Eggs->RegisterStadiumEggs();
+
+	// Se per qualunque motivo niente ha caricato tile (nessun evento Android),
+	// forza almeno l'area di origine: senza HandleTilesReady non viene spawnata
+	// la casa di partenza e il player resta allo spawn di default (strada).
+	if (Tiles != nullptr && Tiles->GetLoadedTileCount() == 0)
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[GameMode] nessuna tile caricata: LoadArea fallback su ref"));
+		Tiles->LoadArea(Tiles->GetRefLat(), Tiles->GetRefLng(), 3);
+	}
 
 	// Prima area OSM: 3x3 tile cache-first, con uova POI posizionali.
 	if (Tiles != nullptr && !bAndroidLoadedArea)
@@ -561,7 +592,8 @@ void AHuntixGameMode::SpawnLandmarkBuilding()
 		LogRefLat, LogRefLng, PlayerStartsMoved));
 
 	// Primo avvio: dentro la camera da letto. Avvio successivo: ultima posizione salvata.
-	bPendingLandmarkTeleport = bTeleportToLandmark && !bTeleportToStarterHouse;
+	// Se la casa starter e' attiva, gestisce lei lo spawn.
+	bPendingLandmarkTeleport = bTeleportToLandmark && !bTeleportToStarterHouse && !bStarterHouseSpawned;
 	if (bPendingLandmarkTeleport)
 	{
 		TeleportPlayerToLandmark();
