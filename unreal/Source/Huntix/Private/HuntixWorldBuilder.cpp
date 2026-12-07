@@ -931,8 +931,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			const double LandmarkDistM = FMath::Sqrt(
 				LandmarkOffsetM.X * LandmarkOffsetM.X +
 				LandmarkOffsetM.Y * LandmarkOffsetM.Y);
+			const double StarterLat = Tiles->GetRefLat() + 0.00018;
+			const double StarterLng = Tiles->GetRefLng() + 0.00018;
 			const FVector StarterOffsetM = HuntixGeo::ToLocal(Lat, Lng,
-				HuntixPlaces::StarterHouseLat, HuntixPlaces::StarterHouseLng);
+				StarterLat, StarterLng);
 			const double StarterDistM = FMath::Sqrt(
 				StarterOffsetM.X * StarterOffsetM.X + StarterOffsetM.Y * StarterOffsetM.Y);
 			if (LandmarkDistM < HuntixPlaces::LandmarkClearRadiusM ||

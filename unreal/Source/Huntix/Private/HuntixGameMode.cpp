@@ -268,6 +268,12 @@ void AHuntixGameMode::AlignPlayerToTerrain()
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
 	if (Tiles == nullptr) return;
 
+	// La casa di partenza gestisce lo spawn del player: non sovrascrivere.
+	if (bTeleportToStarterHouse || bPendingStarterTeleport)
+	{
+		return;
+	}
+
 	const double OriginZ = Tiles->GetElevationAt(
 		Tiles->GetRefLat(), Tiles->GetRefLng()) * 100.0 + 100.0;
 	for (TActorIterator<APlayerStart> It(World); It; ++It)
@@ -376,11 +382,14 @@ void AHuntixGameMode::SpawnStarterHouse()
 
 	const double RefLat = Tiles != nullptr ? Tiles->GetRefLat() : OriginLat;
 	const double RefLng = Tiles != nullptr ? Tiles->GetRefLng() : OriginLng;
+	// Casa sempre vicino al punto di partenza attuale (origine/ref), non hardcoded.
+	const double HouseLat = RefLat + 0.00018; // ~20m nord
+	const double HouseLng = RefLng + 0.00018; // ~15-20m est
 	const double GroundZ = Tiles != nullptr
-		? Tiles->GetElevationAt(HuntixPlaces::StarterHouseLat, HuntixPlaces::StarterHouseLng) * 100.0
+		? Tiles->GetElevationAt(HouseLat, HouseLng) * 100.0
 		: 0.0;
 	const FVector Location = HuntixGeo::ToLocalUE(
-		HuntixPlaces::StarterHouseLat, HuntixPlaces::StarterHouseLng,
+		HouseLat, HouseLng,
 		RefLat, RefLng, GroundZ);
 
 	FActorSpawnParameters Params;
