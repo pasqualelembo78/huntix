@@ -8,6 +8,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/BoxComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -145,8 +146,30 @@ void AHuntixCharacter::BeginPlay()
 				// pavimento e faceva sprofondare/oscillare il pawn.
 				FString FloorHit;
 				float FloorZ = 0.f;
-				const bool bPhysical = TracePhysicalFloor(Loc, HalfHeight,
+				bool bPhysical = TracePhysicalFloor(Loc, HalfHeight,
 					MaxStepUp, FloorZ, &FloorHit);
+				if (!bPhysical)
+				{
+					// Spawn/teleport puo' lasciare il pawn sospeso sopra lo slab
+					(collisione non pronta o DEM incoerente): cerca slab/step sotto.
+					float BelowZ = 0.f;
+					FString BelowHit;
+					if (TracePhysicalFloor(Loc, HalfHeight, -2.f, BelowZ, &BelowHit))
+					{
+						const bool bStructuralBelow = BelowHit.Contains(TEXT("Slab"))
+							|| BelowHit.Contains(TEXT("Step"))
+							|| BelowHit.Contains(TEXT("Stair"))
+							|| BelowHit.Contains(TEXT("Floor"))
+							|| BelowHit.Contains(TEXT("Ground"));
+						const float BelowFeetGap = (Loc.Z - HalfHeight) - BelowZ;
+						if (bStructuralBelow && BelowFeetGap > 2.f && BelowFeetGap < 350.f)
+						{
+							bPhysical = true;
+							FloorZ = BelowZ;
+							FloorHit = BelowHit + TEXT("(below)");
+						}
+					}
+				}
 				if (bPhysical)
 				{
 					Loc.Z = FloorZ + HalfHeight + GroundClearance;
@@ -351,19 +374,50 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		// Recovery: se siamo sprofondati dentro un pavimento (il trace con MaxStepUp
 		// non lo vede perche' il pavimento e' > MaxStepUp sopra i piedi), prova con
 		// una finestra piu' ampia ma accetta SOLO un pavimento sopra i piedi.
-		// Vale anche quando il trace normale ha trovato solo il terreno sotto il
-		// pavimento reale (villa sopra DEM): in quel caso FloorZ e' sotto i piedi.
+		// Se il trace ha gia' trovato un pavimento a livello piedi o sotto (normale
+		// appoggio/terreno), NON recuperare su top di mobili: evita hover ~80cm.
 		const bool bFloorBelowFeet = bPhysicalFloor && (FloorZ < FeetZ + 1.f);
-		if (!bPhysicalFloor || bFloorBelowFeet)
+		if (!bPhysicalFloor)
 		{
+			float RecoverZ = 0.f;
+			FString RecoverHit;
+			// Finestra ampia: il pawn puo' essere stato spinto sotto lo slab dal DEM
+			// (delta tipico 100-180cm). Accetta solo piani strutturali, non mobili.
+			if (TracePhysicalFloor(Loc, HalfHeight, 220.f, RecoverZ, &RecoverHit)
+				&& RecoverZ > FeetZ + 1.f)
+			{
+				const bool bStructural = RecoverHit.Contains(TEXT("Slab"))
+					|| RecoverHit.Contains(TEXT("Step"))
+					|| RecoverHit.Contains(TEXT("Stair"))
+					|| RecoverHit.Contains(TEXT("Floor"))
+					|| RecoverHit.Contains(TEXT("Ground"));
+				if (bStructural)
+				{
+					bPhysicalFloor = true;
+					FloorZ = RecoverZ;
+					FloorHit = RecoverHit + TEXT("(recover)");
+				}
+			}
+		}
+		else if (bFloorBelowFeet)
+		{
+			// Pavimento/terreno trovato sotto i piedi: cerca un vero pavimento
+			// strutturale (box/slab) sopra i piedi, ignorando mesh di arredi.
 			float RecoverZ = 0.f;
 			FString RecoverHit;
 			if (TracePhysicalFloor(Loc, HalfHeight, 90.f, RecoverZ, &RecoverHit)
 				&& RecoverZ > FeetZ + 1.f)
 			{
-				bPhysicalFloor = true;
-				FloorZ = RecoverZ;
-				FloorHit = RecoverHit + TEXT("(recover)");
+				const bool bStructural = RecoverHit.Contains(TEXT("Slab"))
+					|| RecoverHit.Contains(TEXT("Step"))
+					|| RecoverHit.Contains(TEXT("Stair"))
+					|| RecoverHit.Contains(TEXT("Floor"));
+				if (bStructural)
+				{
+					bPhysicalFloor = true;
+					FloorZ = RecoverZ;
+					FloorHit = RecoverHit + TEXT("(recover)");
+				}
 			}
 		}
 	}
@@ -373,6 +427,31 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		// inclinato e puo' passare sopra o sotto il pavimento piatto (sprofondare
 		// o galleggiare e sbattere la testa negli architravi).
 		GroundCenterZ = FloorZ + HalfHeight + GroundClearance;
+	}
+	else
+	{
+		// Nessun pavimento fisico nella finestra di passo: ma potremmo essere
+		// sospesi sul DEM sopra un pavimento reale piu' in basso (caso villa:
+		// DEM inclinato sopra lo slab, o collisione casa non pronta allo spawn).
+		// Cerca un pavimento strutturale sotto i piedi (fino a 350cm).
+		float BelowZ = 0.f;
+		FString BelowHit;
+		if (TracePhysicalFloor(Loc, HalfHeight, -2.f, BelowZ, &BelowHit))
+		{
+			const float BelowFeetGap = FeetZ - BelowZ;
+			const bool bStructuralBelow = BelowHit.Contains(TEXT("Slab"))
+				|| BelowHit.Contains(TEXT("Step"))
+				|| BelowHit.Contains(TEXT("Stair"))
+				|| BelowHit.Contains(TEXT("Floor"))
+				|| BelowHit.Contains(TEXT("Ground"));
+			if (bStructuralBelow && BelowFeetGap > 2.f && BelowFeetGap < 350.f)
+			{
+				bPhysicalFloor = true;
+				FloorZ = BelowZ;
+				FloorHit = BelowHit + TEXT("(below)");
+				GroundCenterZ = FloorZ + HalfHeight + GroundClearance;
+			}
+		}
 	}
 
 	// Gradini e lievi dislivelli: aggancio. Oltre la soglia il pawn si stacca
@@ -498,8 +577,11 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	FCollisionQueryParams Params(FName(TEXT("HuntixGroundTrace")), false, this);
 	// Partenza SOPRA la testa: trova il pavimento anche se il pawn e' sotto di
 	// esso (spawn/teleport con DEM inclinato che lo faceva sprofondare).
+	// Fine trace profonda (400cm sotto i piedi): copre il caso in cui il pawn
+	// resta sospeso ~170cm sopra il pavimento (spawn prima che la casa abbia
+		// collisione / DEM incoerente) senza perdere il pavimento reale.
 	const FVector TraceStart = Loc + FVector(0.f, 0.f, HalfHeight + 45.f);
-	const FVector TraceEnd = Loc - FVector(0.f, 0.f, HalfHeight + 150.f);
+	const FVector TraceEnd = Loc - FVector(0.f, 0.f, HalfHeight + 400.f);
 	TArray<FHitResult> Hits;
 	if (!World->LineTraceMultiByChannel(Hits, TraceStart, TraceEnd,
 		ECC_WorldStatic, Params))
@@ -514,20 +596,42 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	// la villa). Prendiamo il piano piu' alto fra quelli raggiungibili.
 		const float MaxZ = FMath::Min(HeadZ, FeetZNow + FMath::Max(0.f, MaxUp));
 	const FHitResult* Best = nullptr;
+	const FHitResult* BestStructural = nullptr;
+	auto IsStructural = [](const FHitResult& Hit) -> bool
+	{
+		const FString CompName = Hit.GetComponent() != nullptr ? Hit.GetComponent()->GetName() : FString();
+		const FString ActorName = Hit.GetActor() != nullptr ? Hit.GetActor()->GetName() : FString();
+		const auto Has = [&](const TCHAR* Needle)
+			{ return CompName.Contains(Needle) || ActorName.Contains(Needle); };
+		if (Hit.GetComponent() != nullptr && Hit.GetComponent()->IsA(UBoxComponent::StaticClass()))
+			return true;
+		return Has(TEXT(Slab)) || Has(TEXT(Step)) || Has(TEXT(Stair))
+			|| Has(TEXT(Floor)) || Has(TEXT(Ground)) || Has(TEXT(Foundation));
+	};
 	for (const FHitResult& Hit : Hits)
 	{
 		// Solo superfici calpestabili (non pareti/soffitti).
 		if (Hit.ImpactNormal.Z < 0.35f) continue;
-		// Mai un piano sopra la testa: il solaio superiore non e' "il pavimento".
+		// Mai un piano sopra la testa: il solaio superiore non e' il pavimento.
 		// Si scarta l'hit e si continua: sotto un soppalco basso il pavimento
 		// vero e' piu' giu'.
 		if (Hit.ImpactPoint.Z > HeadZ) continue;
-		// Fuori portata "a gradino": non ci si sale camminando.
+		// Fuori portata a gradino: non ci si sale camminando.
 		if (Hit.ImpactPoint.Z > MaxZ) continue;
-		if (Best == nullptr || Hit.ImpactPoint.Z > Best->ImpactPoint.Z)
+		if (IsStructural(Hit))
+		{
+			if (BestStructural == nullptr || Hit.ImpactPoint.Z > BestStructural->ImpactPoint.Z)
+				BestStructural = &Hit;
+		}
+		else if (Best == nullptr || Hit.ImpactPoint.Z > Best->ImpactPoint.Z)
 		{
 			Best = &Hit;
 		}
+	}
+	// Preferisci pavimenti/slab/gradini rispetto ai top di mobili (tavoli ecc.).
+	if (BestStructural != nullptr)
+	{
+		Best = BestStructural;
 	}
 	if (Best == nullptr) return false;
 
