@@ -399,6 +399,17 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		}
 		if (FMath::Abs(DeltaZ) <= SnapLimit)
 		{
+			// Non scendere piu' di un gradino verso il DEM quando NON c'e' un
+			// pavimento fisico: evita di affossare il pawn dentro un pavimento di
+			// edificio (il DEM passa sotto la casa). La salita oltre MaxStepUp e'
+			// gia' stata gestita sopra.
+			if (!bPhysicalFloor && DeltaZ < -MaxStepUp)
+			{
+				VerticalVelocity = 0.f;
+				Move->Velocity.Z = 0.f;
+				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+				return;
+			}
 			// Il teleport tocca solo Z e non passa da OnTeleported, quindi non
 			// altera il CMC.
 			if (FMath::Abs(DeltaZ) > 0.5f)
@@ -412,7 +423,15 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		else
 		{
 			// Il pavimento e' molto sotto (bordo/scalinata): stacca e lascia
-			// agire la gravita' manuale.
+			// agire la gravita' manuale. Ma se non c'e' pavimento fisico, potrebbe
+			// essere un edificio sopra il DEM: non cadere nel vuoto DEM.
+			if (!bPhysicalFloor)
+			{
+				VerticalVelocity = 0.f;
+				Move->Velocity.Z = 0.f;
+				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+				return;
+			}
 			bGrounded = false;
 			VerticalVelocity = 0.f;
 		}
