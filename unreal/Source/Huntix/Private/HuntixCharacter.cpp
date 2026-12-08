@@ -151,7 +151,7 @@ void AHuntixCharacter::BeginPlay()
 				if (!bPhysical)
 				{
 					// Spawn/teleport puo' lasciare il pawn sospeso sopra lo slab
-					(collisione non pronta o DEM incoerente): cerca slab/step sotto.
+					// (collisione non pronta o DEM incoerente): cerca slab/step sotto.
 					float BelowZ = 0.f;
 					FString BelowHit;
 					if (TracePhysicalFloor(Loc, HalfHeight, -2.f, BelowZ, &BelowHit))
@@ -605,8 +605,8 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 			{ return CompName.Contains(Needle) || ActorName.Contains(Needle); };
 		if (Hit.GetComponent() != nullptr && Hit.GetComponent()->IsA(UBoxComponent::StaticClass()))
 			return true;
-		return Has(TEXT(Slab)) || Has(TEXT(Step)) || Has(TEXT(Stair))
-			|| Has(TEXT(Floor)) || Has(TEXT(Ground)) || Has(TEXT(Foundation));
+		return Has(TEXT("Slab")) || Has(TEXT("Step")) || Has(TEXT("Stair"))
+			|| Has(TEXT("Floor")) || Has(TEXT("Ground")) || Has(TEXT("Foundation"));
 	};
 	for (const FHitResult& Hit : Hits)
 	{
