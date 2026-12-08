@@ -139,17 +139,39 @@ void AHuntixCharacter::BeginPlay()
 				FVector Loc = GetActorLocation();
 				const float HalfHeight = GetCapsuleComponent()
 					? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
-				if (bTileReady)
+
+				// Il pavimento FISICO (villa, marciapiede, terreno con collisione)
+				// ha priorita' sul DEM: dentro la villa il DEM passa sotto il
+				// pavimento e faceva sprofondare/oscillare il pawn.
+				FString FloorHit;
+				float FloorZ = 0.f;
+				const bool bPhysical = TracePhysicalFloor(Loc, HalfHeight,
+					MaxStepUp, FloorZ, &FloorHit);
+				if (bPhysical)
 				{
-					Loc.Z = GroundZ + HalfHeight + GroundClearance;
+					Loc.Z = FloorZ + HalfHeight + GroundClearance;
+					bGrounded = true;
+				}
+				else if (bTileReady)
+				{
+					const float DemCenterZ = static_cast<float>(GroundZ) + HalfHeight + GroundClearance;
+					// Non abbassare un pawn gia' posizionato piu' in alto dallo
+					// spawn della casa (il pavimento non era ancora colliso).
+					if (Loc.Z < DemCenterZ + 5.f)
+					{
+						Loc.Z = DemCenterZ;
+					}
 					bGrounded = true;
 				}
 				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
 				VerticalVelocity = 0.f;
 				const UCharacterMovementComponent* Move = GetCharacterMovement();
 				FHuntixAndroidBridge::Diag(FString::Printf(
-					TEXT("[Character] BeginPlay aligned Z=%.0f groundZ=%.0f loc=%.0f,%.0f,%.0f tileReady=%d mode=%d grav=%.2f grounded=%d"),
-					Loc.Z, GroundZ, Loc.X, Loc.Y, Loc.Z,
+					TEXT("[Character] BeginPlay aligned Z=%.0f groundZ=%.0f physical=%d floorZ=%.0f "
+						"floorHit=%s loc=%.0f,%.0f,%.0f tileReady=%d mode=%d grav=%.2f grounded=%d"),
+					Loc.Z, GroundZ, bPhysical ? 1 : 0, FloorZ,
+					bPhysical ? *FloorHit : TEXT("none"),
+					Loc.X, Loc.Y, Loc.Z,
 					bTileReady ? 1 : 0,
 					Move ? (int32)Move->MovementMode : -1,
 					Move ? Move->GravityScale : -1.f,
@@ -275,8 +297,13 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 	}
 
 	// Frenata XY manuale (BrakingDecelerationFlying e' 0 per non azzerare Z).
-	const FVector Acc = Move->GetCurrentAcceleration();
-	if (Acc.SizeSquared2D() < 1.f)
+	// Uso gli assi d'input reali (LastMoveForward/LastMoveRight), NON
+	// GetCurrentAcceleration(): il CMC consuma l'accelerazione nel suo tick e
+	// leggerla qui la faceva risultare zero anche col joystick premuto, quindi
+	// il pedone accelerava e frenava a scatti ("scatto e stop").
+	const bool bHasMoveInput = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
+		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
+	if (!bHasMoveInput)
 	{
 		const float Speed2D = FVector(Move->Velocity.X, Move->Velocity.Y, 0.f).Size();
 		if (Speed2D > 1.f)
@@ -309,47 +336,91 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
 	float GroundCenterZ = static_cast<float>(GroundZ) + HalfHeight + GroundClearance;
 
-	// Preferisci un pavimento fisico reale (es. pavimento della villa, che e'
-	// piatto) rispetto alla quota DEM, che puo' essere inclinata/sotto il
-	// pavimento dell'edificio e fare "sprofondare" il player.
-	if (World != nullptr)
+	// Pavimento fisico: trace da SOPRA la testa verso il basso. Partire dal
+	// centro capsula non trovava il pavimento della villa quando il pawn era
+	// gia' sotto di esso (DEM piu' basso) e il player restava sprofondato.
+	// In salita si accetta solo un gradino (MaxStepUp); in caduta atterra solo
+	// su cio' che e' ai piedi o sotto (2 cm di tolleranza).
+	FString FloorHit;
+	float FloorZ = 0.f;
+	bool bPhysicalFloor = TracePhysicalFloor(Loc, HalfHeight,
+		bGrounded ? MaxStepUp : 2.f, FloorZ, &FloorHit);
+	if (!bPhysicalFloor && bGrounded)
 	{
-		FCollisionQueryParams Params(FName(TEXT("HuntixGroundTrace")), false, this);
-		const FVector TraceStart = Loc;
-		const FVector TraceEnd = Loc - FVector(0.f, 0.f, HalfHeight + 120.f);
-		FHitResult Hit;
-		if (World->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_WorldStatic, Params)
-			&& Hit.ImpactNormal.Z > 0.35f)
+		// Recovery: se siamo sprofondati dentro un pavimento (il trace con MaxStepUp
+		// non lo vede perche' il pavimento e' > MaxStepUp sopra i piedi), prova con
+		// una finestra piu' ampia ma accetta SOLO un pavimento sopra i piedi.
+		float RecoverZ = 0.f;
+		FString RecoverHit;
+		if (TracePhysicalFloor(Loc, HalfHeight, HalfHeight + 30.f, RecoverZ, &RecoverHit)
+			&& RecoverZ > Loc.Z - HalfHeight + 1.f)
 		{
-			const float HitCenterZ = Hit.ImpactPoint.Z + HalfHeight + GroundClearance;
-			// Usa il piano piu' alto tra DEM e pavimento fisico: evita di
-			// sprofondare sotto il pavimento piatto della villa quando il DEM
-			// sotto e' piu' basso.
-			if (HitCenterZ > GroundCenterZ)
-			{
-				GroundCenterZ = HitCenterZ;
-			}
+			bPhysicalFloor = true;
+			FloorZ = RecoverZ;
+			FloorHit = RecoverHit + TEXT("(recover)");
 		}
 	}
+	if (bPhysicalFloor)
+	{
+		// Il pavimento FISICO vince sempre sul DEM: dentro la villa il DEM e'
+		// inclinato e puo' passare sopra o sotto il pavimento piatto (sprofondare
+		// o galleggiare e sbattere la testa negli architravi).
+		GroundCenterZ = FloorZ + HalfHeight + GroundClearance;
+	}
 
+	// Gradini e lievi dislivelli: aggancio. Oltre la soglia il pawn si stacca
+	// (caduta reale) invece di essere teletrasportato di piano.
+	constexpr float SnapLimit = 180.f;
 	if (bGrounded)
 	{
-		// Aggancia i piedi alla quota DEM (salite/discese comprese). Il teleport
-		// tocca solo Z e non passa da OnTeleported, quindi non altera il CMC.
-		if (FMath::Abs(Loc.Z - GroundCenterZ) > 0.5f)
+		const float DeltaZ = GroundCenterZ - Loc.Z;
+		// In salita si sale SOLO di un gradino. Se "il pavimento" e' piu' su di
+		// MaxStepUp, non e' un pavimento: e' il fallback DEM che passa sopra il
+		// collider vero (o un collider estraneo). Se il pavimento e' FISICO (collider
+		// reale sotto i piedi, es. spawn dentro casa) e non siamo sospesi in aria,
+		// riallinea: evita il personaggio "affossato" nel piano che non puo' muoversi.
+		if (DeltaZ > MaxStepUp)
 		{
-			Loc.Z = GroundCenterZ;
-			SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+			const bool bSunkInFloor = bPhysicalFloor && (FloorZ > Loc.Z - HalfHeight + 1.f)
+				&& FMath::Abs(VerticalVelocity) < 50.f;
+			if (bSunkInFloor)
+			{
+				Loc.Z = GroundCenterZ;
+				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+				VerticalVelocity = 0.f;
+				Move->Velocity.Z = 0.f;
+				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+				return;
+			}
+			VerticalVelocity = 0.f;
+			Move->Velocity.Z = 0.f;
+			GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+			return;
 		}
-		VerticalVelocity = 0.f;
-		Move->Velocity.Z = 0.f;
-		// Se il terreno scende sotto i piedi (dislivello brusco), stacca.
-		if (Loc.Z > GroundCenterZ + 120.f)
+		if (FMath::Abs(DeltaZ) <= SnapLimit)
 		{
+			// Il teleport tocca solo Z e non passa da OnTeleported, quindi non
+			// altera il CMC.
+			if (FMath::Abs(DeltaZ) > 0.5f)
+			{
+				Loc.Z = GroundCenterZ;
+				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			VerticalVelocity = 0.f;
+			Move->Velocity.Z = 0.f;
+		}
+		else
+		{
+			// Il pavimento e' molto sotto (bordo/scalinata): stacca e lascia
+			// agire la gravita' manuale.
 			bGrounded = false;
+			VerticalVelocity = 0.f;
 		}
-		GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
-		return;
+		if (bGrounded)
+		{
+			GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+			return;
+		}
 	}
 
 	// In aria: gravita' manuale (PhysFlying non la applica). Usiamo
@@ -362,8 +433,15 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 
 	if (VerticalVelocity <= 0.f && Loc.Z <= GroundCenterZ)
 	{
-		Loc.Z = GroundCenterZ;
-		SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+		// Atterraggio: mai "salire" piu' di un gradino. Se il solo fallback DEM
+		// risulta molto sopra i piedi e' un dato incoerente col collider reale
+		// (DEM stantio): meglio restare dove si e' che galleggiare.
+		const bool bDemRise = !bPhysicalFloor && GroundCenterZ > Loc.Z + MaxStepUp;
+		if (!bDemRise)
+		{
+			Loc.Z = GroundCenterZ;
+			SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+		}
 		VerticalVelocity = 0.f;
 		Move->Velocity.Z = 0.f;
 		bGrounded = true;
@@ -373,10 +451,63 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		{
 			GroundLogCooldown = 5.f;
 			FHuntixAndroidBridge::Diag(FString::Printf(
-				TEXT("[Character] atterraggio DEM pawnZ=%.0f groundZ=%.0f lat=%.6f lng=%.6f"),
-				Loc.Z, GroundZ, Lat, Lng));
+				TEXT("[Character] atterraggio pawnZ=%.0f groundZ=%.0f centerZ=%.0f phys=%d floorZ=%.0f floorHit=%s lat=%.6f lng=%.6f"),
+				Loc.Z, GroundZ, GroundCenterZ, bPhysicalFloor ? 1 : 0, FloorZ,
+				bPhysicalFloor ? *FloorHit : TEXT("none"), Lat, Lng));
 		}
 	}
+}
+
+bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
+	float MaxUp, float& OutFloorZ, FString* OutHitName) const
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr) return false;
+
+	FCollisionQueryParams Params(FName(TEXT("HuntixGroundTrace")), false, this);
+	// Partenza SOPRA la testa: trova il pavimento anche se il pawn e' sotto di
+	// esso (spawn/teleport con DEM inclinato che lo faceva sprofondare).
+	const FVector TraceStart = Loc + FVector(0.f, 0.f, HalfHeight + 45.f);
+	const FVector TraceEnd = Loc - FVector(0.f, 0.f, HalfHeight + 150.f);
+	TArray<FHitResult> Hits;
+	if (!World->LineTraceMultiByChannel(Hits, TraceStart, TraceEnd,
+		ECC_WorldStatic, Params))
+	{
+		return false;
+	}
+
+	const float HeadZ = Loc.Z + HalfHeight + 2.f;
+	const float FeetZ = Loc.Z - HalfHeight;
+	// Si puo' salire solo di MaxUp: una superficie 80-180 cm sopra i piedi non
+	// e' un gradino, e' un collider estraneo (tetto di un edificio OSM dentro
+	// la villa). Prendiamo il piano piu' alto fra quelli raggiungibili.
+	const float MaxZ = FMath::Min(HeadZ, FeetZ + FMath::Max(0.f, MaxUp));
+	const FHitResult* Best = nullptr;
+	for (const FHitResult& Hit : Hits)
+	{
+		// Solo superfici calpestabili (non pareti/soffitti).
+		if (Hit.ImpactNormal.Z < 0.35f) continue;
+		// Mai un piano sopra la testa: il solaio superiore non e' "il pavimento".
+		// Si scarta l'hit e si continua: sotto un soppalco basso il pavimento
+		// vero e' piu' giu'.
+		if (Hit.ImpactPoint.Z > HeadZ) continue;
+		// Fuori portata "a gradino": non ci si sale camminando.
+		if (Hit.ImpactPoint.Z > MaxZ) continue;
+		if (Best == nullptr || Hit.ImpactPoint.Z > Best->ImpactPoint.Z)
+		{
+			Best = &Hit;
+		}
+	}
+	if (Best == nullptr) return false;
+
+	OutFloorZ = static_cast<float>(Best->ImpactPoint.Z);
+	if (OutHitName != nullptr)
+	{
+		*OutHitName = FString::Printf(TEXT("%s/%s"),
+			Best->GetActor() != nullptr ? *Best->GetActor()->GetName() : TEXT("null"),
+			Best->GetComponent() != nullptr ? *Best->GetComponent()->GetName() : TEXT("null"));
+	}
+	return true;
 }
 
 void AHuntixCharacter::LogMovementAudit()
@@ -442,8 +573,15 @@ void AHuntixCharacter::ApplyCameraMode()
 		}
 		CameraBoom->TargetArmLength = ThirdPersonArmLength;
 		CameraBoom->SocketOffset = ThirdPersonSocketOffset;
+		CameraBoom->bDoCollisionTest = true;
 		CameraBoom->bEnableCameraLag = true;
-		CameraBoom->CameraLagSpeed = 12.f;
+		CameraBoom->CameraLagSpeed = 10.f;
+		// Niente lag di rotazione: la camera deve restare solidale allo sguardo.
+		CameraBoom->bEnableCameraRotationLag = false;
+		// La prima persona lascia la camera a (0,0,64): senza reset in terza
+		// persona il punto di vista restava 64 cm sopra il socket e "sballava".
+		Camera->SetRelativeLocation(FVector::ZeroVector);
+		Camera->SetRelativeRotation(FRotator::ZeroRotator);
 	}
 	else
 	{
@@ -455,7 +593,9 @@ void AHuntixCharacter::ApplyCameraMode()
 		CameraBoom->TargetArmLength = 0.f;
 		CameraBoom->SocketOffset = FVector::ZeroVector;
 		CameraBoom->bEnableCameraLag = false;
+		CameraBoom->bEnableCameraRotationLag = false;
 		Camera->SetRelativeLocation(FirstPersonCameraOffset);
+		Camera->SetRelativeRotation(FRotator::ZeroRotator);
 	}
 	if (GetMesh())
 	{
