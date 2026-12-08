@@ -58,8 +58,8 @@
   `--app` per l'app integrata, `--install` per il device, `--shipping`,
   `--no-build`, `--package`). `build-unreal.sh` non chiede dell'aggiornamento
   mappa: per quello usare `aggiorna_mappa.sh` e `POST /api/tiles/cache/clear`.
-  **Regola fissa: generare sempre ENTRAMBI gli APK completi e integrati** dopo
-  ogni modifica Android/Unreal da provare su device:
+  **Regola fissa: OGNI modifica Android/Unreal va applicata e consegnata per
+  ENTRAMBI gli APK completi e integrati** (mai uno solo) da provare su device:
   `Huntix-app-release.apk` (Unreal **Shipping**, distribuzione/prestazioni) e
   `Huntix-app-development.apk` (Unreal **Development**, con log, solo diagnosi).
   Comando: `./build-unreal.sh --app --both` (oppure `--package --app --both

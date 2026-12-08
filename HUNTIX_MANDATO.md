@@ -463,9 +463,9 @@ tecnica** del gioco. Il mandato, il codice e la documentazione parlano solo di
   `./gradlew :app:assembleRelease -PkeystorePropsFile=keystore.properties`
   (i percorsi del keystore sono risolti rispetto alla radice del repo).
 - **Solo app Android**: `./gradlew :app:assembleRelease -PkeystorePropsFile=keystore.properties`.
-- **Deliverable APK (regola fissa)**: dopo ogni modifica Android/Unreal da
-  provare su device vanno generati **sempre entrambi** gli APK completi
-  integrati (non uno solo): `Huntix-app-release.apk` (app completa, Unreal
+- **Deliverable APK (regola fissa)**: OGNI modifica Android/Unreal va
+  applicata e consegnata per **entrambi** gli APK completi integrati (mai uno
+  solo) da provare su device: `Huntix-app-release.apk` (app completa, Unreal
   **Shipping**, per distribuzione/prestazioni) e `Huntix-app-development.apk`
   (app completa, Unreal **Development**, con log, solo per diagnosi). Nella
   cartella `app/build/outputs/apk/release/` devono restare **solo questi due**.
