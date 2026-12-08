@@ -55,18 +55,29 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
 	float LookSensitivity = 2.0f;
 
+	/** Braccio piu' corto: negli interni (stanze 330 cm) evita di incastrarsi. */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
-	float ThirdPersonArmLength = 400.0f;
+	float ThirdPersonArmLength = 320.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
 	FVector FirstPersonCameraOffset = FVector(0.f, 0.f, 64.f);
 
+	/** Pivot appena sopra la capsula: camera all'altezza degli occhi, stabile. */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
-	FVector ThirdPersonSocketOffset = FVector(0.f, 0.f, 50.f);
+	FVector ThirdPersonSocketOffset = FVector(0.f, 0.f, 40.f);
 
-	/** Distanza in cm tra i piedi e la quota DEM stimata (evita micro-penetrazioni). */
+	/** Distanza in cm tra i piedi e il pavimento (0 = piedi a contatto). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
-	float GroundClearance = 2.0f;
+	float GroundClearance = 0.0f;
+
+	/**
+	 * Massimo dislivello in salita che si sale "a gradino" (cm). Oltre questa
+	 * soglia la superficie sopra i piedi viene ignorata: senza limite il pawn
+	 * veniva teletrasportato di 80-180 cm in su su qualunque collider (tetti
+	 * degli edifici OSM dentro la villa) e sembrava "in aria".
+	 */
+	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
+	float MaxStepUp = 45.0f;
 
 	/** Velocita' massima di caduta in cm/s (solo per il clamp verticale manuale). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
@@ -92,6 +103,17 @@ private:
 
 	/** Gravita' manuale + aggancio alla quota DEM (MOVE_Flying non la applica). */
 	void UpdateVerticalMovement(float DeltaSeconds);
+
+	/**
+	 * Traccia il pavimento fisico calpestabile (villa, gradini, terreno) partendo
+	 * da SOPRA la testa: cosi' lo trova anche se il pawn e' sprofondato sotto di
+	 * esso (spawn/teleport + DEM inclinato). Scarta soffitti e superfici sopra la
+	 * testa. MaxUp = quanto si puo' salire a gradino (cm): le superfici piu' alte
+	 * dei piedi + MaxUp non sono "pavimento" e vengono ignorate. OutFloorZ =
+	 * quota del piano trovato, OutHitName = attore/componente colpito (diag).
+	 */
+	bool TracePhysicalFloor(const FVector& Loc, float HalfHeight, float MaxUp,
+		float& OutFloorZ, FString* OutHitName = nullptr) const;
 
 	/** Diagnostica una tantum: pawn/controller/CMC effettivamente usati. */
 	void LogMovementAudit();

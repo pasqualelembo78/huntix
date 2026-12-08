@@ -27,9 +27,9 @@ AHuntixCharacter::AHuntixCharacter()
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->bOrientRotationToMovement = false;
 	Move->bUseControllerDesiredRotation = false;
-	Move->MaxWalkSpeed = 400.f;
-	Move->MaxWalkSpeedCrouched = 200.f;
-	Move->MaxFlySpeed = 400.f;
+	Move->MaxWalkSpeed = 190.f;
+	Move->MaxWalkSpeedCrouched = 120.f;
+	Move->MaxFlySpeed = 190.f;
 	Move->JumpZVelocity = 460.f;
 	Move->AirControl = 0.2f;
 	Move->GravityScale = 1.f;
@@ -345,19 +345,26 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 	float FloorZ = 0.f;
 	bool bPhysicalFloor = TracePhysicalFloor(Loc, HalfHeight,
 		bGrounded ? MaxStepUp : 2.f, FloorZ, &FloorHit);
-	if (!bPhysicalFloor && bGrounded)
+	const float FeetZ = Loc.Z - HalfHeight;
+	if (bGrounded)
 	{
 		// Recovery: se siamo sprofondati dentro un pavimento (il trace con MaxStepUp
 		// non lo vede perche' il pavimento e' > MaxStepUp sopra i piedi), prova con
 		// una finestra piu' ampia ma accetta SOLO un pavimento sopra i piedi.
-		float RecoverZ = 0.f;
-		FString RecoverHit;
-		if (TracePhysicalFloor(Loc, HalfHeight, HalfHeight + 30.f, RecoverZ, &RecoverHit)
-			&& RecoverZ > Loc.Z - HalfHeight + 1.f)
+		// Vale anche quando il trace normale ha trovato solo il terreno sotto il
+		// pavimento reale (villa sopra DEM): in quel caso FloorZ e' sotto i piedi.
+		const bool bFloorBelowFeet = bPhysicalFloor && (FloorZ < FeetZ + 1.f);
+		if (!bPhysicalFloor || bFloorBelowFeet)
 		{
-			bPhysicalFloor = true;
-			FloorZ = RecoverZ;
-			FloorHit = RecoverHit + TEXT("(recover)");
+			float RecoverZ = 0.f;
+			FString RecoverHit;
+			if (TracePhysicalFloor(Loc, HalfHeight, 90.f, RecoverZ, &RecoverHit)
+				&& RecoverZ > FeetZ + 1.f)
+			{
+				bPhysicalFloor = true;
+				FloorZ = RecoverZ;
+				FloorHit = RecoverHit + TEXT("(recover)");
+			}
 		}
 	}
 	if (bPhysicalFloor)
@@ -392,6 +399,13 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
 				return;
 			}
+			// Salita reale oltre un gradino: stacca il pawn e lascia che la
+			// gravita'/salto/collisione gestiscano (evita di restare incollati a Z
+			// costante mentre il movimento XY viene bloccato da mesh/step).
+			if (DeltaZ > MaxStepUp + 8.f)
+			{
+				bGrounded = false;
+			}
 			VerticalVelocity = 0.f;
 			Move->Velocity.Z = 0.f;
 			GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
@@ -399,11 +413,9 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		}
 		if (FMath::Abs(DeltaZ) <= SnapLimit)
 		{
-			// Non scendere piu' di un gradino verso il DEM quando NON c'e' un
-			// pavimento fisico: evita di affossare il pawn dentro un pavimento di
-			// edificio (il DEM passa sotto la casa). La salita oltre MaxStepUp e'
-			// gia' stata gestita sopra.
-			if (!bPhysicalFloor && DeltaZ < -MaxStepUp)
+			// Senza pavimento fisico: consenti l'allineamento al DEM (terreno
+			// reale) ma non cadere oltre 180 cm nel vuoto (protezione edifici).
+			if (!bPhysicalFloor && DeltaZ < -180.f)
 			{
 				VerticalVelocity = 0.f;
 				Move->Velocity.Z = 0.f;
@@ -433,7 +445,7 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 				return;
 			}
 			bGrounded = false;
-			VerticalVelocity = 0.f;
+			VerticalVelocity = -120.f;
 		}
 		if (bGrounded)
 		{
@@ -496,11 +508,11 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	}
 
 	const float HeadZ = Loc.Z + HalfHeight + 2.f;
-	const float FeetZ = Loc.Z - HalfHeight;
+	const float FeetZNow = Loc.Z - HalfHeight;
 	// Si puo' salire solo di MaxUp: una superficie 80-180 cm sopra i piedi non
 	// e' un gradino, e' un collider estraneo (tetto di un edificio OSM dentro
 	// la villa). Prendiamo il piano piu' alto fra quelli raggiungibili.
-	const float MaxZ = FMath::Min(HeadZ, FeetZ + FMath::Max(0.f, MaxUp));
+		const float MaxZ = FMath::Min(HeadZ, FeetZNow + FMath::Max(0.f, MaxUp));
 	const FHitResult* Best = nullptr;
 	for (const FHitResult& Hit : Hits)
 	{

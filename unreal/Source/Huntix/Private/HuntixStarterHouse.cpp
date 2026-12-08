@@ -210,10 +210,9 @@ void AHuntixStarterHouse::OnSaveTriggerOverlap(UPrimitiveComponent*, AActor* Oth
 FVector AHuntixStarterHouse::GetPlayerSpawnPoint() const
 {
 	// Nell'atrio, appena dentro l'ingresso sud, rivolto verso l'interno (+Y).
-	// Z e' il CENTRO della capsula: half-height 88 cm + 2 cm di clearance.
-	// Il vecchio 110 cm lasciava il pedone ~20 cm sospeso sopra il pavimento.
+	// Z e' il CENTRO della capsula: half-height 88 cm (piedi a contatto col pavimento).
 	return GetActorLocation() + GetActorQuat().RotateVector(
-		FVector(VL_DoorX, -VL_Y + 160.f, 90.f));
+		FVector(VL_DoorX, -VL_Y + 160.f, 88.f));
 }
 
 FVector AHuntixStarterHouse::GetSavePoint() const
@@ -554,8 +553,49 @@ void AHuntixStarterHouse::BuildStarterVilla()
 		// Collisione del solaio (piano terra: platea piena).
 		if (Level == 0)
 		{
-			AddBox(FVector(0.f, 0.f, -15.f), FVector(HalfX, HalfY, 15.f),
+			// Platea + plinto: la quota villa e' il MASSIMO del DEM sul
+			// footprint (+20), quindi sul lato sud il terreno puo' stare ~60 cm
+			// sotto il pavimento. Un plinto di 1 m evita che la casa sembri
+			// sospesa nel vuoto.
+			AddBox(FVector(0.f, 0.f, -50.f), FVector(HalfX, HalfY, 50.f),
 				TEXT("VillaGroundSlab"));
+			TArray<FTransform> FoundationXf;
+			FoundationXf.Add(FTransform(FRotator::ZeroRotator,
+				FVector(0.f, 0.f, -50.f),
+				FVector(HalfX * 2.f / 100.f, HalfY * 2.f / 100.f, 1.f)));
+			AddInstanceBatch(Cube, FoundationXf,
+				FName(TEXT("VillaFoundationMesh")), TEXT("stone"));
+
+			// Gradini d'ingresso (portico sud, davanti alla porta a X=0).
+			// La quota villa e' il massimo del DEM sul footprint, quindi il
+			// terreno davanti alla porta puo' stare fino a ~60 cm sotto il
+			// pavimento: senza gradini la soglia e' un salto che il pedone non
+			// puo' superare camminando (MaxStepUp = 45 cm). Tre alzate da 15 cm
+			// portano dal terreno al pavimento con risalite sempre <= 15 cm.
+			// Pedata 60 cm, larghezza 4.20 m centrata sulla porta.
+			constexpr float StepWidth = 420.f;     // larghezza totale (cm)
+			constexpr float StepRun = 60.f;        // pedata (cm)
+			constexpr float StepRise = 15.f;       // alzata (cm)
+			constexpr float StepY0 = -VL_Y - 180.f; // bordo sud del gradino piu' esterno
+			constexpr float StepBottom = -100.f;   // fondo, allineato al plinto
+			TArray<FTransform> PorchStepXf;
+			for (int32 s = 0; s < 3; ++s)
+			{
+				// s=0 = gradino piu' esterno (piu' basso), s=2 = soglia.
+				const float Top = -StepRise * static_cast<float>(3 - s);
+				const float Y0 = StepY0 + StepRun * static_cast<float>(s);
+				const float Y1 = Y0 + StepRun;
+				const FVector Center(0.f, (Y0 + Y1) * 0.5f,
+					(Top + StepBottom) * 0.5f);
+				const FVector Extent(StepWidth * 0.5f, (Y1 - Y0) * 0.5f,
+					(Top - StepBottom) * 0.5f);
+				AddBox(Center, Extent, TEXT("VillaPorchStepCol"));
+				PorchStepXf.Add(FTransform(FRotator::ZeroRotator, Center,
+					FVector(StepWidth / 100.f, (Y1 - Y0) / 100.f,
+						(Top - StepBottom) / 100.f)));
+			}
+			AddInstanceBatch(Cube, PorchStepXf,
+				FName(TEXT("VillaPorchSteps")), TEXT("stone"));
 		}
 		else
 		{
