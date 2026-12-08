@@ -130,12 +130,29 @@ object PoiMapBridge {
 
     /**
      * Posizione corrente: preferisce la levetta/override (OutdoorManager),
+     * poi lo spawn salvato del gioco (posizione reale del giocatore),
      * poi l'ultima posizione GPS nota, poi un centro città di default.
      */
     private fun currentLocation(context: Context): Pair<Double, Double> {
         try {
-            OutdoorManager.get().currentLocation?.let {
-                return it.latitude to it.longitude
+            val loc = OutdoorManager.get().currentLocation
+            // OutdoorManager si inizializza con un Location("seed") = Roma anche senza GPS:
+            // non e' una posizione reale, quindi va ignorata per la scelta regione/citta'.
+            // NB: "simulated"/"walk" sono invece posizioni VOLUTE dalla levetta outdoor.
+            val provider = loc?.provider
+            val isSyntheticSeed = provider == "seed"
+            if (loc != null && !isSyntheticSeed) {
+                AppLog.d("PoiMapBridge", "posizione da OutdoorManager($provider): ${loc.latitude},${loc.longitude}")
+                return loc.latitude to loc.longitude
+            }
+        } catch (_: Exception) {}
+        try {
+            val wp = context.applicationContext.getSharedPreferences("world_game_prefs", Context.MODE_PRIVATE)
+            val slat = wp.getFloat("spawnLat", 0f).toDouble()
+            val slng = wp.getFloat("spawnLng", 0f).toDouble()
+            if (slat != 0.0 || slng != 0.0) {
+                AppLog.d("PoiMapBridge", "posizione da spawn prefs: $slat,$slng")
+                return slat to slng
             }
         } catch (_: Exception) {}
         try {
@@ -150,9 +167,13 @@ object PoiMapBridge {
                 } catch (_: Exception) {
                     null
                 }
-                if (last != null) return last.latitude to last.longitude
+                if (last != null) {
+                    AppLog.d("PoiMapBridge", "posizione da GPS lastKnown: ${last.latitude},${last.longitude}")
+                    return last.latitude to last.longitude
+                }
             }
         } catch (_: Exception) {}
+        AppLog.d("PoiMapBridge", "posizione default Roma: $DEFAULT_LAT,$DEFAULT_LNG")
         return DEFAULT_LAT to DEFAULT_LNG
     }
 }

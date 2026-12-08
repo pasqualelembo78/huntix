@@ -8,6 +8,8 @@ class UStaticMeshComponent;
 class UStaticMesh;
 class UBoxComponent;
 class USceneComponent;
+class UPointLightComponent;
+class UMaterialInterface;
 
 /**
  * Edificio civico entrabile costruito a runtime con i moduli DowntownKit.
@@ -32,6 +34,9 @@ protected:
 private:
 	void AddMesh(UStaticMesh* Mesh, const FVector& RelLocation,
 		float YawDegrees, const TCHAR* DebugName);
+	void AddShape(UStaticMesh* Mesh, const FVector& RelLocation,
+		const FVector& Scale, float YawDegrees, UMaterialInterface* Material,
+		const TCHAR* DebugName);
 	void AddBox(const FVector& Center, const FVector& Extent,
 		const TCHAR* DebugName);
 
@@ -58,6 +63,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> DoorMesh;
+
+	/** Lampada a soffitto: illumina l'interno quando il giocatore entra. */
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Edificio")
+	TObjectPtr<UPointLightComponent> CeilingLight;
 
 	bool bBuilt = false;
 };

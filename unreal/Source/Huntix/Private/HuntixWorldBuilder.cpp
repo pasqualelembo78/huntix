@@ -149,6 +149,11 @@ void AHuntixWorldBuilder::BeginPlay()
 	Super::BeginPlay();
 	FHuntixAndroidBridge::Diag(TEXT("[WorldBuilder] BeginPlay"));
 	SetupMaterials();
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Strade] begin: mesh=%s materiale=%s collisione=%d"),
+		Roads->GetStaticMesh() ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
+		RoadMaterial ? *RoadMaterial->GetPathName() : TEXT("NULL"),
+		Roads->GetCollisionEnabled() != ECollisionEnabled::NoCollision ? 1 : 0));
 
 	UWorld* World = GetWorld();
 	UGameInstance* GameInstance = World != nullptr
@@ -310,6 +315,12 @@ void AHuntixWorldBuilder::SetupMaterials()
 	MakeMID(TerrainMaterial, GrassBase);
 	MakeMID(ParkMaterial, GrassBase);
 	MakeMID(SidewalkMaterial, SidewalkBase);
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Strade] materiali: roadBase=%s roadMID=%d sidewalkMID=%d lineeMID=%d"),
+		RoadBase != nullptr ? *RoadBase->GetPathName() : TEXT("NULL"),
+		RoadMaterial != nullptr ? 1 : 0,
+		SidewalkMaterial != nullptr ? 1 : 0,
+		LineMaterial != nullptr ? 1 : 0));
 	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
 	BuildingMaterials.Reset();
 	BuildingAccentMaterials.Reset();
@@ -636,7 +647,18 @@ void AHuntixWorldBuilder::BuildFromTiles()
 		? GetWorld()->GetGameInstance() : nullptr;
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
-	if (Tiles == nullptr || Tiles->GetLoadedTileCount() == 0) return;
+	if (Tiles == nullptr || Tiles->GetLoadedTileCount() == 0)
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Strade] BuildFromTiles SALTATO: tiles=%d geos=%d (nessuna tile caricata)"),
+			Tiles != nullptr ? Tiles->GetLoadedTileCount() : -1,
+			Tiles != nullptr ? Tiles->GetLoadedGeos().Num() : -1));
+		return;
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Strade] BuildFromTiles tiles=%d geos=%d bHasCenter=%d"),
+		Tiles->GetLoadedTileCount(), Tiles->GetLoadedGeos().Num(),
+		bHasCenter ? 1 : 0));
 
 	if (!bHasCenter)
 	{
@@ -814,12 +836,36 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	const double RefLng = Tiles->GetRefLng();
 
 	int32 RoadSegments = 0;
+	int32 RoadTooShort = 0;
+	int32 RoadPointsOutsideRing = 0;
 	int32 BuildingCount = 0;
 	int32 RoofCount = 0;
 	int32 ParkCount = 0;
 	int32 TreeCount = 0;
 	int32 LandmarkBuildingsSkipped = 0;
 	TArray<TArray<FVector>> TrafficCandidates;
+
+	// Fotografia dell'input strade: se stradeOSM=0 il problema e' nei dati
+	// (PBF/geo), se segmenti=0 con stradeOSM>0 e' nel filtro/anello/geometria.
+	{
+		int32 RoadShapesTotal = 0;
+		int32 RoadPointsTotal = 0;
+		for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
+		{
+			RoadShapesTotal += Geo.RoadShapes.Num();
+			for (const FHuntixRoadRec& R : Geo.RoadShapes)
+			{
+				RoadPointsTotal += R.Points.Num();
+			}
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Strade] rebuild start: geos=%d stradeOSM=%d punti=%d raggio=%d "
+				"center=(%d,%d) mesh=%s mat=%s"),
+			Tiles->GetLoadedGeos().Num(), RoadShapesTotal, RoadPointsTotal,
+			BuildRadiusChunks, CenterI, CenterJ,
+			Roads->GetStaticMesh() ? *Roads->GetStaticMesh()->GetName() : TEXT("NULL"),
+			RoadMaterial ? TEXT("ok") : TEXT("NULL")));
+	}
 
 	for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
 	{
@@ -842,6 +888,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					(P0.Lng + P1.Lng) * 0.5, I, J);
 				if (!InBuildRing(I, J))
 				{
+					++RoadPointsOutsideRing;
 					if (bDrivable && Lane.Num() >= 2)
 					{
 						TrafficCandidates.Add(MoveTemp(Lane));
@@ -856,7 +903,11 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					ElevationAt(P1.Lat, P1.Lng) * 100.f + RoadZ);
 				const FVector Delta = B - A;
 				const float Length = Delta.Size2D();
-				if (Length < 100.f) continue;
+				if (Length < 100.f)
+				{
+					++RoadTooShort;
+					continue;
+				}
 
 				const FVector Mid = (A + B) * 0.5f;
 				const float Yaw = FMath::RadiansToDegrees(
@@ -875,6 +926,14 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const FTransform Transform(SegmentRot, Mid, RoadScale);
 				Roads->AddInstance(Transform);
 				++RoadSegments;
+				if (RoadSegments == 1)
+				{
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Strade] primo segmento hw=%s mid=(%.0f,%.0f,%.0f) "
+							"lunghezza=%.0f larghezza=%.1f scala=(%.2f,%.2f,%.2f)"),
+						*Road.Highway, Mid.X, Mid.Y, Mid.Z, Length, Width,
+						RoadScale.X, RoadScale.Y, RoadScale.Z));
+				}
 
 				// Marciapiedi: due lastre chiare ai lati della carreggiata.
 				// Solo strade carrabili larghe e segmenti non minuscoli, per
@@ -1106,6 +1165,15 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			++TreeCount;
 		}
 	}
+
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Strade] risultato: segmenti=%d istanze=%d marciapiedi=%d linee=%d "
+			"scartatiCorti=%d puntiFuoriAnello=%d mesh=%s mat=%s"),
+		RoadSegments, Roads->GetInstanceCount(),
+		Sidewalks->GetInstanceCount(), RoadLines->GetInstanceCount(),
+		RoadTooShort, RoadPointsOutsideRing,
+		Roads->GetStaticMesh() ? TEXT("ok") : TEXT("NULL"),
+		RoadMaterial ? TEXT("ok") : TEXT("NULL")));
 
 	SeedTraffic(TrafficCandidates);
 

@@ -463,15 +463,16 @@ tecnica** del gioco. Il mandato, il codice e la documentazione parlano solo di
   `./gradlew :app:assembleRelease -PkeystorePropsFile=keystore.properties`
   (i percorsi del keystore sono risolti rispetto alla radice del repo).
 - **Solo app Android**: `./gradlew :app:assembleRelease -PkeystorePropsFile=keystore.properties`.
-- **Deliverable APK (regola fissa)**: nella cartella
-  `app/build/outputs/apk/release/` devono restare **solo due APK**:
-  `Huntix-app-release.apk` (app completa, Unreal **Shipping**, per
-  distribuzione/prestazioni) e `Huntix-app-development.apk` (app completa, Unreal
-  **Development**, con log, solo per diagnosi). Ogni altro APK (output grezzo
-  `app-release.apk`, standalone del motore, `AFS_*`, basi non firmate, duplicati
-  in `/root/huntix-builds/...`) non è un deliverable e va eliminato.
-  `build-unreal.sh` crea/aggiorna il deliverable della configurazione corrente e
-  ripulisce automaticamente la cartella release.
+- **Deliverable APK (regola fissa)**: dopo ogni modifica Android/Unreal da
+  provare su device vanno generati **sempre entrambi** gli APK completi
+  integrati (non uno solo): `Huntix-app-release.apk` (app completa, Unreal
+  **Shipping**, per distribuzione/prestazioni) e `Huntix-app-development.apk`
+  (app completa, Unreal **Development**, con log, solo per diagnosi). Nella
+  cartella `app/build/outputs/apk/release/` devono restare **solo questi due**.
+  Ogni altro APK (output grezzo `app-release.apk`, standalone del motore,
+  `AFS_*`, basi non firmate, duplicati in `/root/huntix-builds/...`) non è un
+  deliverable e va eliminato. `build-unreal.sh` genera/aggiorna entrambi i
+  deliverable e ripulisce automaticamente la cartella release.
 - **Verifica minima prima di dichiarare finito un lavoro**: editor Unreal
   compila; app Android compila; il tile server risponde
   (`/api/tiles/ping`, `/<chiave>/geo` con `ver` corrente); su dispositivo reale

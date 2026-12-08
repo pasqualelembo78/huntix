@@ -216,6 +216,17 @@ object OsmClient {
                         val responseBody = response.body?.string()
                         response.close()
                         if (!responseBody.isNullOrEmpty()) {
+                            val trimmed = responseBody.removePrefix("\uFEFF").trimStart()
+                            val looksJson = trimmed.startsWith("{") || trimmed.startsWith("[")
+                            val looksHtml = trimmed.startsWith("<") || trimmed.startsWith("<!")
+                            if (!looksJson || looksHtml) {
+                                AppLog.w(TAG, "downloadWithMirrors: risposta non-JSON da $mirror (len=${responseBody.length}): ${responseBody.take(200)}")
+                                // tratta come failure e prova prossimo mirror/attempt
+                                if (attempt == MIRROR_RETRY_ATTEMPTS) {
+                                    mirrorFailures[mirror] = System.currentTimeMillis()
+                                }
+                                continue
+                            }
                             mirrorFailures.remove(mirror)
                             AppLog.d(TAG, "downloadWithMirrors: SUCCESS from $mirror (${responseBody.length} chars)")
                             return responseBody
@@ -554,6 +565,10 @@ out skel qt;
         south: Double, north: Double,
         west: Double, east: Double
     ): OsmData {
+        val trimmed = json.removePrefix("\uFEFF").trimStart()
+        if (!(trimmed.startsWith("{"))) {
+            throw IllegalArgumentException("Overpass response non JSON (len=${json.length}): ${json.take(200)}")
+        }
         val root = JsonParser.parseString(json).asJsonObject
         val elements = root.getAsJsonArray("elements") ?: return OsmData()
 

@@ -491,7 +491,14 @@ object AppLog {
     fun unrealLogTail(context: Context, maxBytes: Int = 12000): String {
         val files = unrealLogFiles(context)
         if (files.isEmpty()) {
-            return "log motore Unreal NON trovato (cercato in files/ e Android/data)"
+            // La build Shipping non compila il logging del motore, quindi non
+            // crea mai Saved/Logs: NON e' un errore, e i percorsi sopra sono
+            // gia' quelli canonici UE (files/ e Android/data). Lo diciamo in
+            // chiaro per non far sembrare un guasto la sola assenza del file.
+            return "log motore Unreal non disponibile: nessun file *.log in files/ o Android/data.\n" +
+                "Nella build Shipping il logging del motore e' disattivato per prestazioni " +
+                "(Saved/Logs non viene scritto): per la coda del motore usare " +
+                "Huntix-app-development.apk. In questo log restano gli eventi HUNTIX."
         }
         val f = files.first()
         val out = StringBuilder()

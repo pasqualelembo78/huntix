@@ -456,9 +456,14 @@ try {
         quickRow2.addView(spacerH(dp(6)))
         quickRow2.addView(quickChip("\uD83C\uDFC6", "Classifica", "#FF3366") { startActivity(Intent(this, GamifiedLeaderboardActivity::class.java)) })
         quickRow2.addView(spacerH(dp(6)))
-        quickRow2.addView(quickChip("\uD83C\uDFD9\uFE0F", "Miacitta", "#7E57C2") {
+        val miacittaChip = quickChip("\uD83C\uDFD9\uFE0F", "Miacitta", "#7E57C2") {
             launchMiacittaWithLoading()
-        })
+        }
+        miacittaChip.setOnLongClickListener {
+            launchMiacittaDebugChooser()
+            true
+        }
+        quickRow2.addView(miacittaChip)
         quickRow2.addView(spacerH(dp(6)))
         quickRow2.addView(quickChip("\uD83D\uDCBE", "Offline", "#2E7D32") {
             startActivity(Intent(this, OfflinePacksActivity::class.java))
@@ -624,16 +629,45 @@ try {
         if (miacittaLoading) return
         miacittaLoading = true
 
-        // Scelta di spawn: citta' italiana o ultima posizione salvata su Google.
-        // Il GPS del dispositivo NON viene mai usato come posizione di partenza.
+        // Avvio standard (nuovo): niente selezione via.
+        // - Primo avvio: casa iniziale (camera da letto), coordinate fisse.
+        // - Avvii successivi: ultima posizione salvata.
+        val last = com.intelligame.huntix.bridge.WorldPosCloud.lastPosition(this)
+        val hasLast = com.intelligame.huntix.bridge.WorldPosCloud.hasLastPosition(this) && last != null
+        val (mode, name, lat, lng) = if (hasLast) {
+            Quad("last", "Ultima posizione", last!!.first, last.second)
+        } else {
+            // Casa iniziale: Via Silvio Pellico 53, Foggia (stanza/landmark).
+            Quad("home", "Casa iniziale", 41.45631, 15.53770)
+        }
+        // Persisti spawn per Bridge/GameActivity (leggono world_game_prefs).
+        getSharedPreferences("world_game_prefs", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putFloat("spawnLat", lat.toFloat())
+            .putFloat("spawnLng", lng.toFloat())
+            .apply()
+        runMiacittaPreload(mode, name, lat, lng)
+    }
+
+    /** Debug/admin: vecchio selettore spawn (non usato nell'avvio normale). */
+    private fun launchMiacittaDebugChooser() {
+        if (miacittaLoading) return
+        miacittaLoading = true
         com.intelligame.huntix.bridge.CitySpawnChooser.show(
             this,
             onChosen = { mode, name, lat, lng ->
+                getSharedPreferences("world_game_prefs", android.content.Context.MODE_PRIVATE)
+                    .edit()
+                    .putFloat("spawnLat", lat.toFloat())
+                    .putFloat("spawnLng", lng.toFloat())
+                    .apply()
                 runMiacittaPreload(mode, name, lat, lng)
             },
             onCanceled = { miacittaLoading = false }
         )
     }
+
+    private data class Quad(val mode: String, val name: String, val lat: Double, val lng: Double)
 
     /** Prima di lanciare l'Activity Unity di Miacitta scarica in background le
      * tile della ZONA 3x3 attorno alla posizione di spawn scelta, mostrando una

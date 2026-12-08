@@ -240,7 +240,8 @@ void AHuntixGameMode::SetupSceneLighting()
 			Sun->GetLightComponent()))
 		{
 			Comp->SetMobility(EComponentMobility::Movable);
-			Comp->SetIntensity(6.0f);
+			// LDR mobile senza auto-esposizione: oltre ~4 il terreno satura.
+			Comp->SetIntensity(4.5f);
 			Comp->SetLightColor(FLinearColor(1.0f, 0.96f, 0.88f));
 			Comp->bAtmosphereSunLight = false;
 			Comp->SetCastShadows(true);
@@ -256,7 +257,7 @@ void AHuntixGameMode::SetupSceneLighting()
 		if (USkyLightComponent* Comp = Sky->GetLightComponent())
 		{
 			Comp->SetMobility(EComponentMobility::Movable);
-			Comp->SetIntensity(1.6f);
+			Comp->SetIntensity(1.15f);
 			Comp->bLowerHemisphereIsBlack = false;
 			Comp->SetLightColor(FLinearColor(0.85f, 0.90f, 1.0f));
 			Comp->SourceType = ESkyLightSourceType::SLS_CapturedScene;
@@ -276,6 +277,15 @@ void AHuntixGameMode::HandleTilesReady()
 	SpawnStadiumEggs();
 	SpawnStarterHouse();
 	SpawnLandmarkBuilding();
+
+	// Riepilogo: se la casa non e' stata spawnata, qui si vede subito il flag.
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[GameMode] post-spawn: bStarterHouseSpawned=%d bStadiumEggsSpawned=%d "
+			"bLandmarkSpawned=%d bPendingStarterTeleport=%d"),
+		bStarterHouseSpawned ? 1 : 0,
+		bStadiumEggsSpawned ? 1 : 0,
+		bLandmarkSpawned ? 1 : 0,
+		bPendingStarterTeleport ? 1 : 0));
 
 	// Il world builder puo' finire dopo: riallinea quando il terreno ha collisione.
 	if (UWorld* World = GetWorld())
@@ -333,7 +343,10 @@ void AHuntixGameMode::AlignPlayerToTerrain()
 	HuntixGeo::ToGeo(Location / 100.0,
 		Tiles->GetRefLat(), Tiles->GetRefLng(), Lat, Lng);
 	const double GroundZ = Tiles->GetElevationAt(Lat, Lng) * 100.0;
-	const double TargetZ = GroundZ + 120.0;
+	// Centro capsula = terreno + half-height (88 cm) + piccolo clearance (2 cm).
+	// Il vecchio +120 metteva il pedone ~30 cm piu' alto del necessario e con
+	// la testa vicino alle architravi dei varchi.
+	const double TargetZ = GroundZ + 90.0;
 	if (FMath::Abs(Location.Z - TargetZ) > 50.0 || Location.Z < GroundZ + 80.0)
 	{
 		Location.Z = TargetZ;
@@ -403,34 +416,156 @@ void AHuntixGameMode::SpawnStadiumEggs()
 
 void AHuntixGameMode::SpawnStarterHouse()
 {
-	if (!bTeleportToStarterHouse || bStarterHouseSpawned) return;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[StarterHouse] SpawnStarterHouse entry bTeleportToStarterHouse=%d bStarterHouseSpawned=%d"),
+		bTeleportToStarterHouse ? 1 : 0, bStarterHouseSpawned ? 1 : 0));
+	if (!bTeleportToStarterHouse)
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[StarterHouse] salto spawn: bTeleportToStarterHouse=0"));
+		return;
+	}
+	if (bStarterHouseSpawned)
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[StarterHouse] salto spawn: gia' spawnata"));
+		return;
+	}
 
 	UWorld* World = GetWorld();
-	if (World == nullptr) return;
+	if (World == nullptr)
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[StarterHouse] salto spawn: World NULLO"));
+		return;
+	}
 	UGameInstance* GameInstance = GetGameInstance();
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Tiles == nullptr)
+	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[StarterHouse] Tiles NULLO: uso OriginLat/OriginLng e quota 0"));
+	}
 
 	const double RefLat = Tiles != nullptr ? Tiles->GetRefLat() : OriginLat;
 	const double RefLng = Tiles != nullptr ? Tiles->GetRefLng() : OriginLng;
 	// Casa sempre vicino al punto di partenza attuale (origine/ref), non hardcoded.
 	const double HouseLat = RefLat + 0.00018; // ~20m nord
 	const double HouseLng = RefLng + 0.00018; // ~15-20m est
-	const double GroundZ = Tiles != nullptr
+	// La villa e' 26 x 16 m: la quota va presa sul massimo del footprint (centro,
+	// 4 angoli e 4 punti a meta' bordo) + 20 cm, altrimenti su un pendio il
+	// terreno attraversa il piano terra.
+	double GroundZ = Tiles != nullptr
 		? Tiles->GetElevationAt(HouseLat, HouseLng) * 100.0
 		: 0.0;
+	if (Tiles != nullptr)
+	{
+		const double HalfX = 13.0; // 26 m / 2
+		const double HalfY = 8.0;  // 16 m / 2
+		const double Off[3] = { -1.0, 0.0, 1.0 };
+		GroundZ = -1.0e9;
+		for (int32 i = 0; i < 3; ++i)
+		{
+			for (int32 j = 0; j < 3; ++j)
+			{
+				double Lat = HouseLat;
+				double Lng = HouseLng;
+				HuntixGeo::ToGeo(FVector(Off[i] * HalfX, Off[j] * HalfY, 0.0),
+					HouseLat, HouseLng, Lat, Lng);
+				GroundZ = FMath::Max(GroundZ, Tiles->GetElevationAt(Lat, Lng) * 100.0);
+			}
+		}
+		GroundZ += 20.0;
+	}
 	const FVector Location = HuntixGeo::ToLocalUE(
 		HouseLat, HouseLng,
 		RefLat, RefLng, GroundZ);
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[StarterHouse] calcolo ref=%.6f,%.6f casa=%.6f,%.6f groundZ=%.1f "
+			"loc=(%.0f,%.0f,%.0f)"),
+		RefLat, RefLng, HouseLat, HouseLng, GroundZ,
+		Location.X, Location.Y, Location.Z));
 
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AHuntixStarterHouse* House = World->SpawnActor<AHuntixStarterHouse>(
-		AHuntixStarterHouse::StaticClass(), Location, FRotator(0.f, 0.f, 0.f), Params);
+	// Il kit va scelto PRIMA di FinishSpawning: BeginPlay (quindi Build) gira
+	// dentro FinishSpawning, quando la casa e' gia' in scena.
+	auto SpawnHouse = [World](const FVector& InLocation, EHuntixHouseKit Kit,
+		const FString& InLabel, bool bStarter) -> AHuntixStarterHouse*
+	{
+		const FTransform XForm(FRotator(0.f, 0.f, 0.f), InLocation);
+		AHuntixStarterHouse* Spawned = World->SpawnActorDeferred<AHuntixStarterHouse>(
+			AHuntixStarterHouse::StaticClass(), XForm, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (Spawned == nullptr)
+		{
+			return nullptr;
+		}
+		Spawned->SetHouseKit(Kit, InLabel);
+		Spawned->SetStarterHome(bStarter);
+		Spawned->FinishSpawning(XForm);
+		return Spawned;
+	};
+
+	AHuntixStarterHouse* House = SpawnHouse(Location, EHuntixHouseKit::CozyHome,
+		TEXT("CASA HUNTIX"), true);
 	if (House == nullptr)
 	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[StarterHouse] spawn FALLITO: SpawnActorDeferred ha restituito NULL"));
 		UE_LOG(LogHuntix, Warning, TEXT("[StarterHouse] spawn fallito"));
 		return;
+	}
+
+	// SpawnActor in gameplay esegue subito BeginPlay(): se i flag qui sotto
+	// sono a 0 la casa esiste ma non e' stata costruita (asset mancanti).
+	FVector BoundsOrigin = FVector::ZeroVector;
+	FVector BoundsExtent = FVector::ZeroVector;
+	House->GetActorBounds(false, BoundsOrigin, BoundsExtent);
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[StarterHouse] attore spawned hidden=%d built=%d collision=%d "
+			"boundsOrigin=(%.0f,%.0f,%.0f) boundsExtent=(%.0f,%.0f,%.0f)"),
+		House->IsHidden() ? 1 : 0,
+		House->IsBuilt() ? 1 : 0,
+		House->GetActorEnableCollision() ? 1 : 0,
+		BoundsOrigin.X, BoundsOrigin.Y, BoundsOrigin.Z,
+		BoundsExtent.X, BoundsExtent.Y, BoundsExtent.Z));
+
+	// ── Vicinato: una casa per kit (Quaternius, Kenney, Loafbrr) ────────────
+	// A piedi dalla casa home, su lati diversi, ognuna con la propria etichetta.
+	struct FNeighborSpec
+	{
+		EHuntixHouseKit Kit;
+		const TCHAR* Label;
+		FVector Offset; // cm: X = est, Y = nord, relativo alla casa home
+	};
+	const FNeighborSpec Neighbors[] = {
+		{ EHuntixHouseKit::Quaternius, TEXT("VICINO QUATERNIUS"), FVector(2600.f, 0.f, 0.f) },
+		{ EHuntixHouseKit::Kenney,     TEXT("VICINO KENNEY"),     FVector(-2600.f, 0.f, 0.f) },
+		{ EHuntixHouseKit::Loafbrr,    TEXT("VICINO LOAFBRR"),    FVector(0.f, 1900.f, 0.f) },
+	};
+	for (const FNeighborSpec& Spec : Neighbors)
+	{
+		// Ogni vicino poggia sulla quota DEM del SUO punto (non su quella home).
+		double NLat = HouseLat;
+		double NLng = HouseLng;
+		HuntixGeo::ToGeo(FVector(Spec.Offset.X / 100.0, Spec.Offset.Y / 100.0, 0.0),
+			HouseLat, HouseLng, NLat, NLng);
+		const double NGroundZ = Tiles != nullptr
+			? Tiles->GetElevationAt(NLat, NLng) * 100.0 : GroundZ;
+		const FVector NLocation = Location + FVector(Spec.Offset.X, Spec.Offset.Y,
+			NGroundZ - GroundZ);
+		AHuntixStarterHouse* Neighbor = SpawnHouse(NLocation, Spec.Kit, Spec.Label, false);
+		if (Neighbor == nullptr)
+		{
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[StarterHouse] vicino %s NON spawnato"), Spec.Label));
+			continue;
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[StarterHouse] vicino %s kit=%d loc=(%.0f,%.0f,%.0f) groundZ=%.1f "
+				"mesh=%d mancanti=%d"),
+			Spec.Label, static_cast<int32>(Spec.Kit),
+			NLocation.X, NLocation.Y, NLocation.Z, NGroundZ,
+			Neighbor->GetMeshCount(), Neighbor->GetMissingMeshCount()));
+		UE_LOG(LogHuntix, Log, TEXT("[StarterHouse] vicino %s a (%.0f,%.0f,%.0f) mesh=%d"),
+			Spec.Label, NLocation.X, NLocation.Y, NLocation.Z, Neighbor->GetMeshCount());
 	}
 
 	bStarterHouseSpawned = true;
@@ -443,33 +578,74 @@ void AHuntixGameMode::SpawnStarterHouse()
 		TEXT("[StarterHouse] spawn ok loc=(%.0f,%.0f,%.0f) player=(%.0f,%.0f,%.0f)"),
 		Location.X, Location.Y, Location.Z,
 		StarterHouseSpawnPoint.X, StarterHouseSpawnPoint.Y, StarterHouseSpawnPoint.Z));
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[StarterHouse] bPendingStarterTeleport=%d bPendingLandmarkTeleport=%d"),
+		bPendingStarterTeleport ? 1 : 0, bPendingLandmarkTeleport ? 1 : 0));
 
 	TeleportPlayerToStarterHouse();
 }
 
 void AHuntixGameMode::TeleportPlayerToStarterHouse()
 {
-	if (!bPendingStarterTeleport) return;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[StarterHouse] TeleportPlayerToStarterHouse entry pending=%d attempts=%d "
+			"spawnPoint=(%.0f,%.0f,%.0f)"),
+		bPendingStarterTeleport ? 1 : 0, StarterTeleportAttempts,
+		StarterHouseSpawnPoint.X, StarterHouseSpawnPoint.Y, StarterHouseSpawnPoint.Z));
+	if (!bPendingStarterTeleport)
+	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[StarterHouse] teleport saltato: nessun teleport in attesa"));
+		return;
+	}
 	UWorld* World = GetWorld();
-	if (World == nullptr) return;
+	if (World == nullptr)
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[StarterHouse] teleport: World NULLO"));
+		return;
+	}
 	APlayerController* PC = World->GetFirstPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	if (Pawn == nullptr)
 	{
+		++StarterTeleportAttempts;
+		// Loggo solo i primi tentativi: se il pawn non arriva mai non voglio
+		// inondare il log ogni 0.25s.
+		if (StarterTeleportAttempts <= 40)
+		{
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[StarterHouse] pawn NULLO, riprovo tra 0.25s (tentativo %d)"),
+				StarterTeleportAttempts));
+		}
 		FTimerHandle Tmp;
 		World->GetTimerManager().SetTimer(Tmp, [this]() { TeleportPlayerToStarterHouse(); }, 0.25f, false);
 		return;
 	}
-	Pawn->TeleportTo(StarterHouseSpawnPoint, FRotator(0.f, 90.f, 0.f), false, true);
+	const bool bTeleported = Pawn->TeleportTo(
+		StarterHouseSpawnPoint, FRotator(0.f, 90.f, 0.f), false, true);
 	if (PC) PC->SetControlRotation(FRotator(0.f, 90.f, 0.f));
 	bPendingStarterTeleport = false;
 	bPendingLandmarkTeleport = false;
 	World->GetTimerManager().ClearTimer(LandmarkTeleportTimer);
+	bool bFlying = false;
 	if (UCharacterMovementComponent* Move = Pawn->FindComponentByClass<UCharacterMovementComponent>())
 	{
 		Move->StopMovementImmediately();
-		Move->SetMovementMode(MOVE_Walking);
+		// Locomozione reale del pedone: MOVE_Flying + gravita'/aggancio DEM
+		// gestiti da AHuntixCharacter (MOVE_Walking non funziona sul terreno
+		// ProceduralMesh e rompe il nostro modello verticale).
+		Move->SetMovementMode(MOVE_Flying);
+		Move->Velocity = FVector::ZeroVector;
+		bFlying = true;
 	}
+	const FVector FinalLoc = Pawn->GetActorLocation();
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[StarterHouse] teleport eseguito ok=%d pawnLoc=(%.0f,%.0f,%.0f) movimento=%s "
+			"attempts=%d"),
+		bTeleported ? 1 : 0,
+		FinalLoc.X, FinalLoc.Y, FinalLoc.Z,
+		bFlying ? TEXT("Flying") : TEXT("nessuna componente movimento"),
+		StarterTeleportAttempts));
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[StarterHouse] player teletrasportato (%.0f,%.0f,%.0f)"),
 		StarterHouseSpawnPoint.X, StarterHouseSpawnPoint.Y, StarterHouseSpawnPoint.Z));
@@ -477,10 +653,26 @@ void AHuntixGameMode::TeleportPlayerToStarterHouse()
 
 void AHuntixGameMode::SpawnLandmarkBuilding()
 {
-	if (!bSpawnLandmarkBuilding || bLandmarkSpawned) return;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Landmark] entry bSpawnLandmarkBuilding=%d bLandmarkSpawned=%d"),
+		bSpawnLandmarkBuilding ? 1 : 0, bLandmarkSpawned ? 1 : 0));
+	if (!bSpawnLandmarkBuilding)
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[Landmark] salto: bSpawnLandmarkBuilding=0"));
+		return;
+	}
+	if (bLandmarkSpawned)
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[Landmark] salto: gia' spawnato"));
+		return;
+	}
 
 	UWorld* World = GetWorld();
-	if (World == nullptr) return;
+	if (World == nullptr)
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[Landmark] salto: World NULLO"));
+		return;
+	}
 
 	UGameInstance* GameInstance = GetGameInstance();
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
@@ -499,8 +691,15 @@ void AHuntixGameMode::SpawnLandmarkBuilding()
 			111320.0 * FMath::Cos(FMath::DegreesToRadians(RefLat));
 		const double DistanceM = FMath::Sqrt(DLat * DLat + DLng * DLng);
 		const bool bFirstGame = (Tiles != nullptr) ? Tiles->IsFirstGame() : true;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Landmark] distanza=%.0f m firstGame=%d bTeleportToLandmark=%d "
+				"bTeleportToStarterHouse=%d bStarterHouseSpawned=%d"),
+			DistanceM, bFirstGame ? 1 : 0, bTeleportToLandmark ? 1 : 0,
+			bTeleportToStarterHouse ? 1 : 0, bStarterHouseSpawned ? 1 : 0));
 		if (DistanceM > 3000.0)
 		{
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Landmark] salto spawn: distanza %.0f m > 3000 m"), DistanceM));
 			UE_LOG(LogHuntix, Log,
 				TEXT("Landmark Foggia saltato: spawn a %.0f m dall'edificio (firstGame=%d)."),
 				DistanceM, bFirstGame ? 1 : 0);
@@ -522,6 +721,9 @@ void AHuntixGameMode::SpawnLandmarkBuilding()
 			// Troppo lontano per il teleport davanti alla porta: l'edificio
 			// resta visitabile camminando, ma non si sposta il pedone.
 			bTeleportToLandmark = false;
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Landmark] distanza %.0f m > 1200 m: teleport al landmark disattivato"),
+				DistanceM));
 		}
 	}
 	const double GroundZ = Tiles != nullptr
@@ -539,6 +741,8 @@ void AHuntixGameMode::SpawnLandmarkBuilding()
 		Location, FRotator::ZeroRotator, Params);
 	if (Building == nullptr)
 	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[Landmark] spawn FALLITO: SpawnActor ha restituito NULL"));
 		UE_LOG(LogHuntix, Warning,
 			TEXT("Spawn edificio entrabile fallito a (%.5f, %.5f)."),
 			LandmarkLat, LandmarkLng);
@@ -594,6 +798,12 @@ void AHuntixGameMode::SpawnLandmarkBuilding()
 	// Primo avvio: dentro la camera da letto. Avvio successivo: ultima posizione salvata.
 	// Se la casa starter e' attiva, gestisce lei lo spawn.
 	bPendingLandmarkTeleport = bTeleportToLandmark && !bTeleportToStarterHouse && !bStarterHouseSpawned;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Landmark] teleport soppresso=%d (bTeleportToLandmark=%d "
+			"bTeleportToStarterHouse=%d bStarterHouseSpawned=%d) pending=%d"),
+		(!bPendingLandmarkTeleport && bTeleportToLandmark) ? 1 : 0,
+		bTeleportToLandmark ? 1 : 0, bTeleportToStarterHouse ? 1 : 0,
+		bStarterHouseSpawned ? 1 : 0, bPendingLandmarkTeleport ? 1 : 0));
 	if (bPendingLandmarkTeleport)
 	{
 		TeleportPlayerToLandmark();

@@ -152,6 +152,10 @@ class CityLoadingOverlay(private val activity: Activity) {
         }
     }
 
+    /** True solo se la view dell'overlay e' davvero agganciata alla Activity.
+     *  Va letto dal thread UI (il watchdog lo fa). */
+    fun isShowing(): Boolean = root != null
+
     /** Rimuove l'overlay (CityReady, "Salta attesa" o timeout). */
     fun dismiss() = dismiss("richiesta")
 

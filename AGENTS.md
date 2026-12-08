@@ -58,21 +58,20 @@
   `--app` per l'app integrata, `--install` per il device, `--shipping`,
   `--no-build`, `--package`). `build-unreal.sh` non chiede dell'aggiornamento
   mappa: per quello usare `aggiorna_mappa.sh` e `POST /api/tiles/cache/clear`.
-  **Regola fissa: generare sempre l'APK completo e integrato** dopo ogni modifica
-  Android/Unreal da provare su device: `./build-unreal.sh --app` (oppure
-  `--package --app --skip-install` se i contenuti Unreal sono già cotti e non c'è
-  device collegato) e riportare SHA-256 e versione. Nella cartella
-  `app/build/outputs/apk/release/` devono restare **solo due deliverable**:
-  `Huntix-app-release.apk` (app completa, Unreal **Shipping**, per
-  distribuzione/prestazioni) e `Huntix-app-development.apk` (app completa, Unreal
-  **Development**, con log, solo per diagnosi). Qualsiasi altro APK (output grezzo
-  `app-release.apk`, standalone del motore, `AFS_*`, basi non firmate, duplicati
-  in `/root/huntix-builds/...`) va eliminato: non è un deliverable.
-  `build-unreal.sh` crea/aggiorna automaticamente il deliverable della
-  configurazione corrente e rimuove gli altri APK dalla cartella release. Non
-  basta la sola compilazione (`Build.sh Huntix Android Development` o
-  `:app:compileDebugJavaWithJavac`) e non va consegnato il solo APK standalone
-  del motore: serve sempre l'APK dell'app completa.
+  **Regola fissa: generare sempre ENTRAMBI gli APK completi e integrati** dopo
+  ogni modifica Android/Unreal da provare su device:
+  `Huntix-app-release.apk` (Unreal **Shipping**, distribuzione/prestazioni) e
+  `Huntix-app-development.apk` (Unreal **Development**, con log, solo diagnosi).
+  Comando: `./build-unreal.sh --app --both` (oppure `--package --app --both
+  --skip-install` se i contenuti Unreal sono già cotti e non c'è device
+  collegato). Riportare SHA-256 e versione di entrambi. Nella cartella
+  `app/build/outputs/apk/release/` devono restare **solo questi due deliverable**.
+  Qualsiasi altro APK (output grezzo `app-release.apk`, standalone del motore,
+  `AFS_*`, basi non firmate, duplicati in `/root/huntix-builds/...`) va eliminato:
+  non è un deliverable. `build-unreal.sh` genera/aggiorna entrambi e ripulisce la
+  cartella release. Non basta la sola compilazione (`Build.sh Huntix Android
+  Development` o `:app:compileDebugJavaWithJavac`) e non va consegnato il solo
+  APK standalone del motore: serve sempre l'APK dell'app completa.
 - **"aggiorna nazione <slug>"** (anche "aggiorna il paese <slug>", es. germania,
   francia, spagna, austria, portogallo, usa...) → esegui l'autopilota
   `nohup ./mondo_tile.sh <slug> > /tmp/mondo_tile.log 2>&1 &`. In un colpo solo:

@@ -2878,23 +2878,47 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 				@Override public void run()
 				{
 					String surface = "SurfaceView=null";
+					boolean holderValid = false;
 					try
 					{
 						if (MySurfaceView != null)
 						{
+							android.view.SurfaceHolder h = MySurfaceView.getHolder();
+							android.view.Surface sf = (h != null) ? h.getSurface() : null;
+							holderValid = (sf != null && sf.isValid());
 							surface = "SurfaceView attached=" + MySurfaceView.isAttachedToWindow()
 								+ " shown=" + MySurfaceView.isShown()
-								+ " valid=" + MySurfaceView.getHolder().getSurface().isValid()
-								+ " frame=" + MySurfaceView.getHolder().getSurfaceFrame();
+								+ " valid=" + holderValid
+								+ " frame=" + (h != null ? h.getSurfaceFrame() : null);
 						}
 					}
 					catch (Throwable t) { surface = "SurfaceView errore: " + t; }
+					String windowInfo = "window=?";
+					boolean windowOk = false;
+					try
+					{
+						android.view.Window w = getWindow();
+						android.view.View dv = (w != null) ? w.getDecorView() : null;
+						windowOk = (dv != null && dv.isAttachedToWindow() && dv.isShown());
+						windowInfo = "window attached=" + (dv != null && dv.isAttachedToWindow())
+							+ " shown=" + (dv != null && dv.isShown())
+							+ " w=" + (dv != null ? dv.getWidth() : 0)
+							+ " h=" + (dv != null ? dv.getHeight() : 0);
+					}
+					catch (Throwable t) { windowInfo = "window errore: " + t; }
+					// Architettura reale: con bUseSurfaceView=false il rendering usa la
+					// surface nativa della NativeActivity (window/decorView), non
+					// necessariamente MySurfaceView. Il watchdog deve controllare la
+					// superficie effettivamente attiva, senza falsi allarmi.
+					String surfacePath = bUseSurfaceView ? "SurfaceView" : "native/window";
+					boolean renderOk = bUseSurfaceView ? holderValid : windowOk;
 
 					com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
 						"watchdog " + (delay / 1000) + "s: InitCompletedOK=" + InitCompletedOK
-						+ " overlay=" + (cityLoadingOverlay != null)
+						+ " overlay=" + (cityLoadingOverlay != null && cityLoadingOverlay.isShowing())
 						+ " focus=" + hasWindowFocus()
-						+ " " + surface);
+						+ " surfacePath=" + surfacePath + " renderOk=" + renderOk
+						+ " " + surface + " " + windowInfo);
 
 					new Thread(new Runnable()
 					{

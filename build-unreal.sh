@@ -15,6 +15,7 @@
 #   ./build-unreal.sh --auto           # build completa senza prompt, nessuna installazione
 #   ./build-unreal.sh --install        # build completa + installazione su device
 #   ./build-unreal.sh --package        # solo stage+package (contenuti gia' cotti)
+#   ./build-unreal.sh --build          # solo rebuild C++ + package (contenuti gia' cotti)
 #   ./build-unreal.sh --no-build       # cook incrementale + package (niente C++)
 #   ./build-unreal.sh --development    # clientconfig Development (default Shipping)
 #   ./build-unreal.sh --shipping       # clientconfig Shipping (default)
@@ -54,6 +55,7 @@ HUNTIX_INSTALL="${HUNTIX_INSTALL:-0}"
 SIGN_MODE="release"
 SKIP_BACKEND="${SKIP_BACKEND:-0}"
 APP_BUILD="${HUNTIX_APP_BUILD:-0}"
+BOTH="${HUNTIX_BOTH:-0}"
 [ -n "${HUNTIX_INSTALL+x}" ] && BUILD_MODE_EXPLICIT=1
 [ "${SKIP_INSTALL:-0}" = "1" ] && BUILD_MODE_EXPLICIT=1
 CONFIG="${HUNTIX_CONFIG:-Shipping}"
@@ -64,15 +66,47 @@ for arg in "$@"; do
         --install)      HUNTIX_INSTALL=1; BUILD_MODE_EXPLICIT=1 ;;
         --skip-install) HUNTIX_INSTALL=0; BUILD_MODE_EXPLICIT=1 ;;
         --package)      MODE="package"; BUILD_MODE_EXPLICIT=1 ;;
+        --build)        MODE="buildonly"; BUILD_MODE_EXPLICIT=1 ;;
         --no-build)     MODE="cook"; BUILD_MODE_EXPLICIT=1 ;;
         --shipping)     CONFIG="Shipping" ;;
         --development)  CONFIG="Development" ;;
         --debug-sign)   SIGN_MODE="debug" ;;
         --skip-backend) SKIP_BACKEND=1 ;;
         --app)          APP_BUILD=1 ;;
+        --both)         BOTH=1; APP_BUILD=1 ;;
         *) echo ">> [args] argomento ignorato: $arg" ;;
     esac
 done
+
+# --both: genera sempre entrambi i deliverable (Shipping + Development).
+# Riesegue questo script due volte (Shipping poi Development), poi esce.
+# Il secondo pass usa --build (rebuild C++ + package, riusando il cook fatto dal
+# primo pass): NON basta --package, che salta la compilazione e lascerebbe in
+# piedi il vecchio binario Development (era il bug del binario stantio).
+if [ "$BOTH" = "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
+    export HUNTIX_BOTH_RUNNING=1
+    COMMON_ARGS=(--app --skip-backend)
+    [ "$MODE" = "package" ] && COMMON_ARGS+=(--package)
+    [ "$MODE" = "cook" ] && COMMON_ARGS+=(--no-build)
+    [ "$HUNTIX_INSTALL" = "0" ] && COMMON_ARGS+=(--skip-install)
+    [ "$HUNTIX_INSTALL" = "1" ] && COMMON_ARGS+=(--install)
+    [ "$SIGN_MODE" = "debug" ] && COMMON_ARGS+=(--debug-sign)
+    echo "============================================================"
+    echo " Build ENTRAMBI i deliverable (Shipping + Development)"
+    echo "============================================================"
+    "$0" --shipping "${COMMON_ARGS[@]}"
+    # Secondo pass: Development. Il contenuto e' gia' cotto dal primo pass,
+    # quindi salta il cook ma RICOMPILA sempre il motore per la config
+    # Development (--build = -build -skipcook).
+    SECOND_COMMON=(--app --skip-backend --build)
+    [ "$HUNTIX_INSTALL" = "0" ] && SECOND_COMMON+=(--skip-install)
+    [ "$HUNTIX_INSTALL" = "1" ] && SECOND_COMMON+=(--install)
+    [ "$SIGN_MODE" = "debug" ] && SECOND_COMMON+=(--debug-sign)
+    "$0" --development "${SECOND_COMMON[@]}"
+    echo ">> Entrambi i deliverable pronti in $ROOT_DIR/app/build/outputs/apk/release/"
+    ls -lh "$ROOT_DIR/app/build/outputs/apk/release/"Huntix-app-*.apk 2>/dev/null || true
+    exit 0
+fi
 
 if [ "$BUILD_MODE_EXPLICIT" = "0" ]; then
     if [ -t 0 ]; then
@@ -279,6 +313,10 @@ if [ "$MODE" = "package" ] && [ ! -d "$UNREAL_DIR/Saved/Cooked/$COOK_PLATFORM" ]
     echo ">> Nessun contenuto cotto disponibile: passo a cook incrementale."
     MODE="cook"
 fi
+if [ "$MODE" = "buildonly" ] && [ ! -d "$UNREAL_DIR/Saved/Cooked/$COOK_PLATFORM" ] && [ ! -d "$UNREAL_DIR/Saved/Cooked/Android" ]; then
+    echo ">> Nessun contenuto cotto disponibile: passo a build+cook completo."
+    MODE="full"
+fi
 LOG_DIR="${HUNTIX_LOG_DIR:-$ROOT_DIR/log}"
 mkdir -p "$LOG_DIR" 2>/dev/null || LOG_DIR="/tmp"
 LOG="$LOG_DIR/build-unreal-$(date +%Y%m%d-%H%M%S).log"
@@ -287,6 +325,8 @@ UAT_ARGS=(BuildCookRun "-project=$PROJECT_FILE" -platform=Android "-cookflavor=$
 case "$MODE" in
     full)    UAT_ARGS+=(-build -cook) ;;
     cook)    UAT_ARGS+=(-cook) ;;
+    buildonly) echo ">> Modalita' build: ricompilo il motore e riuso i contenuti gia' cotti."
+             UAT_ARGS+=(-build -skipcook) ;;
     package) echo ">> Modalita' package: uso i contenuti gia' cotti."
              UAT_ARGS+=(-skipcook) ;;
 esac
@@ -420,6 +460,16 @@ if [ "$APP_BUILD" = "1" ]; then
         exit 1
     fi
 
+    # Gradle assembleRelease puo' pulire la cartella release: preserva l'altro
+    # deliverable (Shipping/Development) cosi' alla fine restano entrambi.
+    OUT_DIR="$ROOT_DIR/app/build/outputs/apk/release"
+    DELIVERABLE_BACKUP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/huntix-apk-keep.XXXXXX")"
+    for keep in Huntix-app-release.apk Huntix-app-development.apk; do
+        if [ -f "$OUT_DIR/$keep" ]; then
+            cp -f "$OUT_DIR/$keep" "$DELIVERABLE_BACKUP/$keep"
+        fi
+    done
+
     echo ">> App integrata: ./gradlew app:assembleRelease (puo' richiedere 10+ min)..."
     ./gradlew --console=auto app:assembleRelease \
         -PkeystorePropsFile="$PROPS_FILE" \
@@ -437,12 +487,19 @@ if [ "$APP_BUILD" = "1" ]; then
     fi
     # Deliverable: nella cartella release devono restare solo i due APK
     # dell'app completa (Shipping e Development), con nomi fissi.
-    OUT_DIR="$ROOT_DIR/app/build/outputs/apk/release"
     case "$CONFIG" in
         Development) DELIVERABLE="$OUT_DIR/Huntix-app-development.apk" ;;
         *)           DELIVERABLE="$OUT_DIR/Huntix-app-release.apk" ;;
     esac
     cp -f "$APP_APK" "$DELIVERABLE"
+    # Ripristina l'altro deliverable preservato prima del clean di Gradle.
+    for keep in Huntix-app-release.apk Huntix-app-development.apk; do
+        if [ ! -f "$OUT_DIR/$keep" ] && [ -f "$DELIVERABLE_BACKUP/$keep" ]; then
+            cp -f "$DELIVERABLE_BACKUP/$keep" "$OUT_DIR/$keep"
+            echo ">> Ripristinato deliverable esistente: $keep"
+        fi
+    done
+    rm -rf "$DELIVERABLE_BACKUP"
     find "$OUT_DIR" -maxdepth 1 -type f -name '*.apk' \
         ! -name 'Huntix-app-release.apk' ! -name 'Huntix-app-development.apk' -delete
     find "$OUT_DIR" -maxdepth 1 -type f -name 'output-metadata.json' -delete

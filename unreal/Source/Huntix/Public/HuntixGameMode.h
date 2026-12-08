@@ -66,4 +66,6 @@ private:
 	FTimerHandle LandmarkTeleportTimer;
 	FVector StarterHouseSpawnPoint = FVector::ZeroVector;
 	bool bPendingStarterTeleport = false;
+	/** Tentativi di teleport alla casa in attesa che il pawn esista (diagnostica). */
+	int32 StarterTeleportAttempts = 0;
 };

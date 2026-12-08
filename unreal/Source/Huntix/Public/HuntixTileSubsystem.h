@@ -77,6 +77,9 @@ public:
 	double GetRefLat() const { return RefLat; }
 	double GetRefLng() const { return RefLng; }
 
+	/** True al primo avvio senza posizione salvata (spawn casa iniziale). */
+	bool IsFirstGame() const { return bFirstGame; }
+
 private:
 	void RequestTile(const FString& Key, int32 BatchId);
 	void OnTileReady(const FString& Key, const FString& Json,
@@ -101,6 +104,7 @@ private:
 	int32 EggsRegisteredThisBatch = 0;
 	int64 TotalBytes = 0;
 	bool bCityReadySent = false;
+	bool bFirstGame = false;
 	double LastPlayerReportTime = -1000.0;
 	FVector LastPlayerReportLocation = FVector::ZeroVector;
 	TArray<FString> LoadedTiles;

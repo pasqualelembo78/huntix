@@ -191,6 +191,9 @@ void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 	EggsRegisteredThisBatch = 0;
 	PendingTiles = ExpectedTiles = Keys.Num();
 	bCityReadySent = false;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Tile] LoadArea start lat=%.6f lng=%.6f radius=%d keys=%d ref=%.6f,%.6f"),
+		Lat, Lng, RadiusTiles, Keys.Num(), RefLat, RefLng));
 	LastPlayerReportTime = -1000.0;
 	LastPlayerReportLocation = FVector::ZeroVector;
 	ReportProgress(TEXT("Mappa"), 0, TEXT("Tile OSM"));
@@ -228,8 +231,12 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId)
 			if (!bSuccess || !Response.IsValid() ||
 				Response->GetResponseCode() != 200)
 			{
+				const int32 Code = Response.IsValid() ? Response->GetResponseCode() : -1;
 				UE_LOG(LogHuntix, Warning,
 					TEXT("Tile %s non scaricata: la tratta come vuota."), *Key);
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Tile] DOWNLOAD FAIL key=%s success=%d http=%d pending=%d"),
+					*Key, bSuccess ? 1 : 0, Code, PendingTiles - 1));
 				--PendingTiles;
 				ReportProgress(TEXT("Mappa"),
 					FMath::Clamp((ExpectedTiles - PendingTiles) * 40 /
@@ -259,12 +266,19 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 	TotalBytes += Bytes;
 
 	FHuntixTileGeo Geo;
-	if (ParseGeo(Json, Geo) && Geo.Key.IsEmpty()) Geo.Key = Key;
+	const bool bParsed = ParseGeo(Json, Geo);
+	if (bParsed && Geo.Key.IsEmpty()) Geo.Key = Key;
 	if (Geo.IsValid())
 	{
 		LoadedTiles.Add(Key);
 		LoadedGeos.Add(Geo);
 		RegisterPoiEggs(Geo);
+	}
+	else
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Tile] geo invalida key=%s parsed=%d jsonBytes=%lld"),
+			*Key, bParsed ? 1 : 0, (long long)Bytes));
 	}
 
 	--PendingTiles;
@@ -284,15 +298,18 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 			? GameInstance->GetSubsystem<UHuntixChunkSubsystem>() : nullptr;
 		if (Chunks != nullptr) Chunks->RebuildFromTiles();
 
+		// Costruisci il mondo PRIMA di chiudere l'overlay Android. La build
+		// sincrona (strade/edifici/terreno, centinaia di ms) resta cosi' coperta
+		// dall'overlay di caricamento invece di produrre un hitch visibile.
+		OnTilesLoaded.Broadcast();
 		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[Tile] mappa pronta: %d geo validi, %d uova POI; invio CityReady"),
-			LoadedTiles.Num(), EggsRegisteredThisBatch));
+			TEXT("[Tile] mappa pronta: %d geo validi, %d uova POI, loadedGeos=%d, bytes=%lld; invio CityReady"),
+			LoadedTiles.Num(), EggsRegisteredThisBatch, LoadedGeos.Num(), (long long)TotalBytes));
 		SendPlayerPosition(CenterLat, CenterLng);
 		FHuntixAndroidBridge::SendToAndroid(TEXT("CityReady"), TEXT("{}"));
 		UE_LOG(LogHuntix, Log,
 			TEXT("Mappa Unreal pronta: %d tile, %d uova POI registrate."),
 			LoadedTiles.Num(), EggsRegisteredThisBatch);
-		OnTilesLoaded.Broadcast();
 	}
 }
 
@@ -584,6 +601,13 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 		if (Object->TryGetStringField(TEXT("tileCacheDir"), Dir) && !Dir.IsEmpty())
 		{
 			SetCacheDirectory(Dir);
+		}
+		bool bFirst = false;
+		if (Object->TryGetBoolField(TEXT("firstGame"), bFirst))
+		{
+			bFirstGame = bFirst;
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Tile] firstGame=%d"), bFirstGame ? 1 : 0));
 		}
 		return;
 	}
