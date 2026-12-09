@@ -689,6 +689,63 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	{
 		Best = BestStructural;
 	}
+	// Caso villa: il terrain mesh puo' stare SOPRA lo slab della casa (stessa XY).
+	// Se il miglior hit e' terreno/non-strutturale, cerca uno slab strutturale
+	// subito sotto (anche oltre MaxZ di passo, entro 250cm sotto i piedi).
+	if (Best != nullptr && BestStructural == nullptr)
+	{
+		const FString BestComp = Best->GetComponent() ? Best->GetComponent()->GetName() : FString();
+		const FString BestActor = Best->GetActor() ? Best->GetActor()->GetName() : FString();
+		const bool bBestIsTerrain = BestComp.Contains(TEXT("Terrain")) || BestActor.Contains(TEXT("WorldBuilder"));
+		if (bBestIsTerrain)
+		{
+			for (const FHitResult& Hit : Hits)
+			{
+				if (Hit.ImpactNormal.Z < 0.35f) continue;
+				if (Hit.ImpactPoint.Z > HeadZ) continue;
+				if (Hit.ImpactPoint.Z < FeetZNow - 250.f) continue;
+				if (!IsStructural(Hit)) continue;
+				if (Hit.ImpactPoint.Z > Best->ImpactPoint.Z + 2.f) continue;
+				if (BestStructural == nullptr || Hit.ImpactPoint.Z > BestStructural->ImpactPoint.Z)
+					BestStructural = &Hit;
+			}
+			if (BestStructural != nullptr)
+			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Floor] prefer slab under terrain terrainZ=%.0f slabZ=%.0f slab=%s/%s"),
+					Best->ImpactPoint.Z, BestStructural->ImpactPoint.Z,
+					BestStructural->GetActor() ? *BestStructural->GetActor()->GetName() : TEXT("null"),
+					BestStructural->GetComponent() ? *BestStructural->GetComponent()->GetName() : TEXT("null")));
+				Best = BestStructural;
+			}
+			else
+			{
+				TArray<FHitResult> Hits2;
+				FCollisionQueryParams P2(FName(TEXT("HuntixGroundTrace2")), false, this);
+				P2.AddIgnoredActor(Best->GetActor());
+				World->LineTraceMultiByChannel(Hits2, TraceStart, TraceEnd, ECC_WorldStatic, P2);
+				for (const FHitResult& Hit : Hits2)
+				{
+					if (Hit.ImpactNormal.Z < 0.35f) continue;
+					if (Hit.ImpactPoint.Z > HeadZ) continue;
+					if (Hit.ImpactPoint.Z < FeetZNow - 250.f) continue;
+					if (Hit.ImpactPoint.Z > FeetZNow + FMath::Max(0.f, MaxUp)) continue;
+					if (!IsStructural(Hit)) continue;
+					if (BestStructural == nullptr || Hit.ImpactPoint.Z > BestStructural->ImpactPoint.Z)
+						BestStructural = &Hit;
+				}
+				if (BestStructural != nullptr)
+				{
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] slab under terrain pass2 terrainZ=%.0f slabZ=%.0f slab=%s/%s"),
+						Best->ImpactPoint.Z, BestStructural->ImpactPoint.Z,
+						BestStructural->GetActor() ? *BestStructural->GetActor()->GetName() : TEXT("null"),
+						BestStructural->GetComponent() ? *BestStructural->GetComponent()->GetName() : TEXT("null")));
+					Best = BestStructural;
+				}
+			}
+		}
+	}
 	if (Best == nullptr)
 	{
 		// Diag throttled: spiega perche' nessun pavimento e' stato agganciato.
