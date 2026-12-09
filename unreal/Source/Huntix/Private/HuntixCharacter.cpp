@@ -685,6 +685,7 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 		}
 	}
 	// Preferisci pavimenti/slab/gradini rispetto ai top di mobili (tavoli ecc.).
+	FHitResult BestCopy;
 	if (BestStructural != nullptr)
 	{
 		Best = BestStructural;
@@ -736,6 +737,8 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 				}
 				if (BestStructural != nullptr)
 				{
+					BestCopy = *BestStructural; // copia: Hits2 esce dallo scope
+					BestStructural = &BestCopy;
 					FHuntixAndroidBridge::Diag(FString::Printf(
 						TEXT("[Floor] slab under terrain pass2 terrainZ=%.0f slabZ=%.0f slab=%s/%s"),
 						Best->ImpactPoint.Z, BestStructural->ImpactPoint.Z,

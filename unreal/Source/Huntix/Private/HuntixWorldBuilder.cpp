@@ -31,6 +31,31 @@ namespace
 {
 	constexpr float RoadZ = 5.f;
 	constexpr float RoadThickness = 0.2f;
+
+	/**
+	 * SAT (separating axis theorem) fra due rettangoli: A e' assi-allineato
+	 * (centro CA, semiassi HA), B e' ruotato di YawRad (centro CB, semiassi
+	 * HBx/HBy). Tutte le misure in METRI.
+	 *
+	 * Serve per lo sgombero della villa: il test sul solo centro lasciava
+	 * passare i blocchi OSM grandi, il cui cubo di collisione entrava in casa.
+	 */
+	bool FootprintsOverlap(const FVector2D& CA, const FVector2D& HA,
+		const FVector2D& CB, float HBx, float HBy, float YawRad)
+	{
+		const FVector2D UE(FMath::Cos(YawRad), FMath::Sin(YawRad));
+		const FVector2D UN(-FMath::Sin(YawRad), FMath::Cos(YawRad));
+		const FVector2D Axes[4] = { FVector2D(1.f, 0.f), FVector2D(0.f, 1.f), UE, UN };
+		const FVector2D D = CB - CA;
+		for (const FVector2D& Ax : Axes)
+		{
+			const float RA = HA.X * FMath::Abs(Ax.X) + HA.Y * FMath::Abs(Ax.Y);
+			const float RB = HBx * FMath::Abs(FVector2D::DotProduct(Ax, UE))
+				+ HBy * FMath::Abs(FVector2D::DotProduct(Ax, UN));
+			if (FMath::Abs(FVector2D::DotProduct(D, Ax)) > RA + RB) return false;
+		}
+		return true;
+	}
 }
 
 AHuntixWorldBuilder::AHuntixWorldBuilder()
@@ -843,6 +868,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	int32 ParkCount = 0;
 	int32 TreeCount = 0;
 	int32 LandmarkBuildingsSkipped = 0;
+	int32 StarterBuildingsSkipped = 0;
 	TArray<TArray<FVector>> TrafficCandidates;
 
 	// Fotografia dell'input strade: se stradeOSM=0 il problema e' nei dati
@@ -1032,14 +1058,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			const double LandmarkDistM = FMath::Sqrt(
 				LandmarkOffsetM.X * LandmarkOffsetM.X +
 				LandmarkOffsetM.Y * LandmarkOffsetM.Y);
-			const double StarterLat = Tiles->GetRefLat() + 0.00018;
-			const double StarterLng = Tiles->GetRefLng() + 0.00018;
-			const FVector StarterOffsetM = HuntixGeo::ToLocal(Lat, Lng,
-				StarterLat, StarterLng);
-			const double StarterDistM = FMath::Sqrt(
-				StarterOffsetM.X * StarterOffsetM.X + StarterOffsetM.Y * StarterOffsetM.Y);
-			if (LandmarkDistM < HuntixPlaces::LandmarkClearRadiusM ||
-				StarterDistM < HuntixPlaces::StarterHouseClearRadiusM)
+			if (LandmarkDistM < HuntixPlaces::LandmarkClearRadiusM)
 			{
 				++LandmarkBuildingsSkipped;
 				continue;
@@ -1058,6 +1077,49 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				? FMath::Clamp(Building.Depth, 3.f, 300.f) : BBoxDepth;
 			const float Yaw = FMath::Fmod(
 				180.f - Building.Rotation + 360.f, 360.f);
+
+			// ── Sgombero per IMPRONTA della villa e del vicinato ────────────
+			// Non basta il raggio dal centro: la villa e' 26 x 16 m e i blocchi
+			// OSM possono essere 28 x 24 m con il centro a 30-60 m, ma il loro
+			// cubo di collisione (nascosto) finisce DENTRO la casa. Era il
+			// motivo per cui il pawn "galleggiava" camminando sui tetti degli
+			// edifici cittadini invece che sul pavimento della villa.
+			const double StarterLat = Tiles->GetRefLat() + 0.00018;
+			const double StarterLng = Tiles->GetRefLng() + 0.00018;
+			const FVector BldOffsetM = HuntixGeo::ToLocal(Lat, Lng,
+				StarterLat, StarterLng);
+			const FVector2D BldCenter(static_cast<float>(BldOffsetM.X),
+				static_cast<float>(BldOffsetM.Y));
+			const float BldYawRad = FMath::DegreesToRadians(Yaw);
+			const float PadM = static_cast<float>(
+				HuntixPlaces::StarterHouseFootprintPadM);
+			bool bClippedByStarter = FootprintsOverlap(
+				FVector2D::ZeroVector,
+				FVector2D(
+					static_cast<float>(HuntixPlaces::StarterHouseHalfWidthM) + PadM,
+					static_cast<float>(HuntixPlaces::StarterHouseHalfDepthM) + PadM),
+				BldCenter, Width * 0.5f, Depth * 0.5f, BldYawRad);
+			if (!bClippedByStarter)
+			{
+				int32 NeighborCount = 0;
+				const HuntixPlaces::FStarterNeighborFootprint* Neighbors =
+					HuntixPlaces::StarterNeighborFootprints(NeighborCount);
+				for (int32 n = 0; n < NeighborCount && !bClippedByStarter; ++n)
+				{
+					bClippedByStarter = FootprintsOverlap(
+						FVector2D(static_cast<float>(Neighbors[n].OffsetXM),
+							static_cast<float>(Neighbors[n].OffsetYM)),
+						FVector2D(
+							static_cast<float>(Neighbors[n].HalfWidthM) + PadM,
+							static_cast<float>(Neighbors[n].HalfDepthM) + PadM),
+						BldCenter, Width * 0.5f, Depth * 0.5f, BldYawRad);
+				}
+			}
+			if (bClippedByStarter)
+			{
+				++StarterBuildingsSkipped;
+				continue;
+			}
 			const float Height = BuildingHeight(Building.Type, Building.Id, Building.Levels, Building.HeightMeters);
 			const float GroundZ = ElevationAt(Lat, Lng) * 100.f;
 
@@ -1193,17 +1255,18 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	}
 
 	UE_LOG(LogHuntix, Log,
-		TEXT("Mondo Unreal %s (raggio %d chunk, centro %d,%d): %d strade, %d edifici, %d tetti, %d parchi, %d alberi, %d sezioni terreno, %d OSM esclusi vicino landmark."),
+		TEXT("Mondo Unreal %s (raggio %d chunk, centro %d,%d): %d strade, %d edifici, %d tetti, %d parchi, %d alberi, %d sezioni terreno, %d OSM esclusi vicino landmark, %d esclusi nell'impronta villa."),
 		bWasBuilt ? TEXT("aggiornato") : TEXT("costruito"),
 		BuildRadiusChunks, CenterI, CenterJ,
 		RoadSegments, BuildingCount, RoofCount, ParkCount, TreeCount,
-		TerrainSectionCount, LandmarkBuildingsSkipped);
+		TerrainSectionCount, LandmarkBuildingsSkipped, StarterBuildingsSkipped);
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[WorldBuilder] %s radius=%d center=(%d,%d) roads=%d bld=%d parks=%d trees=%d terrainSections=%d geos=%d landmarkSkipped=%d"),
+		TEXT("[WorldBuilder] %s radius=%d center=(%d,%d) roads=%d bld=%d parks=%d trees=%d terrainSections=%d geos=%d landmarkSkipped=%d houseSkipped=%d"),
 		bWasBuilt ? TEXT("aggiornato") : TEXT("costruito"),
 		BuildRadiusChunks, CenterI, CenterJ,
 		RoadSegments, BuildingCount, ParkCount, TreeCount, TerrainSectionCount,
-		Tiles->GetLoadedGeos().Num(), LandmarkBuildingsSkipped));
+		Tiles->GetLoadedGeos().Num(), LandmarkBuildingsSkipped,
+		StarterBuildingsSkipped));
 
 	bBuilt = true;
 	LastRebuildTime = GetWorld() != nullptr
