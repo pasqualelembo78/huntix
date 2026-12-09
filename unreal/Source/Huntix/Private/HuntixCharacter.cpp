@@ -12,6 +12,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "HAL/PlatformTime.h"
+#include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -170,6 +172,15 @@ void AHuntixCharacter::BeginPlay()
 						}
 					}
 				}
+				const float SpawnFeetZ = Loc.Z - HalfHeight;
+				double PawnLat2 = RefLat, PawnLng2 = RefLng;
+				HuntixGeo::ToGeo(Loc / 100.0, RefLat, RefLng, PawnLat2, PawnLng2);
+				const double PawnGroundZ2 = Tiles->GetElevationAt(PawnLat2, PawnLng2) * 100.0;
+				const float DemCenterZ = static_cast<float>(PawnGroundZ2) + HalfHeight + GroundClearance;
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Character] BeginPlay floorProbe phys=%d floorZ=%.0f hit=%s feetZ=%.0f refDemZ=%.0f pawnDemZ=%.0f demCenterZ=%.0f loc=%.0f,%.0f,%.0f tileReady=%d"),
+					bPhysical ? 1 : 0, FloorZ, bPhysical ? *FloorHit : TEXT("none"),
+					SpawnFeetZ, GroundZ, PawnGroundZ2, DemCenterZ, Loc.X, Loc.Y, Loc.Z, bTileReady ? 1 : 0));
 				if (bPhysical)
 				{
 					Loc.Z = FloorZ + HalfHeight + GroundClearance;
@@ -177,28 +188,39 @@ void AHuntixCharacter::BeginPlay()
 				}
 				else if (bTileReady)
 				{
-					const float DemCenterZ = static_cast<float>(GroundZ) + HalfHeight + GroundClearance;
 					// Non abbassare un pawn gia' posizionato piu' in alto dallo
 					// spawn della casa (il pavimento non era ancora colliso).
-					if (Loc.Z < DemCenterZ + 5.f)
+					const float DemDelta = DemCenterZ - Loc.Z;
+					if (DemDelta > -5.f)
 					{
 						Loc.Z = DemCenterZ;
+						bGrounded = true;
 					}
-					bGrounded = true;
+					else
+					{
+						// DEM molto sotto e nessun floor fisico: probabile slab villa non
+						// ancora rilevato. Non ancorare al DEM (causa affossamento), lascia
+						// cadere: UpdateVerticalMovement aggancerà lo slab quando lo vede.
+						bGrounded = false;
+						VerticalVelocity = 0.f;
+						FHuntixAndroidBridge::Diag(FString::Printf(
+							TEXT("[Character] BeginPlay NO_PHYS_FLOOR demBelow keepZ fallToSlab demDelta=%.0f spawnZ=%.0f demCenterZ=%.0f"),
+							DemDelta, Loc.Z, DemCenterZ));
+					}
 				}
 				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
 				VerticalVelocity = 0.f;
 				const UCharacterMovementComponent* Move = GetCharacterMovement();
 				FHuntixAndroidBridge::Diag(FString::Printf(
 					TEXT("[Character] BeginPlay aligned Z=%.0f groundZ=%.0f physical=%d floorZ=%.0f "
-						"floorHit=%s loc=%.0f,%.0f,%.0f tileReady=%d mode=%d grav=%.2f grounded=%d"),
+						"floorHit=%s loc=%.0f,%.0f,%.0f tileReady=%d mode=%d grav=%.2f grounded=%d demCenterZ=%.0f"),
 					Loc.Z, GroundZ, bPhysical ? 1 : 0, FloorZ,
 					bPhysical ? *FloorHit : TEXT("none"),
 					Loc.X, Loc.Y, Loc.Z,
 					bTileReady ? 1 : 0,
 					Move ? (int32)Move->MovementMode : -1,
 					Move ? Move->GravityScale : -1.f,
-					bGrounded ? 1 : 0));
+					bGrounded ? 1 : 0, DemCenterZ));
 				return;
 			}
 		}
@@ -261,14 +283,27 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		const FVector P = GetActorLocation();
 		const FVector Pending = Move ? Move->GetPendingInputVector() : FVector::ZeroVector;
 		const FVector Accel = Move ? Move->GetCurrentAcceleration() : FVector::ZeroVector;
+		// Floor probe for diag (no side effects)
+		const float HalfH = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
+		float DiagFloorZ = 0.f; FString DiagFloorHit;
+		const bool bDiagPhys = TracePhysicalFloor(P, HalfH, bGrounded ? MaxStepUp : 2.f, DiagFloorZ, &DiagFloorHit);
+		float DiagDemZ = 0.f;
+		if (UGameInstance* GI2 = GetWorld() ? GetWorld()->GetGameInstance() : nullptr)
+		{
+			if (UHuntixTileSubsystem* T2 = GI2->GetSubsystem<UHuntixTileSubsystem>())
+			{
+				double La=T2->GetRefLat(), Lo=T2->GetRefLng(); HuntixGeo::ToGeo(P/100.0,La,Lo,La,Lo);
+				DiagDemZ = static_cast<float>(T2->GetElevationAt(La,Lo) * 100.0);
+			}
+		}
 		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[Character] pos=%.0f,%.0f,%.0f speed2D=%.0f vel=%.0f,%.0f,%.0f mode=%d grounded=%d joyFwd=%.2f joyRight=%.2f pending=%.2f,%.2f,%.2f accel=%.0f,%.0f"),
+			TEXT("[Character] pos=%.0f,%.0f,%.0f speed2D=%.0f vel=%.0f,%.0f,%.0f mode=%d grounded=%d phys=%d floorZ=%.0f demZ=%.0f hit=%s joyFwd=%.2f joyRight=%.2f"),
 			P.X, P.Y, P.Z, Speed2D, V.X, V.Y, V.Z,
 			Move ? (int32)Move->MovementMode : -1,
 			bGrounded ? 1 : 0,
-			LastMoveForward, LastMoveRight,
-			Pending.X, Pending.Y, Pending.Z,
-			Accel.X, Accel.Y));
+			bDiagPhys ? 1 : 0, DiagFloorZ, DiagDemZ,
+			bDiagPhys ? *DiagFloorHit : TEXT("none"),
+			LastMoveForward, LastMoveRight));
 	}
 }
 
@@ -383,19 +418,30 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			FString RecoverHit;
 			// Finestra ampia: il pawn puo' essere stato spinto sotto lo slab dal DEM
 			// (delta tipico 100-180cm). Accetta solo piani strutturali, non mobili.
-			if (TracePhysicalFloor(Loc, HalfHeight, 220.f, RecoverZ, &RecoverHit)
+			if (TracePhysicalFloor(Loc, HalfHeight, 260.f, RecoverZ, &RecoverHit)
 				&& RecoverZ > FeetZ + 1.f)
 			{
 				const bool bStructural = RecoverHit.Contains(TEXT("Slab"))
 					|| RecoverHit.Contains(TEXT("Step"))
 					|| RecoverHit.Contains(TEXT("Stair"))
 					|| RecoverHit.Contains(TEXT("Floor"))
-					|| RecoverHit.Contains(TEXT("Ground"));
+					|| RecoverHit.Contains(TEXT("Ground"))
+					|| RecoverHit.Contains(TEXT("Foundation"))
+					|| RecoverHit.Contains(TEXT("Villa"));
 				if (bStructural)
 				{
 					bPhysicalFloor = true;
 					FloorZ = RecoverZ;
 					FloorHit = RecoverHit + TEXT("(recover)");
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] RECOVER-UP phys struct hit=%s floorZ=%.0f feetZ=%.0f delta=%.0f"),
+						*FloorHit, FloorZ, FeetZ, FloorZ - FeetZ));
+				}
+				else
+				{
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] RECOVER-UP ignored non-struct hit=%s floorZ=%.0f feetZ=%.0f"),
+						*RecoverHit, RecoverZ, FeetZ));
 				}
 			}
 		}
@@ -492,13 +538,20 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		}
 		if (FMath::Abs(DeltaZ) <= SnapLimit)
 		{
-			// Senza pavimento fisico: consenti l'allineamento al DEM (terreno
-			// reale) ma non cadere oltre 180 cm nel vuoto (protezione edifici).
-			if (!bPhysicalFloor && DeltaZ < -180.f)
+			// Senza pavimento fisico: non sprofondare verso il DEM (puo' essere
+			// sotto uno slab villa non ancora rilevato). Mantieni quota e riprova.
+			if (!bPhysicalFloor && DeltaZ < -25.f)
 			{
 				VerticalVelocity = 0.f;
 				Move->Velocity.Z = 0.f;
-				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+				if (GroundLogCooldown <= 0.f)
+				{
+					GroundLogCooldown = 2.f;
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] HOLD noPhysFloor deltaZ=%.0f pawnZ=%.0f demCenterZ=%.0f feetZ=%.0f loc=%.0f,%.0f,%.0f"),
+						DeltaZ, Loc.Z, GroundCenterZ, FeetZ, Loc.X, Loc.Y, Loc.Z));
+				}
+				else { GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds); }
 				return;
 			}
 			// Il teleport tocca solo Z e non passa da OnTeleported, quindi non
@@ -575,18 +628,21 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	if (World == nullptr) return false;
 
 	FCollisionQueryParams Params(FName(TEXT("HuntixGroundTrace")), false, this);
+	Params.bReturnPhysicalMaterial = false;
 	// Partenza SOPRA la testa: trova il pavimento anche se il pawn e' sotto di
 	// esso (spawn/teleport con DEM inclinato che lo faceva sprofondare).
 	// Fine trace profonda (400cm sotto i piedi): copre il caso in cui il pawn
 	// resta sospeso ~170cm sopra il pavimento (spawn prima che la casa abbia
-		// collisione / DEM incoerente) senza perdere il pavimento reale.
+	// collisione / DEM incoerente) senza perdere il pavimento reale.
 	const FVector TraceStart = Loc + FVector(0.f, 0.f, HalfHeight + 45.f);
 	const FVector TraceEnd = Loc - FVector(0.f, 0.f, HalfHeight + 400.f);
 	TArray<FHitResult> Hits;
-	if (!World->LineTraceMultiByChannel(Hits, TraceStart, TraceEnd,
-		ECC_WorldStatic, Params))
+	World->LineTraceMultiByChannel(Hits, TraceStart, TraceEnd, ECC_WorldStatic, Params);
+	// Sweep di backup: alcuni box possono non rispondere al line trace in certi stati.
+	if (Hits.Num() == 0)
 	{
-		return false;
+		const FCollisionShape Sweep = FCollisionShape::MakeSphere(18.f);
+		World->SweepMultiByChannel(Hits, TraceStart, TraceEnd, FQuat::Identity, ECC_WorldStatic, Sweep, Params);
 	}
 
 	const float HeadZ = Loc.Z + HalfHeight + 2.f;
@@ -594,7 +650,7 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	// Si puo' salire solo di MaxUp: una superficie 80-180 cm sopra i piedi non
 	// e' un gradino, e' un collider estraneo (tetto di un edificio OSM dentro
 	// la villa). Prendiamo il piano piu' alto fra quelli raggiungibili.
-		const float MaxZ = FMath::Min(HeadZ, FeetZNow + FMath::Max(0.f, MaxUp));
+	const float MaxZ = FMath::Min(HeadZ, FeetZNow + FMath::Max(0.f, MaxUp));
 	const FHitResult* Best = nullptr;
 	const FHitResult* BestStructural = nullptr;
 	auto IsStructural = [](const FHitResult& Hit) -> bool
@@ -633,7 +689,30 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	{
 		Best = BestStructural;
 	}
-	if (Best == nullptr) return false;
+	if (Best == nullptr)
+	{
+		// Diag throttled: spiega perche' nessun pavimento e' stato agganciato.
+		static double LastNoFloorLogS = -100.0;
+		const double NowS = FPlatformTime::Seconds();
+		if (NowS - LastNoFloorLogS > 2.0)
+		{
+			LastNoFloorLogS = NowS;
+			FString TopHits;
+			const int32 N = FMath::Min(Hits.Num(), 4);
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FHitResult& H = Hits[i];
+				TopHits += FString::Printf(TEXT("[%s/%s z=%.0f nz=%.2f st=%d]"),
+					H.GetActor() ? *H.GetActor()->GetName() : TEXT("null"),
+					H.GetComponent() ? *H.GetComponent()->GetName() : TEXT("null"),
+					H.ImpactPoint.Z, H.ImpactNormal.Z, H.bStartPenetrating ? 1 : 0);
+			}
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Floor] NOHIT hits=%d feetZ=%.0f maxZ=%.0f headZ=%.0f maxUp=%.0f loc=%.0f,%.0f,%.0f %s"),
+				Hits.Num(), FeetZNow, MaxZ, HeadZ, MaxUp, Loc.X, Loc.Y, Loc.Z, *TopHits));
+		}
+		return false;
+	}
 
 	OutFloorZ = static_cast<float>(Best->ImpactPoint.Z);
 	if (OutHitName != nullptr)

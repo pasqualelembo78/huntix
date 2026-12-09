@@ -639,6 +639,20 @@ void AHuntixGameMode::TeleportPlayerToStarterHouse()
 		bFlying = true;
 	}
 	const FVector FinalLoc = Pawn->GetActorLocation();
+	// Diag floor subito dopo teleport: verifica che lo slab villa sia hit-testabile.
+	{
+		FHitResult Hit;
+		FCollisionQueryParams P(FName(TEXT("HuntixSpawnFloorDiag")), false, Pawn);
+		const FVector S = FinalLoc + FVector(0.f,0.f,120.f);
+		const FVector E = FinalLoc - FVector(0.f,0.f,500.f);
+		const bool bHit = World->LineTraceSingleByChannel(Hit, S, E, ECC_WorldStatic, P);
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[StarterHouse] spawnFloorDiag hit=%d z=%.0f actor=%s comp=%s start=%.0f,%.0f,%.0f end=%.0f,%.0f,%.0f"),
+			bHit ? 1 : 0, bHit ? Hit.ImpactPoint.Z : -9999.f,
+			bHit && Hit.GetActor() ? *Hit.GetActor()->GetName() : TEXT("none"),
+			bHit && Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("none"),
+			S.X,S.Y,S.Z,E.X,E.Y,E.Z));
+	}
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[StarterHouse] teleport eseguito ok=%d pawnLoc=(%.0f,%.0f,%.0f) movimento=%s "
 			"attempts=%d"),
