@@ -260,13 +260,15 @@ namespace HuntixAnimCatalog
 
 	FString DefaultIdleAnimation(EHuntixInteractableKind Kind)
 	{
-		if (Kind == EHuntixInteractableKind::Seat || Kind == EHuntixInteractableKind::Computer)
-		{
-			return TEXT("/Game/Animations/Retargeted/Sitting/SitIdleUpright");
-		}
-		if (Kind == EHuntixInteractableKind::TV)
+		// Sedie/divani: posa rilassata con braccia vicine al corpo.
+		// SitIdleUpright ha mostrato una posa a braccia divaricate su Remy.
+		if (Kind == EHuntixInteractableKind::Seat || Kind == EHuntixInteractableKind::TV)
 		{
 			return TEXT("/Game/Animations/Retargeted/Sitting/SitIdleSlouched");
+		}
+		if (Kind == EHuntixInteractableKind::Computer)
+		{
+			return TEXT("/Game/Animations/Retargeted/Sitting/SitIdleUpright");
 		}
 		return FString();
 	}
