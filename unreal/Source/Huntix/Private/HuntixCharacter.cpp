@@ -1043,7 +1043,9 @@ void AHuntixCharacter::ApplyCameraMode()
 
 	if (bThirdPerson)
 	{
-		bUseControllerRotationYaw = false;
+		// In terza persona il corpo segue lo yaw del controller anche da fermo.
+		// Il movimento resta relativo alla control rotation (MoveForward/MoveRight).
+		bUseControllerRotationYaw = true;
 		if (Move)
 		{
 			// Non ruotare il corpo verso il movimento, nemmeno in piedi:
