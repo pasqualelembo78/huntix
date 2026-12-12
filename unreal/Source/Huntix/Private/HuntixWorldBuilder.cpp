@@ -1261,20 +1261,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 
 	SeedTraffic(TrafficCandidates);
 
-	if (bWasBuilt && (OldI != InI || OldJ != InJ))
-	{
-		const int32 RingSize = BuildRadiusChunks * 2 + 1;
-		const int32 DI = FMath::Abs(InI - OldI);
-		const int32 DJ = FMath::Abs(InJ - OldJ);
-		const int32 OverlapX = DI <= BuildRadiusChunks * 2
-			? RingSize - DI : 0;
-		const int32 OverlapY = DJ <= BuildRadiusChunks * 2
-			? RingSize - DJ : 0;
-		const int32 Unloaded = RingSize * RingSize - OverlapX * OverlapY;
-		UE_LOG(LogHuntix, Log,
-			TEXT("Streaming chunk: centro (%d,%d) -> (%d,%d), %d chunk scaricati e %d caricati."),
-			OldI, OldJ, InI, InJ, Unloaded, Unloaded);
-	}
+	// Il set dei chunk renderizzati viene mantenuto tra gli spostamenti;
+	// l'eventuale riciclo completo e' indicato da bFullRebuild.
 
 	UE_LOG(LogHuntix, Log,
 		TEXT("Mondo Unreal %s (raggio %d chunk, centro %d,%d): %d strade, %d edifici, %d tetti, %d parchi, %d alberi, %d sezioni terreno, %d OSM esclusi vicino landmark, %d esclusi nell'impronta villa."),
@@ -1299,6 +1287,9 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			BuiltChunks.Add(FIntPoint(I, J));
 		}
 	}
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[WorldBuilder] chunk-retained=%d full-rebuild=%d"),
+		BuiltChunks.Num(), bFullRebuild ? 1 : 0));
 
 	bBuilt = true;
 	LastRebuildTime = GetWorld() != nullptr
