@@ -113,6 +113,8 @@ private:
 	bool bLooping = false;
 	bool bHoldAtEnd = false;
 	bool bReverse = false;
+	FTransform BaseMeshRelativeTransform = FTransform::Identity;
+	bool bHasBaseMeshTransform = false;
 	float PlayRate = 1.f;
 	float RangeStart = 0.f;
 	float RangeEnd = 0.f;
