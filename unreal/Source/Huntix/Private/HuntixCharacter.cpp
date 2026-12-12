@@ -261,6 +261,27 @@ void AHuntixCharacter::BeginPlay()
 		bGrounded ? 1 : 0));
 }
 
+void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
+{
+	// In terza persona lo yaw della visuale deve ruotare anche il Pawn
+	// (capsula + mesh), non soltanto la camera agganciata al Controller.
+	// Durante seduta/interazioni manteniamo invece l'orientamento dell'azione.
+	if (bThirdPerson)
+	{
+		if (IsSeatedOrSleeping() || bInteractionLocked)
+		{
+			return;
+		}
+
+		FRotator BodyRotation = GetActorRotation();
+		BodyRotation.Yaw = NewControlRotation.Yaw;
+		SetActorRotation(BodyRotation);
+		return;
+	}
+
+	Super::FaceRotation(NewControlRotation, DeltaTime);
+}
+
 void AHuntixCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
