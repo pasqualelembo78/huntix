@@ -2256,13 +2256,14 @@ void AHuntixCharacter::StandUp()
 	if (bSeated)
 	{
 		AHuntixInteractableActor* SeatIA = Cast<AHuntixInteractableActor>(SeatActor.Get());
-		FHuntixAnimSpec Spec = HuntixAnimCatalog::ForAction(
-			SeatIA ? SeatIA->Kind : EHuntixInteractableKind::Seat, TEXT("sit"), GetActorLocation().Z);
-		if (SeatIA)
-		{
-			const FString Override = SeatIA->GetActionAnimationPath(TEXT("sit"));
-			if (!Override.IsEmpty()) Spec.Path = Override;
-		}
+		// Clip dedicata per rialzarsi: non invertire la clip di seduta
+		// (ora sostituita da una posa statica sicura).
+		FHuntixAnimSpec Spec;
+		Spec.Path = TEXT("/Game/Animations/Retargeted/Sitting/StandUpFromChair");
+		Spec.StartTime = 0.f;
+		Spec.EndTime = -1.f;
+		Spec.PlayRate = 1.f;
+		Spec.bLoop = false;
 		UAnimSequence* Seq = HuntixAnimCatalog::LoadSequence(Spec.Path);
 		if (!Seq || !InteractionAnim)
 		{
@@ -2296,10 +2297,9 @@ void AHuntixCharacter::StandUp()
 			SitTransitionDuration = FMath::Max(0.1f, (REnd - RStart) / Rate);
 		}
 
-		// Alzarsi = stessa clip seduta riprodotta al contrario: la posa di
-		// partenza coincide con l'idle seduto (niente salti).
+		// Alzata dedicata, riprodotta in avanti dall'inizio alla fine.
 		InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
-			FMath::Max(1.0f, Spec.PlayRate), false, false, true);
+			Spec.PlayRate, false, false, false);
 		NotifyAnimationEvent(TEXT("start"));
 		return;
 	}
