@@ -45,6 +45,19 @@ public:
 	FIntPoint GetStreamCenter() const { return FIntPoint(CenterI, CenterJ); }
 	int32 GetBuildRadiusChunks() const { return BuildRadiusChunks; }
 	int32 GetRetainedChunkCount() const { return BuiltChunks.Num(); }
+	int32 GetBuiltChunkCount() const
+	{
+		int32 Count = 0;
+		for (const FIntPoint& Chunk : BuiltChunks)
+		{
+			if (FMath::Abs(Chunk.X - CenterI) <= BuildRadiusChunks &&
+				FMath::Abs(Chunk.Y - CenterJ) <= BuildRadiusChunks)
+			{
+				++Count;
+			}
+		}
+		return Count;
+	}
 	bool IsWorldBuilt() const { return bBuilt; }
 
 protected:
