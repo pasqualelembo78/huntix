@@ -1100,7 +1100,18 @@ object Bridge {
             power       = power,
             xpReward    = xpReward
         )
-        val added = com.intelligame.huntix.EggInventoryManager.addEgg(ctx, item)
+        val added = com.intelligame.huntix.EggInventoryManager.addCityEggIfAbsent(ctx, item)
+        if (!added) {
+            com.intelligame.huntix.AppLog.i(
+                "HuntixSync",
+                "Cattura Unreal ignorata: ID gia' elaborato o inventario pieno: " + item.eggId
+            )
+            if (com.intelligame.huntix.EggInventoryManager.getInventoryCount(ctx) >=
+                com.intelligame.huntix.EggInventoryManager.MAX_INVENTORY) {
+                showToast("Inventario uova pieno!")
+            }
+            return
+        }
         com.intelligame.huntix.PlayerProfileManager.recordEggCatch(rarity) { }
         val mvcReward = when (rarity) {
             com.intelligame.huntix.EggRarity.COMMON -> 5.0
