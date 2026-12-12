@@ -43,6 +43,8 @@ public:
 	/** Chunk attualmente al centro dello streaming. */
 	UFUNCTION(BlueprintPure, Category = "Huntix|Mondo")
 	FIntPoint GetStreamCenter() const { return FIntPoint(CenterI, CenterJ); }
+	int32 GetBuildRadiusChunks() const { return BuildRadiusChunks; }
+	bool IsWorldBuilt() const { return bBuilt; }
 
 protected:
 	virtual void BeginPlay() override;
