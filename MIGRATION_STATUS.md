@@ -108,6 +108,22 @@ storia Git.
   gemme + `EggWhereLog` (dove ho trovato l'uovo) + restore allo avvio successivo.
 - Nessun canale parallelo: stessi eventi del motore precedente.
 
+## CORREZIONI AUDIT TECNICO (12/12/2026)
+
+- **Origine geografica stabile**: `LoadArea` non riscrive più `RefLat/RefLng` quando il giocatore cambia zona; l'origine viene ricevuta da `GeoOrigin` e resta invariata durante lo streaming della sessione. Il fallback legacy di `setMode` agisce solo se l'origine non è già stata inizializzata.
+- **Completamento tile uniforme**: successo, errore HTTP e caricamento parziale passano da `FinalizeAreaLoad`; il GameMode riceve sempre `OnTilesLoaded` e Android riceve `CityReady` una sola volta per batch.
+- **Limite POI**: il massimo di sei uova per tile considera anche gli ID già registrati, evitando di aggiungerne altre a ogni ricaricamento.
+- **Snapshot Android**: `CityStateSnapshot`, profilo e stato case vengono inviati prima di `PlayerPosition`, che avvia il caricamento e può processare immediatamente la cache.
+- **Catture idempotenti**: inventario e registro persistente degli ID catturati sono salvati insieme in SharedPreferences; un evento Unreal ritrasmesso non riaccredita inventario, XP, MVC o gemme.
+- **Animazioni**: la compensazione del bacino sposta la sola mesh, non l'Actor/capsula; il transform base viene ripristinato alla fine delle animazioni non trattenute.
+- **Gravità**: senza DEM il personaggio cerca prima un pavimento fisico; se non esiste, resta in caduta con gravità manuale invece di essere marcato grounded nel vuoto.
+- **Streaming**: gli spostamenti di chunk aggiungono soltanto i chunk nuovi all'anello e conservano le istanze HISM già create. Il set è limitato a due anelli e viene riciclato con un rebuild completo; un nuovo batch tile forza il rebuild del terreno e della geometria. Le statistiche riportano chunk nell'anello e chunk conservati.
+- **Texture pool**: budget runtime legato alla qualità (256/384/512/640 MB per low/medium/high/ultra), con default prudente a 256 MB invece di 800 MB.
+
+**Verifica ancora necessaria**: il repository non espone workflow CI per questo commit e non risulta una validazione su dispositivo Android. Lo streaming è ora incrementale in aggiunta e con riciclo limitato, ma non implementa ancora la rimozione immediata delle singole istanze per chunk lontano: per quella serve un sistema di bucket/ownership delle istanze HISM. Non dichiarare conclusa la verifica prestazionale finché non sono misurati frame-time e RAM su device.
+
+---
+
 ## LIMITI / BLOCCHI CONOSCIUTI
 - **Nessun dispositivo Android connesso** (`adb devices` vuoto): l'APK
   integrato non è ancora stato riprovato su hardware reale. L'ultimo test
