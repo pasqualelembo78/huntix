@@ -6,11 +6,13 @@
 #include "HuntixEggSubsystem.h"
 #include "HuntixGeo.h"
 #include "HuntixTileSubsystem.h"
+#include "HuntixWorldBuilder.h"
 
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -179,15 +181,47 @@ void UHuntixChunkSubsystem::ReportStats()
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
 
+	int32 BuiltChunks = 0;
+	int32 CenterI = 0;
+	int32 CenterJ = 0;
+	int32 ActiveBuildRadius = BuildRing;
+	bool bWorldBuilt = false;
+	if (World != nullptr)
+	{
+		for (TActorIterator<AHuntixWorldBuilder> It(World); It; ++It)
+		{
+			if (!It->IsWorldBuilt()) continue;
+			bWorldBuilt = true;
+			const FIntPoint Center = It->GetStreamCenter();
+			CenterI = Center.X;
+			CenterJ = Center.Y;
+			ActiveBuildRadius = It->GetBuildRadiusChunks();
+			for (const TPair<FIntPoint, FHuntixChunkInfo>& Pair : Chunks)
+			{
+				if (FMath::Abs(Pair.Key.X - CenterI) <= ActiveBuildRadius &&
+					FMath::Abs(Pair.Key.Y - CenterJ) <= ActiveBuildRadius)
+				{
+					++BuiltChunks;
+				}
+			}
+			break;
+		}
+	}
+
 	TSharedPtr<FJsonObject> Json = MakeShared<FJsonObject>();
 	Json->SetNumberField(TEXT("loaded"), Chunks.Num());
-	Json->SetNumberField(TEXT("built"), Chunks.Num());
+	Json->SetNumberField(TEXT("built"), BuiltChunks);
+	// Il builder corrente e' sincrono: zero pending/active e' reale solo
+	// quando ReportStats viene eseguito sul game thread, fuori dal rebuild.
 	Json->SetNumberField(TEXT("pending"), 0);
 	Json->SetNumberField(TEXT("activeBuilds"), 0);
 	Json->SetNumberField(TEXT("tiles"), Tiles != nullptr ? Tiles->GetLoadedTileCount() : 0);
 	Json->SetNumberField(TEXT("maxBuilds"), 1);
-	Json->SetNumberField(TEXT("buildRing"), BuildRing);
+	Json->SetNumberField(TEXT("buildRing"), ActiveBuildRadius);
 	Json->SetNumberField(TEXT("unloadRing"), UnloadRing);
+	Json->SetNumberField(TEXT("centerI"), CenterI);
+	Json->SetNumberField(TEXT("centerJ"), CenterJ);
+	Json->SetNumberField(TEXT("worldBuilt"), bWorldBuilt ? 1 : 0);
 	Json->SetNumberField(TEXT("yieldEveryBuildings"), 0);
 	Json->SetNumberField(TEXT("buildBudgetMs"), 0);
 	Json->SetNumberField(TEXT("diagnostics"), bDiagnostics ? 1 : 0);
