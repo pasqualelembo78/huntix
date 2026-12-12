@@ -2150,10 +2150,19 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 		const float Rate = FMath::Max(0.05f, FMath::Abs(Spec.PlayRate));
 		SitTransitionDuration = FMath::Max(0.1f, (REnd - RStart) / Rate);
 
+		bool bSitPoseStarted = false;
 		if (InteractionAnim)
 		{
-			InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime, Spec.PlayRate,
-				false, Spec.bHoldAtEnd, false);
+			bSitPoseStarted = InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime,
+				Spec.PlayRate, false, Spec.bHoldAtEnd, false);
+		}
+		if (!bSitPoseStarted)
+		{
+			// Fallback: non lasciare il player bloccato in una transizione
+			// senza callback se l'asset non e' compatibile o non parte.
+			bSeatedDown = false;
+			bSitTransitionActive = false;
+			SetActorLocation(Anchor, false, nullptr, ETeleportType::TeleportPhysics);
 		}
 	}
 	else
