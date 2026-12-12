@@ -149,8 +149,12 @@ UWorld* UHuntixTileSubsystem::FindGameWorld()
 
 void UHuntixTileSubsystem::SetGeoOrigin(double Lat, double Lng)
 {
+	// L'origine locale resta fissa per tutta la sessione: cambiarla dopo che
+	// attori e Pawn sono stati posizionati sposterebbe virtualmente il mondo.
+	if (bGeoOriginInitialized) return;
 	RefLat = Lat;
 	RefLng = Lng;
+	bGeoOriginInitialized = true;
 }
 
 void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
@@ -166,8 +170,13 @@ void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 
 	CenterLat = Lat;
 	CenterLng = Lng;
-	RefLat = Lat;
-	RefLng = Lng;
+	// Fallback solo al primo caricamento, se Android non ha inviato GeoOrigin.
+	if (!bGeoOriginInitialized)
+	{
+		RefLat = Lat;
+		RefLng = Lng;
+		bGeoOriginInitialized = true;
+	}
 
 	RadiusTiles = FMath::Clamp(RadiusTiles, 0, 3);
 	const int32 BatchId = ++ActiveBatch;
@@ -241,12 +250,7 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId)
 				ReportProgress(TEXT("Mappa"),
 					FMath::Clamp((ExpectedTiles - PendingTiles) * 40 /
 						FMath::Max(1, ExpectedTiles), 0, 40), TEXT("Tile OSM"));
-				if (PendingTiles <= 0 && !bCityReadySent)
-				{
-					bCityReadySent = true;
-					SendPlayerPosition(CenterLat, CenterLng);
-					FHuntixAndroidBridge::SendToAndroid(TEXT("CityReady"), TEXT("{}"));
-				}
+				if (PendingTiles <= 0) FinalizeAreaLoad(BatchId);
 				return;
 			}
 
@@ -287,30 +291,31 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 			FMath::Max(1, ExpectedTiles), 0, 40),
 		bFromCache ? TEXT("Cache tile") : TEXT("Tile OSM"));
 
-	if (PendingTiles <= 0 && !bCityReadySent)
-	{
-		bCityReadySent = true;
-		ReportProgress(TEXT("Costruzione"), 90, TEXT("Chunk e uova POI"));
+	if (PendingTiles <= 0) FinalizeAreaLoad(BatchId);
+}
 
-		UWorld* World = FindGameWorld();
-		UGameInstance* GameInstance = World != nullptr ? World->GetGameInstance() : nullptr;
-		UHuntixChunkSubsystem* Chunks = GameInstance != nullptr
-			? GameInstance->GetSubsystem<UHuntixChunkSubsystem>() : nullptr;
-		if (Chunks != nullptr) Chunks->RebuildFromTiles();
+void UHuntixTileSubsystem::FinalizeAreaLoad(int32 BatchId)
+{
+	if (BatchId != ActiveBatch || bCityReadySent) return;
+	bCityReadySent = true;
+	ReportProgress(TEXT("Costruzione"), 90, TEXT("Chunk e uova POI"));
 
-		// Costruisci il mondo PRIMA di chiudere l'overlay Android. La build
-		// sincrona (strade/edifici/terreno, centinaia di ms) resta cosi' coperta
-		// dall'overlay di caricamento invece di produrre un hitch visibile.
-		OnTilesLoaded.Broadcast();
-		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[Tile] mappa pronta: %d geo validi, %d uova POI, loadedGeos=%d, bytes=%lld; invio CityReady"),
-			LoadedTiles.Num(), EggsRegisteredThisBatch, LoadedGeos.Num(), (long long)TotalBytes));
-		SendPlayerPosition(CenterLat, CenterLng);
-		FHuntixAndroidBridge::SendToAndroid(TEXT("CityReady"), TEXT("{}"));
-		UE_LOG(LogHuntix, Log,
-			TEXT("Mappa Unreal pronta: %d tile, %d uova POI registrate."),
-			LoadedTiles.Num(), EggsRegisteredThisBatch);
-	}
+	UWorld* World = FindGameWorld();
+	UGameInstance* GameInstance = World != nullptr ? World->GetGameInstance() : nullptr;
+	UHuntixChunkSubsystem* Chunks = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixChunkSubsystem>() : nullptr;
+	if (Chunks != nullptr) Chunks->RebuildFromTiles();
+
+	// Finalizzazione unica sia con tutte le tile valide sia con caricamento
+	// parziale/fallito: il GameMode riceve sempre il segnale di completamento.
+	OnTilesLoaded.Broadcast();
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Tile] area completata: %d/%d tile valide, %d uova POI, bytes=%lld"),
+		LoadedTiles.Num(), ExpectedTiles, EggsRegisteredThisBatch, (long long)TotalBytes));
+	SendPlayerPosition(CenterLat, CenterLng);
+	FHuntixAndroidBridge::SendToAndroid(TEXT("CityReady"), TEXT("{}"));
+	UE_LOG(LogHuntix, Log, TEXT("Area Unreal pronta: %d/%d tile valide."),
+		LoadedTiles.Num(), ExpectedTiles);
 }
 
 bool UHuntixTileSubsystem::ParseGeo(const FString& Json, FHuntixTileGeo& Out) const
@@ -511,6 +516,9 @@ void UHuntixTileSubsystem::RegisterPoiEggs(const FHuntixTileGeo& Geo)
 			static_cast<long long>(Poi.Id));
 		// Snapshot Android: un uovo gia' raccolto non torna in scena.
 		if (Eggs->IsEggCollected(Egg.Id)) continue;
+		// Conta anche gli ID gia' registrati: il limite e' per POI candidati,
+		// non soltanto per gli AddEgg riusciti in questo caricamento.
+		++Spawned;
 		Egg.Label = Poi.Name.IsEmpty()
 			? FString::Printf(TEXT("Uovo del POI %s"), *Poi.Type) : Poi.Name;
 		Egg.Place = Poi.Name.IsEmpty()
@@ -522,7 +530,6 @@ void UHuntixTileSubsystem::RegisterPoiEggs(const FHuntixTileGeo& Geo)
 
 		if (!Eggs->AddEgg(Egg)) continue; // idempotente: era gia' presente.
 		EggsRegisteredThisBatch++;
-		Spawned++;
 
 		if (World == nullptr) continue;
 		const double EggZ = GetElevationAt(Poi.Lat, Poi.Lng) * 100.0 + 100.0;
