@@ -833,8 +833,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		TEXT("[WorldBuilder] RebuildAround start: in=(%d,%d) center=(%d,%d) built=%d terrainDirty=%d geos=%d"),
 		InI, InJ, CenterI, CenterJ, bBuilt ? 1 : 0, bTerrainDirty ? 1 : 0, Tiles->GetLoadedGeos().Num()));
 
-	const int32 OldI = CenterI;
-	const int32 OldJ = CenterJ;
 	const bool bWasBuilt = bBuilt;
 	CenterI = InI;
 	CenterJ = InJ;
