@@ -84,6 +84,7 @@ private:
 	void RequestTile(const FString& Key, int32 BatchId);
 	void OnTileReady(const FString& Key, const FString& Json,
 		int64 Bytes, bool bFromCache, int32 BatchId);
+	void FinalizeAreaLoad(int32 BatchId);
 	bool ParseGeo(const FString& Json, FHuntixTileGeo& Out) const;
 	void RegisterPoiEggs(const FHuntixTileGeo& Geo);
 	void ReportProgress(const FString& Phase, int32 Percent, const FString& Section);
@@ -104,6 +105,7 @@ private:
 	int32 EggsRegisteredThisBatch = 0;
 	int64 TotalBytes = 0;
 	bool bCityReadySent = false;
+	bool bGeoOriginInitialized = false;
 	bool bFirstGame = false;
 	double LastPlayerReportTime = -1000.0;
 	FVector LastPlayerReportLocation = FVector::ZeroVector;
