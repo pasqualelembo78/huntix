@@ -1077,12 +1077,12 @@ void AHuntixCharacter::ApplyCameraMode()
 			Move->bOrientRotationToMovement = false;
 			Move->RotationRate = FRotator(0.f, 540.f, 0.f);
 		}
-		// Seduto: braccio piu' corto e pivot piu' basso per inquadrare il
-		// personaggio seduto senza finire dentro muro/schienale.
-		CameraBoom->TargetArmLength = bSeatedNow ? 170.f : ThirdPersonArmLength;
+		// Da seduto manteniamo quasi la stessa distanza della visuale in piedi:
+		// il vecchio valore di 170 cm portava la camera troppo vicino al corpo.
+		CameraBoom->TargetArmLength = bSeatedNow ? 280.f : ThirdPersonArmLength;
 		CameraBoom->SocketOffset = bSeatedNow ? FVector(0.f, 0.f, 25.f) : ThirdPersonSocketOffset;
-		// Collisione sempre attiva: contro lo schienale/muro il braccio si
-		// accorcia ma la camera non attraversa la parete.
+		// La collisione resta attiva contro pareti e ostacoli. Solo la mesh della
+		// seduta occupata viene esclusa dal canale Camera (vedi SeatActor).
 		CameraBoom->bDoCollisionTest = true;
 		// Niente lag di posizione/rotazione: su mobile il ritardo si vede come
 		// uno scatto quando si smette di guardare o di muoversi.
@@ -2089,6 +2089,10 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	StandPos.Z = Anchor.Z;
 
 	SeatActor = Seat;
+	if (SeatIA)
+	{
+		SeatIA->SetCameraCollisionIgnoredForView(true);
+	}
 	bSeated = true;
 	bSleeping = false;
 	bSeatedDown = true;
@@ -2177,6 +2181,10 @@ void AHuntixCharacter::LieOnInternal(AActor* Bed)
 	const FVector Anchor = Center - Fwd * (HalfLength + 30.f);
 
 	SeatActor = Bed;
+	if (BedIA)
+	{
+		BedIA->SetCameraCollisionIgnoredForView(true);
+	}
 	bSleeping = true;
 	bSeated = false;
 	bSeatedDown = false;
@@ -2327,6 +2335,10 @@ void AHuntixCharacter::FinishStandUp()
 	bSitTransitionActive = false;
 	bSitTransitionStandingUp = false;
 	bHasPendingSeatedSpec = false;
+	if (AHuntixInteractableActor* PreviousSeat = Cast<AHuntixInteractableActor>(SeatActor.Get()))
+	{
+		PreviousSeat->SetCameraCollisionIgnoredForView(false);
+	}
 	SeatActor = nullptr;
 	CurrentInteractionAction.Reset();
 	SetInteractionLocked(false);
