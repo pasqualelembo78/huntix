@@ -429,6 +429,7 @@ void AHuntixWorldBuilder::ClearInstances()
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
 	}
+	BuiltChunks.Reset();
 }
 
 FVector AHuntixWorldBuilder::ToLocal(double Lat, double Lng, float Z) const
@@ -444,8 +445,10 @@ FVector AHuntixWorldBuilder::ToLocal(double Lat, double Lng, float Z) const
 
 bool AHuntixWorldBuilder::InBuildRing(int32 I, int32 J) const
 {
+	const FIntPoint Chunk(I, J);
 	return FMath::Abs(I - CenterI) <= BuildRadiusChunks &&
-		FMath::Abs(J - CenterJ) <= BuildRadiusChunks;
+		FMath::Abs(J - CenterJ) <= BuildRadiusChunks &&
+		!BuiltChunks.Contains(Chunk);
 }
 
 float AHuntixWorldBuilder::BuildingHeight(const FString& Type, int64 Id, int32 Levels, float HeightMeters) const
@@ -837,7 +840,26 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	CenterJ = InJ;
 	bHasCenter = true;
 
-	ClearInstances();
+	// Spostamento incrementale: le HISM dei chunk gia' renderizzati restano
+	// intatte e vengono aggiunte soltanto le nuove celle entrate nell'anello.
+	// Il reset completo avviene al cambio batch tile (terrainDirty) oppure
+	// quando il set conservato supera due anelli, per mantenere memoria finita.
+	const int32 RingSide = BuildRadiusChunks * 2 + 1;
+	const int32 MaxRetainedChunks = RingSide * RingSide * 2;
+	const bool bFullRebuild = !bWasBuilt || bTerrainDirty ||
+		BuiltChunks.Num() >= MaxRetainedChunks;
+	if (bFullRebuild)
+	{
+		ClearInstances();
+	}
+	else
+	{
+		// Il traffico e' indipendente dalla geometria statica: conserva le
+		// corsie/istanze gia' attive e aggiunge traffico sui nuovi segmenti.
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[WorldBuilder] streaming incrementale: retained=%d center=(%d,%d)"),
+			BuiltChunks.Num(), CenterI, CenterJ));
+	}
 
 	// Il terreno dipende solo dalle tile caricate, non dal centro streaming:
 	// ricucinarlo ad ogni cambio chunk era il costo piu' grosso del rebuild.
@@ -1267,6 +1289,16 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		RoadSegments, BuildingCount, ParkCount, TreeCount, TerrainSectionCount,
 		Tiles->GetLoadedGeos().Num(), LandmarkBuildingsSkipped,
 		StarterBuildingsSkipped));
+
+	// Segna come renderizzati anche i chunk vuoti dell'anello: verranno
+	// riprocessati soltanto quando il set viene resettato dal nuovo batch tile.
+	for (int32 I = CenterI - BuildRadiusChunks; I <= CenterI + BuildRadiusChunks; ++I)
+	{
+		for (int32 J = CenterJ - BuildRadiusChunks; J <= CenterJ + BuildRadiusChunks; ++J)
+		{
+			BuiltChunks.Add(FIntPoint(I, J));
+		}
+	}
 
 	bBuilt = true;
 	LastRebuildTime = GetWorld() != nullptr
