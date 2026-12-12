@@ -186,6 +186,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void FaceRotation(FRotator NewControlRotation, float DeltaTime = 0.f) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 	void MoveForward(float Value);
