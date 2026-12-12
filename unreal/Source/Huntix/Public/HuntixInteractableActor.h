@@ -122,6 +122,9 @@ public:
 	FVector GetSurfaceSpot() const;
 	FRotator GetSurfaceRotation() const;
 
+	/** Esclude temporaneamente la seduta occupata dal trace della camera. */
+	void SetCameraCollisionIgnoredForView(bool bIgnore);
+
 	/** Riapplica lo stato della luce interna (dopo la configurazione). */
 	void RefreshLight() { ApplyLight(); }
 
@@ -145,6 +148,9 @@ private:
 	float SwingRemaining = 0.f;
 	float SwingAmplitude = 7.f;
 	bool bAnimDefaultsApplied = false;
+	bool bCameraCollisionIgnoredForView = false;
+	ECollisionResponse SavedBodyCameraResponse = ECR_Block;
+	ECollisionResponse SavedMovingCameraResponse = ECR_Block;
 	FRotator BodyHomeRotation = FRotator::ZeroRotator;
 	FLinearColor BodyBase = FLinearColor(0.4f, 0.4f, 0.4f, 1.f);
 	FLinearColor MovingBase = FLinearColor(0.5f, 0.5f, 0.5f, 1.f);
