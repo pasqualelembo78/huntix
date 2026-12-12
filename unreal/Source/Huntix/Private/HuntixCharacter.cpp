@@ -569,12 +569,30 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 
 	if (!bHasGround)
 	{
-		// DEM non ancora disponibile: mantieni la quota e considera il pawn a
-		// terra (niente gravita' nel vuoto). Il movimento orizzontale continua.
-		bGrounded = true;
-		VerticalVelocity = 0.f;
-		Move->Velocity.Z = 0.f;
-		return;
+		// Anche senza DEM la collisione fisica puo' offrire un pavimento valido
+		// (interni, scale, pavimentazioni). Se non c'e' nessun appoggio, non
+		// dichiarare il pawn grounded: applica gravita' finche' una superficie
+		// o una tile non diventano disponibili.
+		const float HalfHeight = GetCapsuleComponent() != nullptr
+			? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
+		float PhysicalGroundZ = 0.f;
+		FString PhysicalGroundHit;
+		if (TracePhysicalFloor(Loc, HalfHeight, bGrounded ? MaxStepUp : 2.f,
+			PhysicalGroundZ, &PhysicalGroundHit))
+		{
+			GroundZ = PhysicalGroundZ;
+			bHasGround = true;
+		}
+		else
+		{
+			bGrounded = false;
+			const float GravityZ = Move->GetGravityZ();
+			const float GravityAccel = GravityZ < 0.f ? -GravityZ : 980.f;
+			VerticalVelocity = FMath::Max(
+				VerticalVelocity - GravityAccel * DeltaSeconds, -MaxFallSpeed);
+			Move->Velocity.Z = VerticalVelocity;
+			return;
+		}
 	}
 
 	const float HalfHeight = GetCapsuleComponent() != nullptr
