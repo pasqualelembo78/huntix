@@ -103,13 +103,12 @@ namespace HuntixAnimCatalog
 			break;
 
 		case EHuntixInteractableKind::Seat:
-			// SitDownChair (5.97s): il movimento di seduta reale avviene in 0..~2.2s
-			// (bacino scende 202->120, gambe si piegano). Da 2.2s a 5.97s la posa e'
-			// statica. Tagliamo a 2.2s e teniamo l'ultima posa (bHoldAtEnd): seduta
-			// naturale e reattiva, senza il lungo tratto statico finale e senza lo
-			// scatto su SitIdleUpright (che ha braccia piu' aperte). L'alzarsi
-			// riproduce lo stesso intervallo al contrario.
-			if (A == TEXT("sit")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitDownChair"), 0.f, 2.2f, 1.0f,
+			// SitDownChair retargettata produce una posa articolare deformata
+			// su Remy (ginocchia invertite/braccia aperte). Usiamo la posa seduta
+			// slouched gia' presente e gia' usata per l'interazione TV.
+			// Il primo tratto viene trattenuto come posa stabile; niente blend
+			// inventati o riproduzione inversa della clip difettosa.
+			if (A == TEXT("sit")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitIdleSlouched"), 0.f, 0.05f, 1.0f,
 				false, true, false, true);
 			break;
 
