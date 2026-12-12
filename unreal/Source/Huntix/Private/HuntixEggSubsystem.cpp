@@ -109,6 +109,13 @@ namespace
 		ForceCVar(TEXT("r.Shadow.MaxResolution"), Level >= 2 ? 1024 : 512);
 		ForceCVar(TEXT("r.MobileContentScaleFactor"), 1);
 
+		// Budget texture streaming proporzionato al profilo Android.
+		// 800 MB fissi erano eccessivi per device con RAM condivisa: il pool
+		// e' un budget, non memoria sempre allocata, ma puo' indurre pressione
+		// e texture residency aggressiva sui dispositivi meno capienti.
+		const int32 TexturePoolMB = Level >= 3 ? 640 : (Level >= 2 ? 512 : (Level == 1 ? 384 : 256));
+		ForceCVar(TEXT("r.Streaming.PoolSize"), TexturePoolMB);
+
 		// PSO cache utente: persiste i PSO compilati tra un avvio e l'altro.
 		ForceCVar(TEXT("r.ShaderPipelineCache.SaveUserCache"), 1);
 
