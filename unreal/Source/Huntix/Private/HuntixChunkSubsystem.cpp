@@ -185,6 +185,7 @@ void UHuntixChunkSubsystem::ReportStats()
 	int32 CenterI = 0;
 	int32 CenterJ = 0;
 	int32 ActiveBuildRadius = BuildRing;
+	int32 RetainedChunks = 0;
 	bool bWorldBuilt = false;
 	if (World != nullptr)
 	{
@@ -196,6 +197,7 @@ void UHuntixChunkSubsystem::ReportStats()
 			CenterI = Center.X;
 			CenterJ = Center.Y;
 			ActiveBuildRadius = It->GetBuildRadiusChunks();
+			RetainedChunks = It->GetRetainedChunkCount();
 			for (const TPair<FIntPoint, FHuntixChunkInfo>& Pair : Chunks)
 			{
 				if (FMath::Abs(Pair.Key.X - CenterI) <= ActiveBuildRadius &&
@@ -222,6 +224,7 @@ void UHuntixChunkSubsystem::ReportStats()
 	Json->SetNumberField(TEXT("centerI"), CenterI);
 	Json->SetNumberField(TEXT("centerJ"), CenterJ);
 	Json->SetNumberField(TEXT("worldBuilt"), bWorldBuilt ? 1 : 0);
+	Json->SetNumberField(TEXT("retainedChunks"), RetainedChunks);
 	Json->SetNumberField(TEXT("yieldEveryBuildings"), 0);
 	Json->SetNumberField(TEXT("buildBudgetMs"), 0);
 	Json->SetNumberField(TEXT("diagnostics"), bDiagnostics ? 1 : 0);
