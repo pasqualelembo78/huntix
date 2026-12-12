@@ -149,9 +149,10 @@ UWorld* UHuntixTileSubsystem::FindGameWorld()
 
 void UHuntixTileSubsystem::SetGeoOrigin(double Lat, double Lng)
 {
-	// L'origine locale resta fissa per tutta la sessione: cambiarla dopo che
-	// attori e Pawn sono stati posizionati sposterebbe virtualmente il mondo.
-	if (bGeoOriginInitialized) return;
+	// L'origine puo' essere aggiornata solo tra batch: GeoOrigin viene inviato
+	// all'avvio di una nuova sessione, mai durante lo streaming attivo.
+	// LoadArea non la modifica quando il giocatore attraversa i chunk.
+	if (PendingTiles > 0) return;
 	RefLat = Lat;
 	RefLng = Lng;
 	bGeoOriginInitialized = true;
