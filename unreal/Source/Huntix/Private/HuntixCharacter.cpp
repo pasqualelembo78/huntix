@@ -2096,12 +2096,12 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 
 	const float SurfaceZ = SeatIA ? SeatIA->GetSurfaceSpot().Z : (SeatLoc.Z + 45.f);
 	// Ancora seduta: centro capsula tale che le anche (Hips) cadano sulla
-	// superficie del sedile con la clip SitDownChair retargettata (in-place).
+	// superficie del sedile con la posa seduta slouched retargettata.
 	FVector Anchor = SeatLoc;
 	Anchor.Z = SurfaceZ + 39.f;
 
-	// Partenza: stessa quota dell'ancora seduta (la clip anima l'abbassamento
-	// delle ossa; muovere anche la capsula in Z causerebbe doppio abbassamento).
+	// Partenza: stessa quota dell'ancora seduta; la posa statica non anima
+	// l'abbassamento, quindi la capsula viene portata direttamente all'ancora.
 	// Ci si avvicina solo in XY/rotazione verso il centro seduta.
 	FVector StandPos = Anchor - Fwd * 22.f; // leggermente davanti al centro seduta
 	StandPos.Z = Anchor.Z;
@@ -2124,7 +2124,7 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	ApplyCameraMode();
 	CurrentInteractionAction = TEXT("sit");
 
-	// Transizione capsula: da in piedi ad ancora seduta (durata impostata sotto).
+	// Breve allineamento finale alla seduta; la clip difettosa non viene piu' usata.
 	bSitTransitionActive = true;
 	bSitTransitionStandingUp = false;
 	SitTransitionStart = StandPos;
@@ -2264,7 +2264,6 @@ void AHuntixCharacter::StandUp()
 
 	if (bSeated)
 	{
-		AHuntixInteractableActor* SeatIA = Cast<AHuntixInteractableActor>(SeatActor.Get());
 		// Clip dedicata per rialzarsi: non invertire la clip di seduta
 		// (ora sostituita da una posa statica sicura).
 		FHuntixAnimSpec Spec;
