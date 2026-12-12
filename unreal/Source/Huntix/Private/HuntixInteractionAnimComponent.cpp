@@ -369,8 +369,8 @@ bool UHuntixInteractionAnimComponent::SwitchPreservingHips(UAnimSequence* Sequen
 	}
 
 	// La posa e' gia' quella di partenza della nuova clip: misuriamo dove
-	// finirebbe il bacino e spostiamo l'attore della differenza. Il risultato
-	// e' un passaggio senza salti tra clip con root offset diversi.
+	// finirebbe il bacino e compensiamo il solo transform relativo della mesh.
+	// Il risultato preserva la continuita' senza traslare la capsula.
 	Mesh->RefreshBoneTransforms();
 	const FVector HipsAfter = Mesh->GetBoneLocation(HipsBoneName, EBoneSpaces::WorldSpace);
 	const FVector Delta = HipsBefore - HipsAfter;
