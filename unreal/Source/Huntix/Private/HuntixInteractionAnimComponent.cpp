@@ -290,6 +290,11 @@ UHuntixInteractionAnimComponent::UHuntixInteractionAnimComponent()
 void UHuntixInteractionAnimComponent::SetSkeletalMesh(USkeletalMeshComponent* InMesh)
 {
 	Mesh = InMesh;
+	if (Mesh != nullptr)
+	{
+		BaseMeshRelativeTransform = Mesh->GetRelativeTransform();
+		bHasBaseMeshTransform = true;
+	}
 }
 
 void UHuntixInteractionAnimComponent::ApplyPose(float Position)
@@ -373,7 +378,11 @@ bool UHuntixInteractionAnimComponent::SwitchPreservingHips(UAnimSequence* Sequen
 	{
 		if (!Delta.IsNearlyZero())
 		{
-			Owner->AddActorWorldOffset(Delta, false, nullptr, ETeleportType::TeleportPhysics);
+			// Correggi il root offset sulla sola mesh: spostare l'Actor
+			// trascinava anche capsula, collisioni e punto d'interazione.
+			const FVector LocalDelta =
+				Owner->GetActorTransform().InverseTransformVectorNoScale(Delta);
+			Mesh->SetRelativeLocation(Mesh->GetRelativeLocation() + LocalDelta);
 			Mesh->RefreshBoneTransforms();
 		}
 	}
@@ -389,6 +398,11 @@ void UHuntixInteractionAnimComponent::StopPlayback()
 	if (Mesh)
 	{
 		Mesh->SetPlayRate(0.f);
+		if (bHasBaseMeshTransform)
+		{
+			Mesh->SetRelativeTransform(BaseMeshRelativeTransform);
+			Mesh->RefreshBoneTransforms();
+		}
 	}
 }
 
@@ -434,6 +448,14 @@ void UHuntixInteractionAnimComponent::Finish()
 	{
 		Mesh->SetPlayRate(0.f);
 		ApplyPose(bReverse ? RangeStart : RangeEnd);
+		// Le animazioni transitorie tornano al transform base della mesh.
+		// Le pose trattenute (seduta/sonno) conservano invece il root offset
+		// fino alla successiva transizione di uscita.
+		if (!bHoldAtEnd && bHasBaseMeshTransform)
+		{
+			Mesh->SetRelativeTransform(BaseMeshRelativeTransform);
+			Mesh->RefreshBoneTransforms();
+		}
 	}
 	bHolding = bHoldAtEnd;
 	OnFinished.Broadcast();
