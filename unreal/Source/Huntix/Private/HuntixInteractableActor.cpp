@@ -111,6 +111,17 @@ void AHuntixInteractableActor::ApplyAnimationDefaults()
 	{
 		IdleAnimationPath = TEXT("/Game/Animations/Retargeted/Sitting/SitIdleSlouched");
 	}
+	// Migra anche l'eventuale vecchio override "sit" serializzato nell'arredo.
+	if (Kind == EHuntixInteractableKind::Seat)
+	{
+		if (FString* SitPath = ActionAnimations.Find(TEXT("sit")))
+		{
+			if (*SitPath == TEXT("/Game/Animations/Retargeted/Sitting/SitDownChair"))
+			{
+				*SitPath = TEXT("/Game/Animations/Retargeted/Sitting/SitIdleSlouched");
+			}
+		}
+	}
 
 	// Distanze di avvicinamento: il player si ferma abbastanza lontano da non
 	// compenetrare l'arredo, ma abbastanza vicino da raggiungerlo con la mano.
