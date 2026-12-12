@@ -437,6 +437,42 @@ FRotator AHuntixInteractableActor::GetSurfaceRotation() const
 	return FRotator(0.f, GetActorRotation().Yaw, 0.f);
 }
 
+void AHuntixInteractableActor::SetCameraCollisionIgnoredForView(bool bIgnore)
+{
+	if (bCameraCollisionIgnoredForView == bIgnore)
+	{
+		return;
+	}
+
+	if (bIgnore)
+	{
+		// Conserva le risposte originali: al termine della seduta vengono
+		// ripristinate senza alterare la collisione di selezione (Visibility).
+		if (BodyMesh)
+		{
+			SavedBodyCameraResponse = BodyMesh->GetCollisionResponseToChannel(ECC_Camera);
+			BodyMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+		}
+		if (MovingMesh)
+		{
+			SavedMovingCameraResponse = MovingMesh->GetCollisionResponseToChannel(ECC_Camera);
+			MovingMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+		}
+		bCameraCollisionIgnoredForView = true;
+		return;
+	}
+
+	if (BodyMesh)
+	{
+		BodyMesh->SetCollisionResponseToChannel(ECC_Camera, SavedBodyCameraResponse);
+	}
+	if (MovingMesh)
+	{
+		MovingMesh->SetCollisionResponseToChannel(ECC_Camera, SavedMovingCameraResponse);
+	}
+	bCameraCollisionIgnoredForView = false;
+}
+
 void AHuntixInteractableActor::AddAction(TArray<FInteractAction>& Out, const TCHAR* Id,
 	const TCHAR* Label, const TCHAR* Icon, bool bPrimary, bool bEnabled) const
 {
