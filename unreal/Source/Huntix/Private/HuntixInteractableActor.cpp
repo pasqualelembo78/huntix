@@ -104,6 +104,13 @@ void AHuntixInteractableActor::ApplyAnimationDefaults()
 	{
 		IdleAnimationPath = HuntixAnimCatalog::DefaultIdleAnimation(Kind);
 	}
+	// Migra il vecchio default della sedia: era SitIdleUpright, che su Remy
+	// apre eccessivamente le braccia. Non sovrascrivere override personalizzati.
+	if (Kind == EHuntixInteractableKind::Seat &&
+		IdleAnimationPath == TEXT("/Game/Animations/Retargeted/Sitting/SitIdleUpright"))
+	{
+		IdleAnimationPath = TEXT("/Game/Animations/Retargeted/Sitting/SitIdleSlouched");
+	}
 
 	// Distanze di avvicinamento: il player si ferma abbastanza lontano da non
 	// compenetrare l'arredo, ma abbastanza vicino da raggiungerlo con la mano.
