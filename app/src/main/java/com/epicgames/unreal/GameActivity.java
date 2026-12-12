@@ -2665,10 +2665,9 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 			Intent intent = getIntent();
 			if (intent == null) return;
 
-			// ORDINE IMPORTANTE: PlayerPosition fa partire LoadArea nel client
-			// Unreal, quindi prima devono essere arrivate l'origine e la cache
-			// dir (altrimenti le tile finiscono nella cartella di default e il
-			// preload di CityTilePreloader non viene riusato).
+			// ORDINE IMPORTANTE: prima inviamo origine, cache e tutti gli
+			// snapshot persistenti. Solo dopo PlayerPosition, che avvia LoadArea:
+			// le cache hit possono completarsi sincronicamente e registrare POI.
 			float lat = intent.getFloatExtra("unity_spawn_lat", 0f);
 			float lng = intent.getFloatExtra("unity_spawn_lng", 0f);
 			JSONObject origin = null;
@@ -2706,14 +2705,17 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 				if ("miacitta".equals(mode)) showCityLoading();
 			}
 
+			// Gli snapshot devono precedere LoadArea: le tile in cache vengono
+			// processate subito e non devono annunciare uova prima dello stato
+			// raccolte già presente su Android.
+			sendCityStateSnapshot();
+			sendPlayerProfileSnapshot();
+			sendHouseStateSnapshot(intent);
+
 			if (origin != null)
 			{
 				com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal("PlayerPosition", origin.toString());
 			}
-
-			sendCityStateSnapshot();
-			sendPlayerProfileSnapshot();
-			sendHouseStateSnapshot(intent);
 			com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
 				"Stato iniziale Android -> Unreal inviato (mode=" +
 				(mode == null ? "-" : mode) + ")");
