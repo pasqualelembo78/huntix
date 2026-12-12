@@ -198,14 +198,7 @@ void UHuntixChunkSubsystem::ReportStats()
 			CenterJ = Center.Y;
 			ActiveBuildRadius = It->GetBuildRadiusChunks();
 			RetainedChunks = It->GetRetainedChunkCount();
-			for (const TPair<FIntPoint, FHuntixChunkInfo>& Pair : Chunks)
-			{
-				if (FMath::Abs(Pair.Key.X - CenterI) <= ActiveBuildRadius &&
-					FMath::Abs(Pair.Key.Y - CenterJ) <= ActiveBuildRadius)
-				{
-					++BuiltChunks;
-				}
-			}
+			BuiltChunks = It->GetBuiltChunkCount();
 			break;
 		}
 	}
