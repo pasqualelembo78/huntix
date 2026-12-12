@@ -181,6 +181,8 @@ private:
 	TArray<TObjectPtr<UTextRenderComponent>> StreetLabels;
 
 	bool bBuilt = false;
+	// Chunk gia' presenti nelle HISM: consente di aggiungere solo la fascia nuova.
+	TSet<FIntPoint> BuiltChunks;
 	bool bTerrainDirty = true;
 	int32 TerrainSectionCount = 0;
 	bool bHasCenter = false;
