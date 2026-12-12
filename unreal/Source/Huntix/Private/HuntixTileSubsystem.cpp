@@ -599,10 +599,13 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 		// anche come eventi dedicati, quindi qui e' solo un fallback.
 		double Lat = 0.0;
 		double Lng = 0.0;
-		if (TileReadNumberOrString(Object, TEXT("spawnLat"), Lat) &&
+		if (!bGeoOriginInitialized &&
+			TileReadNumberOrString(Object, TEXT("spawnLat"), Lat) &&
 			TileReadNumberOrString(Object, TEXT("spawnLng"), Lng) &&
 			FMath::Abs(Lat) > 0.001 && FMath::Abs(Lng) > 0.001)
 		{
+			// Fallback legacy: dopo GeoOrigin l'origine non viene piu' cambiata
+			// da un semplice cambio di modalita' o da un nuovo setMode.
 			SetGeoOrigin(Lat, Lng);
 		}
 		FString Dir;
