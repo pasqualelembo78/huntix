@@ -44,6 +44,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Huntix|Mondo")
 	FIntPoint GetStreamCenter() const { return FIntPoint(CenterI, CenterJ); }
 	int32 GetBuildRadiusChunks() const { return BuildRadiusChunks; }
+	int32 GetRetainedChunkCount() const { return BuiltChunks.Num(); }
 	bool IsWorldBuilt() const { return bBuilt; }
 
 protected:
