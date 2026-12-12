@@ -2713,6 +2713,7 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 
 			sendCityStateSnapshot();
 			sendPlayerProfileSnapshot();
+			sendHouseStateSnapshot(intent);
 			com.intelligame.huntix.AppLog.INSTANCE.i("Unreal",
 				"Stato iniziale Android -> Unreal inviato (mode=" +
 				(mode == null ? "-" : mode) + ")");
@@ -2762,6 +2763,35 @@ public static int REQUEST_CODE_SHOW_GOOGLEPLAY_UI = 80002;
 		catch (Throwable t)
 		{
 			android.util.Log.w("HuntixUnreal", "CityStateSnapshot non inviato", t);
+		}
+	}
+
+	/**
+	 * Stato della casa interattiva: oggetti (porte, luci, frigo, TV, sedute,
+	 * cassaforte...), prop prendibili, bisogni e inventario. Viaggia come extra
+	 * preparato da Bridge.openUnityActivity nel processo app; se manca si legge
+	 * lo store locale (stesso processo).
+	 */
+	private void sendHouseStateSnapshot(Intent intent)
+	{
+		try
+		{
+			String snapshot = intent != null
+				? intent.getStringExtra(com.intelligame.huntix.bridge.Bridge.EXTRA_HOUSE_STATE)
+				: null;
+			if (snapshot == null || snapshot.isEmpty())
+			{
+				snapshot = com.intelligame.huntix.bridge.HouseStateStore
+					.INSTANCE.snapshotJson(this);
+			}
+			if (snapshot == null || snapshot.isEmpty()) return;
+			com.intelligame.huntix.bridge.UnrealBridge.sendToUnreal(
+				"HouseStateSnapshot", snapshot);
+			android.util.Log.d("HuntixUnreal", "HouseStateSnapshot inviato (" + snapshot.length() + " B)");
+		}
+		catch (Throwable t)
+		{
+			android.util.Log.w("HuntixUnreal", "HouseStateSnapshot non inviato", t);
 		}
 	}
 

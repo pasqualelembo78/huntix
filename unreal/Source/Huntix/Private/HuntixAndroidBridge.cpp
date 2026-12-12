@@ -3,6 +3,7 @@
 #include "Huntix.h"
 #include "HuntixChunkSubsystem.h"
 #include "HuntixEggSubsystem.h"
+#include "HuntixInteractionSubsystem.h"
 #include "HuntixTileSubsystem.h"
 
 #include "Engine/Engine.h"
@@ -175,10 +176,13 @@ namespace
 			? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
 		UHuntixChunkSubsystem* Chunks = GameInstance != nullptr
 			? GameInstance->GetSubsystem<UHuntixChunkSubsystem>() : nullptr;
+		UHuntixInteractionSubsystem* Interact = GameInstance != nullptr
+			? GameInstance->GetSubsystem<UHuntixInteractionSubsystem>() : nullptr;
 		if (Eggs != nullptr) Eggs->HandleAndroidEvent(Event, Json);
 		if (Tiles != nullptr) Tiles->HandleAndroidEvent(Event, Json);
 		if (Chunks != nullptr) Chunks->HandleAndroidEvent(Event, Json);
-		if (Eggs == nullptr && Tiles == nullptr && Chunks == nullptr)
+		if (Interact != nullptr) Interact->HandleAndroidEvent(Event, Json);
+		if (Eggs == nullptr && Tiles == nullptr && Chunks == nullptr && Interact == nullptr)
 		{
 			UE_LOG(LogHuntix, Warning,
 				TEXT("[bridge] Android -> Unreal ricevuto senza subsystem: %s"), *Event);
@@ -237,7 +241,9 @@ void FHuntixAndroidBridge::DispatchFromAndroid(const FString& Event, const FStri
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
 	UHuntixChunkSubsystem* Chunks = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixChunkSubsystem>() : nullptr;
-	if (Eggs == nullptr && Tiles == nullptr && Chunks == nullptr)
+	UHuntixInteractionSubsystem* Interact = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixInteractionSubsystem>() : nullptr;
+	if (Eggs == nullptr && Tiles == nullptr && Chunks == nullptr && Interact == nullptr)
 	{
 		if (GPendingAndroidEvents.Num() >= 32)
 		{

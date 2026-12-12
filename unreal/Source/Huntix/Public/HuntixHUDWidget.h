@@ -11,6 +11,7 @@ class UImage;
 class UOverlay;
 class UTextBlock;
 class UVerticalBox;
+class UWidget;
 class UScrollBox;
 class AHuntixCharacter;
 
@@ -50,6 +51,7 @@ protected:
 	UFUNCTION() void OnBestiaryClose();
 	UFUNCTION() void OnJobsClose();
 	UFUNCTION() void OnMapClose();
+	UFUNCTION() void OnPanelClose();
 
 private:
 	struct FMenuEntry
@@ -63,6 +65,8 @@ private:
 	UTextBlock* ActionButtonText = nullptr;
 	UTextBlock* ToastText = nullptr;
 	UImage* ToastBg = nullptr;
+	UTextBlock* InteractPromptText = nullptr;
+	UImage* InteractPromptBg = nullptr;
 
 	UCanvasPanel* HamburgerPanel = nullptr;
 	UVerticalBox* HamburgerList = nullptr;
@@ -86,6 +90,28 @@ private:
 	UCanvasPanel* MapPanel = nullptr;
 	UTextBlock* MapBody = nullptr;
 
+	/** Menu contestuale dell'oggetto sotto focus (tap su arredo/porta/...). */
+	UCanvasPanel* FocusPanel = nullptr;
+	UVerticalBox* FocusList = nullptr;
+	UTextBlock* FocusTitleText = nullptr;
+	bool bFocusMenuOpen = false;
+	int32 LastFocusMenuSerial = 0;
+
+	/** Pannello informativo generico (@panel:) e keypad cassaforte (@keypad:). */
+	UCanvasPanel* InfoPanel = nullptr;
+	UTextBlock* InfoTitleText = nullptr;
+	UTextBlock* InfoBodyText = nullptr;
+	UTextBlock* KeypadEntryText = nullptr;
+	FString KeypadBuffer;
+	bool bKeypadMode = false;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UWidget>> KeypadWidgets;
+
+	/** Indicatore bisogni (non invasivo, in alto a sinistra). */
+	UTextBlock* NeedsText = nullptr;
+	/** Aggiornamento a 1 Hz: formattare testo ogni frame e' spreco su Android. */
+	double LastNeedsUpdateTime = 0.0;
+
 	UTextBlock* NavLabel = nullptr;
 	bool bHasNavTarget = false;
 	double NavLat = 0.0;
@@ -105,6 +131,14 @@ private:
 	void BuildHamburgerEntries(TArray<FMenuEntry>& Out) const;
 	void BuildActionEntries(TArray<FMenuEntry>& Out) const;
 	void RebuildActionList();
+	void BuildFocusEntries(TArray<FMenuEntry>& Out);
+	void RebuildFocusList();
+	void SetFocusMenuOpen(bool bOpen);
+	void OpenInfoPanel(const FString& Title, const FString& Body);
+	void OpenKeypadPanel(const FString& Title, const FString& Prompt);
+	void SubmitKeypad();
+	void UpdateNeedsLabel();
+	void HandlePendingMessage(const FString& Msg);
 
 	UButton* AddButton(UWidget* Parent, const FString& Name, const FString& Label,
 		const FLinearColor& Bg, const FVector2D& Pos, const FVector2D& Size,
@@ -122,6 +156,8 @@ private:
 
 	void AddHamburgerRow(const FMenuEntry& Entry);
 	void AddActionRow(const FMenuEntry& Entry);
+	void AddFocusRow(const FMenuEntry& Entry);
+	void AddKeypadKey(const FString& Label, const FVector2D& Pos);
 
 	void OpenBestiary();
 	void RebuildBestiary();

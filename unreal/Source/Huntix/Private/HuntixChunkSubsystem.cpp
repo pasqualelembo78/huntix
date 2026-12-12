@@ -20,7 +20,7 @@ namespace
 	constexpr int32 BuildRing = 3;
 	constexpr int32 UnloadRing = 4;
 
-	FString ToJsonString(const TSharedPtr<FJsonObject>& Object)
+	FString ChunkToJsonString(const TSharedPtr<FJsonObject>& Object)
 	{
 		FString Out;
 		TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Out);
@@ -28,7 +28,7 @@ namespace
 		return Out;
 	}
 
-	TSharedPtr<FJsonObject> FromJsonString(const FString& Json)
+	TSharedPtr<FJsonObject> ChunkFromJsonString(const FString& Json)
 	{
 		TSharedPtr<FJsonObject> Object;
 		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
@@ -43,7 +43,7 @@ namespace
 		return EHuntixRarity::Common;
 	}
 
-	UWorld* FindGameWorld()
+	UWorld* FindChunkGameWorld()
 	{
 		if (GEngine == nullptr) return nullptr;
 		for (const FWorldContext& Context : GEngine->GetWorldContexts())
@@ -71,7 +71,7 @@ void UHuntixChunkSubsystem::RebuildFromTiles()
 	Chunks.Empty();
 	EggsRegistered = 0;
 
-	UWorld* World = FindGameWorld();
+	UWorld* World = FindChunkGameWorld();
 	UGameInstance* GameInstance = World != nullptr ? World->GetGameInstance() : nullptr;
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
@@ -174,7 +174,7 @@ void UHuntixChunkSubsystem::RebuildFromTiles()
 
 void UHuntixChunkSubsystem::ReportStats()
 {
-	UWorld* World = FindGameWorld();
+	UWorld* World = FindChunkGameWorld();
 	UGameInstance* GameInstance = World != nullptr ? World->GetGameInstance() : nullptr;
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
@@ -191,12 +191,12 @@ void UHuntixChunkSubsystem::ReportStats()
 	Json->SetNumberField(TEXT("yieldEveryBuildings"), 0);
 	Json->SetNumberField(TEXT("buildBudgetMs"), 0);
 	Json->SetNumberField(TEXT("diagnostics"), bDiagnostics ? 1 : 0);
-	FHuntixAndroidBridge::SendToAndroid(TEXT("ChunkStreamingStats"), ToJsonString(Json));
+	FHuntixAndroidBridge::SendToAndroid(TEXT("ChunkStreamingStats"), ChunkToJsonString(Json));
 }
 
 void UHuntixChunkSubsystem::HandleAndroidEvent(const FString& Event, const FString& Json)
 {
-	TSharedPtr<FJsonObject> Object = FromJsonString(Json);
+	TSharedPtr<FJsonObject> Object = ChunkFromJsonString(Json);
 	if (!Object.IsValid()) return;
 
 	if (Event == TEXT("ChunkStreamingConfig"))

@@ -23,7 +23,7 @@
 
 namespace
 {
-	FString ToJsonString(const TSharedPtr<FJsonObject>& Object)
+	FString TileToJsonString(const TSharedPtr<FJsonObject>& Object)
 	{
 		FString Out;
 		TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Out);
@@ -31,7 +31,7 @@ namespace
 		return Out;
 	}
 
-	TSharedPtr<FJsonObject> FromJsonString(const FString& Json)
+	TSharedPtr<FJsonObject> TileFromJsonString(const FString& Json)
 	{
 		TSharedPtr<FJsonObject> Object;
 		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
@@ -53,7 +53,7 @@ namespace
 		return EHuntixRarity::Common;
 	}
 
-	bool ReadNumberOrString(const TSharedPtr<FJsonObject>& Object,
+	bool TileReadNumberOrString(const TSharedPtr<FJsonObject>& Object,
 		const TCHAR* Field, double& Out)
 	{
 		if (Object->TryGetNumberField(Field, Out)) return true;
@@ -315,7 +315,7 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 
 bool UHuntixTileSubsystem::ParseGeo(const FString& Json, FHuntixTileGeo& Out) const
 {
-	TSharedPtr<FJsonObject> Root = FromJsonString(Json);
+	TSharedPtr<FJsonObject> Root = TileFromJsonString(Json);
 	if (!Root.IsValid()) return false;
 
 	Root->TryGetStringField(TEXT("tile"), Out.Key);
@@ -547,7 +547,7 @@ void UHuntixTileSubsystem::ReportProgress(const FString& Phase,
 	Json->SetNumberField(TEXT("percent"), Percent);
 	Json->SetNumberField(TEXT("bytes"), static_cast<double>(TotalBytes));
 	Json->SetStringField(TEXT("section"), Section);
-	FHuntixAndroidBridge::SendToAndroid(TEXT("CityProgress"), ToJsonString(Json));
+	FHuntixAndroidBridge::SendToAndroid(TEXT("CityProgress"), TileToJsonString(Json));
 }
 
 void UHuntixTileSubsystem::SendPlayerPosition(double Lat, double Lng)
@@ -555,7 +555,7 @@ void UHuntixTileSubsystem::SendPlayerPosition(double Lat, double Lng)
 	TSharedPtr<FJsonObject> Json = MakeShared<FJsonObject>();
 	Json->SetStringField(TEXT("lat"), FString::Printf(TEXT("%.6f"), Lat));
 	Json->SetStringField(TEXT("lng"), FString::Printf(TEXT("%.6f"), Lng));
-	FHuntixAndroidBridge::SendToAndroid(TEXT("PlayerPosition"), ToJsonString(Json));
+	FHuntixAndroidBridge::SendToAndroid(TEXT("PlayerPosition"), TileToJsonString(Json));
 }
 
 void UHuntixTileSubsystem::NotifyPlayerMoved(const FVector& WorldLocation)
@@ -581,7 +581,7 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 {
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Tile] HandleAndroidEvent: %s"), *Event));
-	TSharedPtr<FJsonObject> Object = FromJsonString(Json);
+	TSharedPtr<FJsonObject> Object = TileFromJsonString(Json);
 	if (!Object.IsValid()) return;
 
 	if (Event == TEXT("setMode") || Event == TEXT("SetMode"))
@@ -591,8 +591,8 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 		// anche come eventi dedicati, quindi qui e' solo un fallback.
 		double Lat = 0.0;
 		double Lng = 0.0;
-		if (ReadNumberOrString(Object, TEXT("spawnLat"), Lat) &&
-			ReadNumberOrString(Object, TEXT("spawnLng"), Lng) &&
+		if (TileReadNumberOrString(Object, TEXT("spawnLat"), Lat) &&
+			TileReadNumberOrString(Object, TEXT("spawnLng"), Lng) &&
 			FMath::Abs(Lat) > 0.001 && FMath::Abs(Lng) > 0.001)
 		{
 			SetGeoOrigin(Lat, Lng);
@@ -616,8 +616,8 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 	{
 		double Lat = 0.0;
 		double Lng = 0.0;
-		if (ReadNumberOrString(Object, TEXT("lat"), Lat) &&
-			ReadNumberOrString(Object, TEXT("lng"), Lng))
+		if (TileReadNumberOrString(Object, TEXT("lat"), Lat) &&
+			TileReadNumberOrString(Object, TEXT("lng"), Lng))
 		{
 			SetGeoOrigin(Lat, Lng);
 			FHuntixAndroidBridge::Diag(FString::Printf(
@@ -643,8 +643,8 @@ void UHuntixTileSubsystem::HandleAndroidEvent(const FString& Event, const FStrin
 	{
 		double Lat = 0.0;
 		double Lng = 0.0;
-		if (ReadNumberOrString(Object, TEXT("lat"), Lat) &&
-			ReadNumberOrString(Object, TEXT("lng"), Lng))
+		if (TileReadNumberOrString(Object, TEXT("lat"), Lat) &&
+			TileReadNumberOrString(Object, TEXT("lng"), Lng))
 		{
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Tile] PlayerPosition -> LoadArea %.6f,%.6f"), Lat, Lng));

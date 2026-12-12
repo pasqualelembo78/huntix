@@ -86,6 +86,7 @@ storia Git.
 | 5 | Integrazione nell'app Android | ✅ APK integrato costruito |
 | 6 | Test su device reale | ⏳ Bloccata: nessun device connesso |
 | 7 | Residui Unity | 📦 Archivio/compatibilità (§15): nessuna rimozione senza richiesta esplicita |
+| 8 | Living World / NPC intelligenti | 📝 Registrata (futura; NON implementare ora). Prerequisito: sistema case completo e verificato. Spec: docs/HUNTIX_LIVING_WORLD_NPC_ROADMAP.md |
 
 ---
 
@@ -132,6 +133,9 @@ storia Git.
    `:unity` (oggi archivio/compatibilità, Mandato §15).
 4. Interni enterabili, eventi sportivi e AR indoor in Unreal, mantenendo bridge
    e riflesso uova.
+5. **(FUTURA, registrata — NON implementare ora)** Living World / NPC intelligenti:
+   avviare solo dopo completamento e verifica del sistema case (ingresso, interni,
+   interazioni, animazioni). Specifica: docs/HUNTIX_LIVING_WORLD_NPC_ROADMAP.md.
 
 ## FILE CHIAVE
 ```

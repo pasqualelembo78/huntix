@@ -43,6 +43,7 @@ private:
 	void SpawnStadiumEggs();
 	void SpawnLandmarkBuilding();
 	void SpawnStarterHouse();
+	void SpawnHouseProps(const FVector& HouseLocation, double GroundZ);
 
 	/** Porta il pedone davanti alla porta del landmark quando il pawn esiste. */
 	void TeleportPlayerToLandmark();

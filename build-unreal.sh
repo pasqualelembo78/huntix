@@ -74,9 +74,108 @@ for arg in "$@"; do
         --skip-backend) SKIP_BACKEND=1 ;;
         --app)          APP_BUILD=1 ;;
         --both)         BOTH=1; APP_BUILD=1 ;;
+        --menu)         BUILD_MODE_EXPLICIT=0 ;;
         *) echo ">> [args] argomento ignorato: $arg" ;;
     esac
 done
+
+# Nessun argomento: menu interattivo (se tty) oppure build automatica (se non-tty).
+# In entrambi i casi produce i 2 APK finali integrati (deliverable di progetto).
+if [ $# -eq 0 ] && [ "${HUNTIX_BOTH:-0}" != "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
+    BOTH=1
+    APP_BUILD=1
+    if [ -t 0 ]; then
+        echo "============================================================"
+        echo " Build APK Unreal (Huntix) - deliverable integrati"
+        echo "   1) build completa + installazione su device"
+        echo "   2) build completa, solo APK            [default]"
+        echo "   3) veloce: package (contenuti gia' cotti), solo APK"
+        echo "============================================================"
+        printf "Scelta [1/2/3, invio=2]: "
+        MODE_RAW=""
+        read -r MODE_RAW || true
+        case "$(printf '%s' "$MODE_RAW" | tr '[:upper:]' '[:lower:]')" in
+            1|install)
+                MODE="full"; HUNTIX_INSTALL=1
+                echo ">> Scelta: BUILD COMPLETA + installazione."
+                ;;
+            3|veloce|package|fast)
+                MODE="package"; HUNTIX_INSTALL=0
+                echo ">> Scelta: PACKAGE VELOCE, solo APK."
+                ;;
+            *)
+                MODE="full"; HUNTIX_INSTALL=0
+                echo ">> Scelta: BUILD COMPLETA, solo APK."
+                ;;
+        esac
+        BUILD_MODE_EXPLICIT=1
+    else
+        BUILD_MODE_EXPLICIT=1
+        HUNTIX_INSTALL=0
+        echo ">> Nessun argomento (non interattivo): build automatica dei 2 APK integrati (Shipping + Development)."
+    fi
+fi
+
+ask_srtm_download() {
+    if [ "${SKIP_SRTM_DOWNLOAD:-0}" = "1" ]; then
+        echo ">> SKIP_SRTM_DOWNLOAD=1 — fase scaricamento celle SRTM saltata."
+        return 0
+    fi
+    if [ ! -x "$ROOT_DIR/backend/preprocessing/srtm_download.sh" ]; then
+        echo ">> srtm_download.sh non trovato — fase SRTM saltata."
+        return 0
+    fi
+    local SRTM_LOCAL="${HUNTIX_SRTM_DIR:-$ROOT_DIR/backend/preprocessing/srtm}"
+    if [ -d "$SRTM_LOCAL" ] && [ -n "$(ls -A "$SRTM_LOCAL" 2>/dev/null)" ]; then
+        echo ">> SRTM locale gia' presente ($SRTM_LOCAL, $(ls "$SRTM_LOCAL" | wc -l) celle): nessun download."
+        return 0
+    fi
+    echo "============================================================"
+    echo " Scaricamento celle SRTM (altitudine offline per il DEM)"
+    echo "============================================================"
+    printf "Il DEM locale e' vuoto. Vuoi scaricarlo ora? [s = sì | invio = salta] > "
+    local ANS=""
+    read -r ANS || true
+    case "${ANS:-}" in
+        s|S|si|Si|SI|y|Y|yes|1)
+            echo ">> Avvio scaricamento celle SRTM (Italia)..."
+            ( cd "$ROOT_DIR/backend/preprocessing" && ./srtm_download.sh ) \
+                || echo "!! SRTM download terminato con errori (la build prosegue; il DEM usera' la rete come fallback)."
+            ;;
+        *) echo ">> SRTM NON scaricato: il DEM usera' la rete come fallback." ;;
+    esac
+}
+
+ask_map_update() {
+    if [ "${SKIP_MAP_UPDATE:-0}" = "1" ]; then
+        echo ">> SKIP_MAP_UPDATE=1 — fase aggiornamento mappa saltata."
+        return 0
+    fi
+    if [ ! -x "$ROOT_DIR/backend/preprocessing/aggiorna_mappa.sh" ]; then
+        echo ">> aggiorna_mappa.sh non trovato — fase aggiornamento mappa saltata."
+        return 0
+    fi
+    echo "============================================================"
+    echo " Aggiornamento mappa (tile: altitudine, strade, vegetazione, POI)"
+    echo "============================================================"
+    printf "Vuoi aggiornare la mappa (strade/POI/tile)? [s = sì | invio = prosegui] > "
+    local ANS=""
+    read -r ANS || true
+    case "${ANS:-}" in
+        s|S|si|Si|SI|sì|aggiorna|1|y|Y|yes)
+            echo ">> Avvio aggiornamento mappa interattivo..."
+            ( cd "$ROOT_DIR/backend/preprocessing" && ./aggiorna_mappa.sh )
+            local PORT
+            PORT=$(grep '^PORT=' "$ROOT_DIR/backend/.env" 2>/dev/null | cut -d= -f2-) || true
+            if [ -n "${PORT:-}" ]; then
+                HUNTIX_TILES_CACHE_PORT="${PORT}" "$ROOT_DIR/backend/preprocessing/cache_clear.sh" || true
+            else
+                "$ROOT_DIR/backend/preprocessing/cache_clear.sh" || true
+            fi
+            ;;
+        *) echo ">> Mappa NON aggiornata: proseguo con la build." ;;
+    esac
+}
 
 # --both: genera sempre entrambi i deliverable (Shipping + Development).
 # Riesegue questo script due volte (Shipping poi Development), poi esce.
@@ -85,6 +184,15 @@ done
 # piedi il vecchio binario Development (era il bug del binario stantio).
 if [ "$BOTH" = "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
     export HUNTIX_BOTH_RUNNING=1
+    # Domande opzionali una sola volta (prima dei due pass).
+    if [ -t 0 ]; then
+        ask_srtm_download
+        ask_map_update
+        # I figli non devono richiedere di nuovo.
+        export SKIP_SRTM_DOWNLOAD=1
+        export SKIP_MAP_UPDATE=1
+    fi
+    SELF_SCRIPT="$ROOT_DIR/build-unreal.sh"
     COMMON_ARGS=(--app --skip-backend)
     [ "$MODE" = "package" ] && COMMON_ARGS+=(--package)
     [ "$MODE" = "cook" ] && COMMON_ARGS+=(--no-build)
@@ -94,7 +202,7 @@ if [ "$BOTH" = "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
     echo "============================================================"
     echo " Build ENTRAMBI i deliverable (Shipping + Development)"
     echo "============================================================"
-    "$0" --shipping "${COMMON_ARGS[@]}"
+    bash "$SELF_SCRIPT" --shipping "${COMMON_ARGS[@]}"
     # Secondo pass: Development. Il contenuto e' gia' cotto dal primo pass,
     # quindi salta il cook ma RICOMPILA sempre il motore per la config
     # Development (--build = -build -skipcook).
@@ -102,7 +210,7 @@ if [ "$BOTH" = "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
     [ "$HUNTIX_INSTALL" = "0" ] && SECOND_COMMON+=(--skip-install)
     [ "$HUNTIX_INSTALL" = "1" ] && SECOND_COMMON+=(--install)
     [ "$SIGN_MODE" = "debug" ] && SECOND_COMMON+=(--debug-sign)
-    "$0" --development "${SECOND_COMMON[@]}"
+    bash "$SELF_SCRIPT" --development "${SECOND_COMMON[@]}"
     echo ">> Entrambi i deliverable pronti in $ROOT_DIR/app/build/outputs/apk/release/"
     ls -lh "$ROOT_DIR/app/build/outputs/apk/release/"Huntix-app-*.apk 2>/dev/null || true
     exit 0
@@ -242,6 +350,15 @@ PROPS
         echo ">> Keystore generato (alias=$KEY_ALIAS)."
     else
         echo ">> Keystore release: $KEYSTORE_FILE"
+    fi
+fi
+
+# ── Aggiornamento mappa/SRTM (facoltativo, interattivo) ─────────
+# (nei sub-run --both è già stato chiesto/esportato SKIP_*=1)
+if [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
+    if [ -t 0 ]; then
+        ask_srtm_download
+        ask_map_update
     fi
 fi
 

@@ -2,8 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "HuntixInteractable.h"
 #include "HuntixStarterHouse.generated.h"
 
+class AHuntixInteractableActor;
 class UBoxComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
@@ -52,6 +54,10 @@ public:
 
 	bool IsBuilt() const { return bBuilt; }
 
+	FString GetHouseInteractableName() const;
+	TArray<FInteractAction> GetHouseActions() const;
+	FString ExecuteHouseAction(const FString& ActionId);
+
 private:
 	UFUNCTION()
 	void OnSaveTriggerOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
@@ -81,6 +87,12 @@ private:
 	void AddFurniture(EHuntixHouseKit Kit, const FName& Name, const FVector& RelLocation,
 		float Yaw = 0.f, bool bSnapToFloor = true, bool bCollision = true,
 		const FName& TintKey = NAME_None);
+	/** Arredo interattivo (attore dedicato): ogni pezzo ha nome, azioni e stato. */
+	AHuntixInteractableActor* SpawnFurnitureActor(EHuntixHouseKit Kit, const FName& Name,
+		const FVector& RelLocation, float Yaw, bool bSnapToFloor,
+		EHuntixInteractableKind ForcedKind, UStaticMesh* ForcedMesh,
+		const FVector& ForcedScale, const FString& ForcedId, const FString& ForcedName,
+		const FName& ForcedTint, bool bCreateLight);
 	/**
 	 * Muro continuo con varchi larghi (porta/arco). bAlongX: muro lungo X,
 	 * altrimenti lungo Y. Openings: X = centro, Y = larghezza, Z = altezza varco.
@@ -116,6 +128,12 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<class UPointLightComponent>> LightComps;
+
+	/** Arredi interattivi della casa (uno per pezzo visibile). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AHuntixInteractableActor>> FurnitureActors;
+
+	int32 FurnitureSerial = 0;
 
 	EHuntixHouseKit HouseKit = EHuntixHouseKit::CozyHome;
 	FString HouseLabel = TEXT("CASA HUNTIX");

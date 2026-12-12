@@ -55,7 +55,7 @@ namespace
 		return nullptr;
 	}
 
-	bool ReadNumberOrString(const TSharedPtr<FJsonObject>& Object,
+	bool EggReadNumberOrString(const TSharedPtr<FJsonObject>& Object,
 		const TCHAR* Field, double& Out)
 	{
 		if (Object->TryGetNumberField(Field, Out)) return true;
@@ -321,8 +321,8 @@ void UHuntixEggSubsystem::HandleAndroidEvent(const FString& Event, const FString
 		// in setMode): vale come origine se GeoOrigin non e' ancora arrivato.
 		double Lat = 0.0;
 		double Lng = 0.0;
-		if (ReadNumberOrString(Object, TEXT("spawnLat"), Lat) &&
-			ReadNumberOrString(Object, TEXT("spawnLng"), Lng) &&
+		if (EggReadNumberOrString(Object, TEXT("spawnLat"), Lat) &&
+			EggReadNumberOrString(Object, TEXT("spawnLng"), Lng) &&
 			FMath::Abs(Lat) > 0.001 && FMath::Abs(Lng) > 0.001)
 		{
 			SetGeoOrigin(Lat, Lng);

@@ -6,7 +6,10 @@
 #include "HuntixEggActor.h"
 #include "HuntixEggSubsystem.h"
 #include "HuntixGeo.h"
+#include "HuntixInteractable.h"
+#include "HuntixInteractableActor.h"
 #include "HuntixLandmarkBuilding.h"
+#include "HuntixPropActor.h"
 #include "HuntixStarterHouse.h"
 #include "HuntixPlaces.h"
 #include "HuntixPlayerController.h"
@@ -582,9 +585,70 @@ void AHuntixGameMode::SpawnStarterHouse()
 		TEXT("[StarterHouse] bPendingStarterTeleport=%d bPendingLandmarkTeleport=%d"),
 		bPendingStarterTeleport ? 1 : 0, bPendingLandmarkTeleport ? 1 : 0));
 
+	SpawnHouseProps(Location, GroundZ);
+	// I vecchi cubi-decorazione (SpawnHouseFixtures) sono stati rimossi: ora
+	// gli arredi veri dei kit sono attori interattivi dentro la villa.
 	TeleportPlayerToStarterHouse();
 }
 
+
+void AHuntixGameMode::SpawnHouseProps(const FVector& HouseLocation, double /*GroundZ*/)
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	auto Load = [](const TCHAR* P) -> UStaticMesh* { return LoadObject<UStaticMesh>(nullptr, P); };
+	UStaticMesh* Cube = Load(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Sphere = Load(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UStaticMesh* Cylinder = Load(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Cone = Load(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	if (!Cube) Cube = Sphere;
+	if (!Sphere) Sphere = Cube;
+	if (!Cylinder) Cylinder = Cube;
+	if (!Cone) Cone = Cube;
+	if (!Cube) return;
+
+	struct FDef {
+		const TCHAR* Id; const TCHAR* Name; EHuntixPropKind Kind;
+		UStaticMesh* Mesh; FVector Scale; FVector LocalPos; FLinearColor Color;
+	};
+	const float Z = 5.f; // sopra il pavimento (pavimento casa a Z locale 0)
+	const FDef Defs[] = {
+		{ TEXT("vase_atrio"),    TEXT("Vaso"),            EHuntixPropKind::Generic,      Cone,     FVector(0.25f,0.25f,0.45f), FVector(-200.f,-450.f,Z+22.f), FLinearColor(0.20f,0.35f,0.55f,1.f) },
+		{ TEXT("book_atrio"),    TEXT("Libro"),           EHuntixPropKind::Generic,      Cube,     FVector(0.18f,0.24f,0.05f), FVector(-120.f,-420.f,Z+3.f),  FLinearColor(0.55f,0.15f,0.12f,1.f) },
+		{ TEXT("mug_atrio"),     TEXT("Tazza"),           EHuntixPropKind::Generic,      Cylinder, FVector(0.10f,0.10f,0.12f), FVector(-80.f,-430.f,Z+6.f),  FLinearColor(0.85f,0.82f,0.75f,1.f) },
+		{ TEXT("ball_atrio"),    TEXT("Palla"),           EHuntixPropKind::Generic,      Sphere,   FVector(0.22f,0.22f,0.22f), FVector(120.f,-380.f,Z+11.f), FLinearColor(0.80f,0.25f,0.15f,1.f) },
+		{ TEXT("box_atrio"),     TEXT("Scatola"),         EHuntixPropKind::Generic,      Cube,     FVector(0.35f,0.25f,0.20f), FVector(220.f,-460.f,Z+10.f), FLinearColor(0.55f,0.38f,0.20f,1.f) },
+		{ TEXT("bottle_atrio"),  TEXT("Bottiglia"),       EHuntixPropKind::Generic,      Cylinder, FVector(0.07f,0.07f,0.28f), FVector(-260.f,-360.f,Z+14.f), FLinearColor(0.15f,0.45f,0.20f,1.f) },
+		{ TEXT("pan_atrio"),     TEXT("Pentola"),         EHuntixPropKind::Generic,      Cylinder, FVector(0.22f,0.22f,0.10f), FVector(-320.f,-520.f,Z+5.f),  FLinearColor(0.30f,0.30f,0.32f,1.f) },
+		{ TEXT("lamp_atrio"),    TEXT("Lampada da tavolo"),EHuntixPropKind::Generic,     Cone,     FVector(0.18f,0.18f,0.35f), FVector(320.f,-520.f,Z+18.f), FLinearColor(0.85f,0.72f,0.35f,1.f) },
+		{ TEXT("stool_atrio"),   TEXT("Sgabello"),        EHuntixPropKind::Generic,      Cylinder, FVector(0.28f,0.28f,0.25f), FVector(0.f,-300.f,Z+13.f),   FLinearColor(0.35f,0.22f,0.12f,1.f) },
+		{ TEXT("crate_atrio"),   TEXT("Cassa"),           EHuntixPropKind::Generic,      Cube,     FVector(0.40f,0.40f,0.30f), FVector(260.f,-300.f,Z+15.f), FLinearColor(0.45f,0.30f,0.16f,1.f) },
+		// Vetri rompibili/riparabili (Riflesso caccia alle uova: uova in casa -> anche cura della casa)
+		{ TEXT("glass_window_l"),TEXT("Vetro finestra sx"),EHuntixPropKind::Glass,       Cube,     FVector(0.02f,0.60f,0.80f), FVector(-420.f,-200.f,Z+90.f),FLinearColor(0.60f,0.78f,0.90f,0.35f) },
+		{ TEXT("glass_window_r"),TEXT("Vetro finestra dx"),EHuntixPropKind::Glass,       Cube,     FVector(0.02f,0.60f,0.80f), FVector(420.f,-200.f,Z+90.f), FLinearColor(0.60f,0.78f,0.90f,0.35f) },
+		// Uovo nascosto in casa (Riflesso caccia alle uova)
+		{ TEXT("egg_house_01"),  TEXT("Uovo nascosto"),   EHuntixPropKind::CollectibleEgg, Sphere, FVector(0.18f,0.18f,0.24f), FVector(-60.f,-250.f,Z+12.f), FLinearColor(0.95f,0.80f,0.20f,1.f) },
+	};
+
+	int32 Spawned = 0;
+	for (const FDef& D : Defs)
+	{
+		const FVector Pos = HouseLocation + D.LocalPos;
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+		AHuntixPropActor* Prop = World->SpawnActor<AHuntixPropActor>(AHuntixPropActor::StaticClass(), Pos, FRotator::ZeroRotator, P);
+		if (!Prop) continue;
+		Prop->PropId = D.Id;
+		Prop->DisplayName = D.Name;
+		Prop->Kind = D.Kind;
+		Prop->SetupVisual(D.Mesh ? D.Mesh : Cube, D.Scale, D.Color);
+		++Spawned;
+	}
+
+	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[HouseProps] spawnati %d oggetti interattivi in casa"), Spawned));
+	UE_LOG(LogHuntix, Log, TEXT("[HouseProps] spawnati %d oggetti interattivi"), Spawned);
+}
 void AHuntixGameMode::TeleportPlayerToStarterHouse()
 {
 	FHuntixAndroidBridge::Diag(FString::Printf(

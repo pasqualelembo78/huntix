@@ -7,6 +7,7 @@
 #include "HuntixTileSubsystem.h"
 #include "HuntixTileTypes.h"
 #include "HuntixGeo.h"
+#include "HuntixInteractable.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -115,6 +116,24 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 		ToastText->SetFont(HudFont(24));
 		UCanvasPanelSlot* TxtSlot = RootCanvas->AddChildToCanvas(ToastText);
 		SetupCanvasSlot(TxtSlot, FVector2D(0.f, -180.f), FVector2D(680.f, 56.f),
+			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f));
+	}
+
+	// Prompt interazione contestuale (casa)
+	{
+		InteractPromptBg = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("InteractPromptBg"));
+		InteractPromptBg->SetColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.0f));
+		UCanvasPanelSlot* BgSlot = RootCanvas->AddChildToCanvas(InteractPromptBg);
+		SetupCanvasSlot(BgSlot, FVector2D(0.f, -250.f), FVector2D(860.f, 48.f),
+			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f));
+
+		InteractPromptText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("InteractPromptText"));
+		InteractPromptText->SetText(FText::GetEmpty());
+		InteractPromptText->SetJustification(ETextJustify::Center);
+		InteractPromptText->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, 0.96f, 0.78f, 0.f)));
+		InteractPromptText->SetFont(HudFont(22));
+		UCanvasPanelSlot* TxtSlot = RootCanvas->AddChildToCanvas(InteractPromptText);
+		SetupCanvasSlot(TxtSlot, FVector2D(0.f, -250.f), FVector2D(840.f, 48.f),
 			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f));
 	}
 
@@ -277,6 +296,54 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 		}
 	}
 
+	// Indicatore bisogni (fame, sete, energia, igiene): solo numeri, no barre.
+	NeedsText = AddLabel(RootCanvas, TEXT("NeedsText"), TEXT(""), 20,
+		FLinearColor(1.f, 0.95f, 0.75f, 0.92f),
+		FVector2D(24.f, 96.f), FVector2D(360.f, 34.f),
+		FAnchors(0.f, 0.f, 0.f, 0.f), FVector2D(0.f, 0.f));
+	if (NeedsText) NeedsText->SetJustification(ETextJustify::Left);
+
+	// Menu contestuale oggetto (tap su porta, luce, frigo, sedia...).
+	FocusPanel = AddPanel(RootCanvas, TEXT("FocusPanel"),
+		FVector2D(0.f, -200.f), FVector2D(420.f, 320.f),
+		FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f),
+		FLinearColor(0.11f, 0.13f, 0.16f, 0.97f), false);
+	if (FocusPanel)
+	{
+		FocusTitleText = AddLabel(FocusPanel, TEXT("FocusTitle"), TEXT(""), 24,
+			FLinearColor(1.f, 0.96f, 0.78f, 1.f),
+			FVector2D(0.f, 10.f), FVector2D(400.f, 40.f),
+			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
+		FocusList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("FocusList"));
+		UCanvasPanelSlot* ListSlot = FocusPanel->AddChildToCanvas(FocusList);
+		ListSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		ListSlot->SetOffsets(FMargin(10.f, 54.f, 10.f, 10.f));
+	}
+
+	// Pannello informativo / keypad cassaforte.
+	InfoPanel = AddPanel(RootCanvas, TEXT("InfoPanel"),
+		FVector2D(0.f, 0.f), FVector2D(660.f, 480.f),
+		FAnchors(0.5f, 0.5f, 0.5f, 0.5f), FVector2D(0.5f, 0.5f),
+		FLinearColor(0.09f, 0.10f, 0.13f, 0.98f), false);
+	if (InfoPanel)
+	{
+		InfoTitleText = AddLabel(InfoPanel, TEXT("InfoTitle"), TEXT(""), 30,
+			FLinearColor::White, FVector2D(0.f, 16.f), FVector2D(620.f, 44.f),
+			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
+		InfoBodyText = AddLabel(InfoPanel, TEXT("InfoBody"), TEXT(""), 22,
+			FLinearColor(0.92f, 0.92f, 0.92f, 1.f), FVector2D(0.f, 68.f), FVector2D(600.f, 150.f),
+			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
+		if (InfoBodyText) InfoBodyText->SetAutoWrapText(true);
+		KeypadEntryText = AddLabel(InfoPanel, TEXT("KeypadEntry"), TEXT(""), 34,
+			FLinearColor(1.f, 0.95f, 0.6f, 1.f), FVector2D(0.f, 210.f), FVector2D(600.f, 44.f),
+			FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f));
+		{ UButton* B = AddButton(InfoPanel, TEXT("BtnInfoClose"), TEXT("Chiudi"),
+			FLinearColor(0.28f, 0.30f, 0.34f, 1.f),
+			FVector2D(0.f, -20.f), FVector2D(160.f, 48.f),
+			FAnchors(0.5f, 1.f, 0.5f, 1.f), FVector2D(0.5f, 1.f),
+			nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnPanelClose); }
+	}
+
 	return Super::RebuildWidget();
 }
 
@@ -307,6 +374,41 @@ void UHuntixHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		}
 	}
 	UpdateNavLabel();
+	UpdateNeedsLabel();
+
+	// Menu contestuale richiesto dal player (tap su oggetto con piu' azioni).
+	if (AHuntixCharacter* MenuChar = GetHuntixCharacter())
+	{
+		const int32 Serial = MenuChar->GetFocusMenuSerial();
+		if (Serial != LastFocusMenuSerial)
+		{
+			LastFocusMenuSerial = Serial;
+			if (Serial > 0)
+			{
+				SetFocusMenuOpen(true);
+				RebuildFocusList();
+			}
+		}
+		// Messaggi pendenti dal sistema interazione (toast/pannello/keypad).
+		const FString Pending = MenuChar->ConsumePendingToast();
+		if (!Pending.IsEmpty()) HandlePendingMessage(Pending);
+	}
+
+	// Prompt interazione casa
+	{
+		AHuntixCharacter* CtxChar = GetHuntixCharacter();
+		const FString Prompt = CtxChar ? CtxChar->GetInteractPrompt() : FString();
+		const bool bShow = !Prompt.IsEmpty();
+		if (InteractPromptText)
+		{
+			InteractPromptText->SetText(FText::FromString(Prompt));
+			InteractPromptText->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, 0.96f, 0.78f, bShow ? 1.f : 0.f)));
+		}
+		if (InteractPromptBg)
+		{
+			InteractPromptBg->SetColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, bShow ? 0.45f : 0.f));
+		}
+	}
 }
 
 AHuntixCharacter* UHuntixHUDWidget::GetHuntixCharacter() const
@@ -457,9 +559,43 @@ void UHuntixHUDWidget::BuildHamburgerEntries(TArray<FMenuEntry>& Out) const
 
 void UHuntixHUDWidget::BuildActionEntries(TArray<FMenuEntry>& Out) const
 {
+	AHuntixCharacter* C = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter();
+	const bool bHolding = C && C->IsHoldingProp();
+	const FString Prompt = C ? C->GetInteractPrompt() : FString();
+
+	if (bHolding)
+	{
+		Out.Add({TEXT("POSA OGGETTO"), [this]() {
+			const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
+			if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter()) CC->DropHeld();
+		}});
+		Out.Add({TEXT("LANCIA OGGETTO"), [this]() {
+			const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
+			if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter()) CC->ThrowHeld();
+		}});
+		Out.Add({TEXT("RUOTA OGGETTO"), [this]() {
+			if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter()) CC->RotateHeld(30.f);
+			const_cast<UHuntixHUDWidget*>(this)->ShowToast(TEXT("Ruotato"));
+		}});
+	}
+	else
+	{
+		Out.Add({TEXT("INTERAGISCI (PRENDI / RIPARA)"), [this]() {
+			const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
+			if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter()) CC->Interact();
+		}});
+		if (C && C->IsSeatedOrSleeping())
+		{
+			Out.Add({TEXT("ALZATI / SVEGLIA"), [this]() {
+				const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
+				if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter()) CC->StandUp();
+			}});
+		}
+	}
+
 	Out.Add({TEXT("SALTO"), [this]() {
 		const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
-		if (AHuntixCharacter* C = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter()) C->Jump();
+		if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter()) CC->Jump();
 	}});
 	Out.Add({TEXT("FISCHIO"), [this]() {
 		const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
@@ -468,9 +604,9 @@ void UHuntixHUDWidget::BuildActionEntries(TArray<FMenuEntry>& Out) const
 	}});
 	Out.Add({TEXT("SPRINT"), [this]() {
 		const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
-		if (AHuntixCharacter* C = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter())
+		if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter())
 		{
-			if (UCharacterMovementComponent* M = C->GetCharacterMovement())
+			if (UCharacterMovementComponent* M = CC->GetCharacterMovement())
 			{
 				const bool bFast = M->MaxWalkSpeed > 300.f;
 				M->MaxWalkSpeed = bFast ? 190.f : 520.f;
@@ -782,6 +918,22 @@ void UHuntixHUDWidget::NavigateToNearestPoi(const FString& Kind, const FString& 
 		FString::Printf(TEXT("{\"kind\":\"%s\",\"label\":\"%s\",\"found\":true,\"lat\":%.6f,\"lng\":%.6f}"), *Kind, *NavName, NavLat, NavLng));
 	ShowToast(FString::Printf(TEXT("Destinazione: %s"), *NavName));
 	UpdateNavLabel();
+
+	// Prompt interazione casa
+	{
+		AHuntixCharacter* CtxChar = GetHuntixCharacter();
+		const FString Prompt = CtxChar ? CtxChar->GetInteractPrompt() : FString();
+		const bool bShow = !Prompt.IsEmpty();
+		if (InteractPromptText)
+		{
+			InteractPromptText->SetText(FText::FromString(Prompt));
+			InteractPromptText->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, 0.96f, 0.78f, bShow ? 1.f : 0.f)));
+		}
+		if (InteractPromptBg)
+		{
+			InteractPromptBg->SetColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, bShow ? 0.45f : 0.f));
+		}
+	}
 }
 
 void UHuntixHUDWidget::UpdateNavLabel()
@@ -816,4 +968,273 @@ void UHuntixHUDWidget::UpdateNavLabel()
 		bHasNavTarget = false;
 		NavLabel->SetVisibility(ESlateVisibility::Collapsed);
 	}
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// Sistema universale di interazione: menu contestuale, pannelli, bisogni
+// ══════════════════════════════════════════════════════════════════════════
+
+void UHuntixHUDWidget::BuildFocusEntries(TArray<FMenuEntry>& Out)
+{
+	AHuntixCharacter* C = GetHuntixCharacter();
+	if (!C) return;
+	const TArray<FInteractAction> Actions = C->GetFocusActions();
+	// Cattura l'oggetto: se la camera si muove mentre il menu e' aperto,
+	// l'azione deve comunque agire sull'oggetto toccato.
+	const TWeakObjectPtr<AActor> Target = C->GetFocusTarget();
+	for (const FInteractAction& A : Actions)
+	{
+		if (!A.bEnabled) continue;
+		// Niente emoji: il font Slate di bordo non le garantisce su tutti i
+		// device e i "quadratini" sarebbero peggio di un'etichetta pulita.
+		FString Label = A.Label;
+		if (A.bPrimary) Label += TEXT("  (principale)");
+		const FString ActionId = A.Id;
+		Out.Add({Label, [this, ActionId, Target]() {
+			UHuntixHUDWidget* Self = const_cast<UHuntixHUDWidget*>(this);
+			Self->SetFocusMenuOpen(false);
+			if (AHuntixCharacter* CC = Self->GetHuntixCharacter())
+			{
+				CC->ExecuteActionOnActor(Target.Get(), ActionId);
+			}
+		}});
+	}
+	Out.Add({TEXT("CHIUDI"), [this]() {
+		const_cast<UHuntixHUDWidget*>(this)->SetFocusMenuOpen(false);
+	}});
+}
+
+void UHuntixHUDWidget::RebuildFocusList()
+{
+	if (!FocusList) return;
+	FocusList->ClearChildren();
+	ActionProxies.Reset();
+	TArray<FMenuEntry> Entries;
+	BuildFocusEntries(Entries);
+	for (const FMenuEntry& E : Entries) AddFocusRow(E);
+	if (Entries.Num() == 0 && FocusList->GetChildrenCount() == 0)
+	{
+		SetFocusMenuOpen(false);
+	}
+}
+
+void UHuntixHUDWidget::SetFocusMenuOpen(bool bOpen)
+{
+	bFocusMenuOpen = bOpen;
+	if (FocusPanel)
+	{
+		FocusPanel->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
+	if (bOpen)
+	{
+		AHuntixCharacter* C = GetHuntixCharacter();
+		if (FocusTitleText)
+		{
+			const FString Name = C ? C->GetFocusName() : FString();
+			FocusTitleText->SetText(FText::FromString(Name.IsEmpty() ? TEXT("Oggetto") : Name));
+		}
+	}
+}
+
+void UHuntixHUDWidget::AddFocusRow(const FMenuEntry& Entry)
+{
+	if (!FocusList) return;
+	UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+	FButtonStyle Style = Btn->GetStyle();
+	FSlateBrush Brush;
+	Brush.TintColor = FSlateColor(FLinearColor(0.20f, 0.45f, 0.58f, 1.f));
+	Brush.DrawAs = ESlateBrushDrawType::RoundedBox;
+	Brush.OutlineSettings.CornerRadii = FVector4(6.f, 6.f, 6.f, 6.f);
+	Brush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+	Style.SetNormal(Brush);
+	FSlateBrush Hov = Brush;
+	Hov.TintColor = FSlateColor(FLinearColor(0.27f, 0.54f, 0.68f, 1.f));
+	Style.SetHovered(Hov);
+	Btn->SetStyle(Style);
+
+	UHuntixMenuActionProxy* Proxy = NewObject<UHuntixMenuActionProxy>(this);
+	Proxy->Action = Entry.Action;
+	ActionProxies.Add(Proxy);
+	Btn->OnClicked.AddDynamic(Proxy, &UHuntixMenuActionProxy::HandleClick);
+
+	UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	Txt->SetText(FText::FromString(Entry.Label));
+	Txt->SetFont(HudFont(22));
+	Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+	Txt->SetJustification(ETextJustify::Left);
+	Btn->AddChild(Txt);
+
+	UVerticalBoxSlot* Slot = FocusList->AddChildToVerticalBox(Btn);
+	Slot->SetPadding(FMargin(2.f, 3.f, 2.f, 3.f));
+	Slot->SetHorizontalAlignment(HAlign_Fill);
+}
+
+void UHuntixHUDWidget::OpenInfoPanel(const FString& Title, const FString& Body)
+{
+	if (!InfoPanel) return;
+	bKeypadMode = false;
+	KeypadBuffer.Reset();
+	if (InfoTitleText) InfoTitleText->SetText(FText::FromString(Title));
+	if (InfoBodyText)
+	{
+		InfoBodyText->SetText(FText::FromString(Body));
+		InfoBodyText->SetVisibility(ESlateVisibility::Visible);
+	}
+	if (KeypadEntryText)
+	{
+		KeypadEntryText->SetText(FText::GetEmpty());
+		KeypadEntryText->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	InfoPanel->SetVisibility(ESlateVisibility::Visible);
+}
+
+void UHuntixHUDWidget::OpenKeypadPanel(const FString& Title, const FString& Prompt)
+{
+	if (!InfoPanel) return;
+	bKeypadMode = true;
+	KeypadBuffer.Reset();
+	if (InfoTitleText) InfoTitleText->SetText(FText::FromString(Title));
+	if (InfoBodyText)
+	{
+		InfoBodyText->SetText(FText::FromString(Prompt));
+		InfoBodyText->SetVisibility(ESlateVisibility::Visible);
+	}
+	if (KeypadEntryText)
+	{
+		KeypadEntryText->SetText(FText::FromString(TEXT("_")));
+		KeypadEntryText->SetVisibility(ESlateVisibility::Visible);
+	}
+
+	// Ripulisce i tasti della volta precedente (il pannello e' riusato).
+	for (UWidget* W : KeypadWidgets)
+	{
+		if (W) InfoPanel->RemoveChild(W);
+	}
+	KeypadWidgets.Reset();
+
+	// Tastierino 1-9, C, 0, OK.
+	const TCHAR* Rows[4][3] = {
+		{TEXT("1"), TEXT("2"), TEXT("3")},
+		{TEXT("4"), TEXT("5"), TEXT("6")},
+		{TEXT("7"), TEXT("8"), TEXT("9")},
+		{TEXT("C"), TEXT("0"), TEXT("OK")}
+	};
+	for (int32 R = 0; R < 4; ++R)
+	{
+		for (int32 Col = 0; Col < 3; ++Col)
+		{
+			const FString Label = Rows[R][Col];
+			AddKeypadKey(Label, FVector2D((Col - 1) * 118.f, 232.f + R * 58.f));
+		}
+	}
+	InfoPanel->SetVisibility(ESlateVisibility::Visible);
+}
+
+void UHuntixHUDWidget::AddKeypadKey(const FString& Label, const FVector2D& Pos)
+{
+	if (!InfoPanel) return;
+	const bool bOk = Label == TEXT("OK");
+	const FLinearColor Bg = bOk ? FLinearColor(0.25f, 0.60f, 0.35f, 1.f)
+		: FLinearColor(0.22f, 0.24f, 0.28f, 1.f);
+	UButton* Btn = AddButton(InfoPanel, TEXT("Keypad_") + Label, Label, Bg,
+		Pos, FVector2D(104.f, 48.f),
+		FAnchors(0.5f, 0.f, 0.5f, 0.f), FVector2D(0.5f, 0.f),
+		nullptr, 26);
+	if (!Btn) return;
+
+	UHuntixMenuActionProxy* Proxy = NewObject<UHuntixMenuActionProxy>(this);
+	const FString Key = Label;
+	Proxy->Action = [this, Key]() {
+		UHuntixHUDWidget* Self = const_cast<UHuntixHUDWidget*>(this);
+		if (Key == TEXT("C"))
+		{
+			Self->KeypadBuffer.Reset();
+			if (Self->KeypadEntryText) Self->KeypadEntryText->SetText(FText::FromString(TEXT("_")));
+		}
+		else if (Key == TEXT("OK"))
+		{
+			Self->SubmitKeypad();
+		}
+		else if (Self->KeypadBuffer.Len() < 8)
+		{
+			Self->KeypadBuffer += Key;
+			if (Self->KeypadEntryText)
+			{
+				Self->KeypadEntryText->SetText(FText::FromString(Self->KeypadBuffer + TEXT("_")));
+			}
+		}
+	};
+	ActionProxies.Add(Proxy);
+	Btn->OnClicked.AddDynamic(Proxy, &UHuntixMenuActionProxy::HandleClick);
+	KeypadWidgets.Add(Btn);
+}
+
+void UHuntixHUDWidget::SubmitKeypad()
+{
+	AHuntixCharacter* C = GetHuntixCharacter();
+	const FString Code = KeypadBuffer;
+	KeypadBuffer.Reset();
+	if (InfoPanel) InfoPanel->SetVisibility(ESlateVisibility::Collapsed);
+	bKeypadMode = false;
+	if (C && !Code.IsEmpty()) C->SubmitPanelCode(Code);
+}
+
+void UHuntixHUDWidget::OnPanelClose()
+{
+	if (InfoPanel) InfoPanel->SetVisibility(ESlateVisibility::Collapsed);
+	bKeypadMode = false;
+	KeypadBuffer.Reset();
+}
+
+void UHuntixHUDWidget::UpdateNeedsLabel()
+{
+	if (!NeedsText) return;
+	const double Now = FPlatformTime::Seconds();
+	if (Now - LastNeedsUpdateTime < 1.0) return;
+	LastNeedsUpdateTime = Now;
+	AHuntixCharacter* C = GetHuntixCharacter();
+	if (!C)
+	{
+		NeedsText->SetText(FText::GetEmpty());
+		return;
+	}
+	const FString Text = FString::Printf(TEXT("Fame %.0f   Sete %.0f   Energia %.0f   Igiene %.0f"),
+		C->GetNeed(TEXT("hunger")), C->GetNeed(TEXT("thirst")),
+		C->GetNeed(TEXT("energy")), C->GetNeed(TEXT("hygiene")));
+	NeedsText->SetText(FText::FromString(Text));
+}
+
+void UHuntixHUDWidget::HandlePendingMessage(const FString& Msg)
+{
+	if (Msg.StartsWith(TEXT("@panel:")))
+	{
+		const FString Rest = Msg.Mid(7);
+		FString Title = Rest;
+		FString Body;
+		if (Rest.Split(TEXT("|"), &Title, &Body))
+		{
+			OpenInfoPanel(Title, Body);
+		}
+		else
+		{
+			OpenInfoPanel(TEXT("Info"), Rest);
+		}
+		return;
+	}
+	if (Msg.StartsWith(TEXT("@keypad:")))
+	{
+		const FString Rest = Msg.Mid(8);
+		FString Title = Rest;
+		FString Body;
+		if (Rest.Split(TEXT("|"), &Title, &Body))
+		{
+			OpenKeypadPanel(Title, Body);
+		}
+		else
+		{
+			OpenKeypadPanel(TEXT("Codice"), Rest);
+		}
+		return;
+	}
+	ShowToast(Msg);
 }

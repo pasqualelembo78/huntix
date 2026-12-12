@@ -49,6 +49,12 @@ object UnityIpc {
         "MenuAnimationChanged", "QaConsoleChanged",
         "NpcCompanionChanged", "CompanionRecruited", "CompanionEggSpotted",
         "ActivityLogEvent",
+        // Casa interattiva: stato oggetti/vetri/kit riparazione (Unreal -> app).
+        "HousePropState", "HousePropBroken", "HousePropRepaired",
+        "HouseRepairNeedKit", "HouseRepairKitUsed", "StarterHouseSave",
+        // Sistema universale di interazione: stato oggetti, bisogni, inventario.
+        "HouseInteractableChanged", "HouseNeedsChanged", "HouseInventoryChanged",
+        "HouseTimeAdvance", "HouseEconomy", "RequestHouseState",
         // Audit open source: preferenze delle migliorie addittive (Unity ->
         // app). Il ritorno viaggia nel JSON di setMode openSourceFeatures.
         "OpenSourceFeatureChanged",

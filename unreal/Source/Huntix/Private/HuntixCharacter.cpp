@@ -2,6 +2,12 @@
 
 #include "HuntixAndroidBridge.h"
 #include "HuntixGeo.h"
+#include "HuntixInteractable.h"
+#include "HuntixInteractableActor.h"
+#include "HuntixInteractionSubsystem.h"
+#include "HuntixStarterHouse.h"
+#include "HuntixNeedsComponent.h"
+#include "HuntixPropActor.h"
 #include "HuntixTileSubsystem.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
@@ -12,6 +18,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "HAL/PlatformTime.h"
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -22,6 +29,12 @@
 AHuntixCharacter::AHuntixCharacter()
 {
 	GetCapsuleComponent()->InitCapsuleSize(34.f, 88.f);
+
+	Needs = CreateDefaultSubobject<UHuntixNeedsComponent>(TEXT("Needs"));
+
+	// Layer animazioni domestiche: una clip alla volta, intervalli ritagliati e
+	// continuita' del bacino. Separato dal Character per riusarlo su NPC.
+	InteractionAnim = CreateDefaultSubobject<UHuntixInteractionAnimComponent>(TEXT("InteractionAnim"));
 
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
@@ -54,6 +67,11 @@ AHuntixCharacter::AHuntixCharacter()
 	CameraBoom->SetupAttachment(GetCapsuleComponent());
 	CameraBoom->TargetArmLength = 0.f;
 	CameraBoom->bUsePawnControlRotation = true;
+	// ATTENZIONE (semantica engine): con bUsePawnControlRotation=true la
+	// rotazione finale e' il control rotation, MA i flag bInherit* la
+	// sovrascrivono con la rotazione RELATIVA del boom quando valgono false
+	// (SpringArmComponent.cpp, GetTargetRotation). Con false la camera
+	// resterebbe inchiodata a yaw/pitch 0: devono restare true.
 	CameraBoom->bInheritPitch = true;
 	CameraBoom->bInheritYaw = true;
 	CameraBoom->bInheritRoll = false;
@@ -91,6 +109,12 @@ AHuntixCharacter::AHuntixCharacter()
 void AHuntixCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (InteractionAnim)
+	{
+		InteractionAnim->SetSkeletalMesh(GetMesh());
+		InteractionAnim->OnFinished.AddDynamic(this, &AHuntixCharacter::HandleInteractionAnimFinished);
+	}
 
 	// Il CMC parte in MOVE_Flying: il movimento orizzontale non dipende dal
 	// floor trace del terreno e quindi non puo' restare bloccato da FindFloor.
@@ -241,25 +265,81 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	const bool bFrozen = IsSeatedOrSleeping() || bInteractionLocked;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (Move != nullptr)
 	{
-		// Se qualcosa (teleport, possesso tardivo, altro componente) rimette il
-		// CMC in Walking/Falling, riportiamolo in Flying: e' la modalita' che
-		// consuma l'input senza richiedere un floor camminabile.
-		if (Move->MovementMode != MOVE_Flying)
+		if (bFrozen)
 		{
-			Move->SetMovementMode(MOVE_Flying);
+			// Seduto/a letto: nessun input, nessuna caduta.
+			Move->Velocity = FVector::ZeroVector;
+			Move->StopMovementImmediately();
 		}
-		// Lo sprint dell'HUD cambia MaxWalkSpeed; in Flying il limite e' MaxFlySpeed.
-		Move->MaxFlySpeed = Move->MaxWalkSpeed;
-		// PhysFlying altrimenti azzera Z (braking) e l'animazione resta "jump".
-		Move->BrakingDecelerationFlying = 0.f;
-		Move->Velocity.Z = VerticalVelocity;
+		else
+		{
+			// Se qualcosa (teleport, possesso tardivo, altro componente) rimette il
+			// CMC in Walking/Falling, riportiamolo in Flying: e' la modalita' che
+			// consuma l'input senza richiedere un floor camminabile.
+			if (Move->MovementMode != MOVE_Flying)
+			{
+				Move->SetMovementMode(MOVE_Flying);
+			}
+			// Lo sprint dell'HUD cambia MaxWalkSpeed; in Flying il limite e' MaxFlySpeed.
+			// Se l'energia e' al minimo il passo rallenta (conseguenza concreta).
+			const float EnergyNow = Needs ? Needs->Energy : 100.f;
+			Move->MaxFlySpeed = (EnergyNow < 8.f) ? 85.f : Move->MaxWalkSpeed;
+			// PhysFlying altrimenti azzera Z (braking) e l'animazione resta "jump".
+			Move->BrakingDecelerationFlying = 0.f;
+			Move->Velocity.Z = VerticalVelocity;
+		}
 	}
 
-	UpdateVerticalMovement(DeltaSeconds);
+	if (!bFrozen)
+	{
+		UpdateVerticalMovement(DeltaSeconds);
+	}
+
+	// Transizione seduta/alzata: muove la capsula in modo fluido (la clip e' in-place).
+	if (bSitTransitionActive)
+	{
+		SitTransitionElapsed += DeltaSeconds;
+		const float Alpha = (SitTransitionDuration > 0.f)
+			? FMath::Clamp(SitTransitionElapsed / SitTransitionDuration, 0.f, 1.f) : 1.f;
+		const float Smooth = Alpha * Alpha * (3.f - 2.f * Alpha); // smoothstep
+		SetActorLocation(FMath::Lerp(SitTransitionStart, SitTransitionEnd, Smooth),
+			false, nullptr, ETeleportType::TeleportPhysics);
+		if (Alpha >= 1.f)
+		{
+			bSitTransitionActive = false;
+		}
+	}
+
 	UpdateThirdPersonAnim();
+
+	UpdateInteractionFocus();
+	TryApplySnapshot();
+	HandleTouchHold();
+	if (HeldProp)
+	{
+		const FVector HoldPos = Camera->GetComponentLocation()
+			+ Camera->GetForwardVector() * 120.f
+			+ Camera->GetRightVector() * 35.f
+			- Camera->GetUpVector() * 20.f;
+		HeldProp->SetActorLocation(HoldPos);
+	}
+	if (MovingInteractable.IsValid())
+	{
+		// L'arredo segue il player all'altezza dei piedi: si vede subito dove
+		// finira' e un tap lo posa (nessun menu, nessuna attesa).
+		AActor* Moved = MovingInteractable.Get();
+		const FVector Foot = GetActorLocation() - FVector(0.f, 0.f, SavedCapsuleHalfHeight);
+		FVector Fwd = Camera ? Camera->GetForwardVector() : GetActorForwardVector();
+		Fwd.Z = 0.f;
+		if (Fwd.IsNearlyZero()) Fwd = GetActorForwardVector();
+		Fwd.Normalize();
+		const FVector Target = Foot + Fwd * 150.f + FVector(0.f, 0.f, 2.f);
+		Moved->SetActorLocation(Target, false, nullptr, ETeleportType::TeleportPhysics);
+	}
 
 	// Diagnostica una tantum (pawn/controller/CMC realmente in uso).
 	if (!bMovementAuditLogged)
@@ -270,6 +350,83 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		{
 			bMovementAuditLogged = true;
 			LogMovementAudit();
+		}
+	}
+
+	// ── Sorveglianza camera ─────────────────────────────────────────────
+	// Nessuno deve toccare il control rotation quando l'utente non sta
+	// guardando: se cambia lo logghiamo (e' esattamente lo "scatto" della
+	// camera al rilascio del mouse/tocco). In piu' verifichiamo che la vista
+	// della camera (figlia del socket del boom) resti allineata al control
+	// rotation (non alla rotazione della capsule che ruota per il movimento).
+	if (APlayerController* CamPC = Cast<APlayerController>(GetController()))
+	{
+		const FRotator Ctrl = CamPC->GetControlRotation();
+		if (!bCameraDiagPrimed)
+		{
+			bCameraDiagPrimed = true;
+			LastCtrlYaw = Ctrl.Yaw;
+			LastCtrlPitch = Ctrl.Pitch;
+			LogCameraState(TEXT("init"));
+		}
+		const float DYaw = FMath::FindDeltaAngleDegrees(LastCtrlYaw, Ctrl.Yaw);
+		const float DPitch = FMath::Abs(FMath::FindDeltaAngleDegrees(LastCtrlPitch, Ctrl.Pitch));
+		if (!bLookInputThisFrame && (FMath::Abs(DYaw) > 0.5f || FMath::Abs(DPitch) > 0.5f))
+		{
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Camera] CTRL-CAMBIO senza sguardo dyaw=%.1f dpitch=%.1f touch=%d seated=%d mode=%s ctrl=%.1f,%.1f"),
+				DYaw, DPitch, bTouchDown ? 1 : 0, IsSeatedOrSleeping() ? 1 : 0,
+				bThirdPerson ? TEXT("third") : TEXT("first"), Ctrl.Pitch, Ctrl.Yaw));
+		}
+		else if (bLookInputThisFrame && (FMath::Abs(DYaw) > 25.f || FMath::Abs(DPitch) > 25.f))
+		{
+			// Delta enorme in un frame: tipico di un "reset" dell'asse al
+			// rilascio (es. cursore/joystick riportato al centro).
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Camera] LOOK-SALTO dyaw=%.1f dpitch=%.1f touch=%d mode=%s ctrl=%.1f,%.1f"),
+				DYaw, DPitch, bTouchDown ? 1 : 0,
+				bThirdPerson ? TEXT("third") : TEXT("first"), Ctrl.Pitch, Ctrl.Yaw));
+		}
+		LastCtrlYaw = Ctrl.Yaw;
+		LastCtrlPitch = Ctrl.Pitch;
+		bLookInputThisFrame = false;
+
+		// La vista della camera (figlia del socket del boom) deve seguire il
+		// control rotation: con bInheritYaw/Pitch=true e rotazione relativa
+		// nulla, la rotazione della camera e' quella del control rotation.
+		// NB: la rotazione del componente boom e' solo quella di appartenenza
+		// alla capsule (il boom e' agnostato al capsule): confrontarla con
+		// il control rotation genera falsi disallineamenti.
+		if (bThirdPerson && Camera != nullptr)
+		{
+			const FRotator CamRot = Camera->GetComponentRotation();
+			const float CamDYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(CamRot.Yaw, Ctrl.Yaw));
+			const float CamDPitch = FMath::Abs(FMath::FindDeltaAngleDegrees(CamRot.Pitch, Ctrl.Pitch));
+			if (CamDYaw > 5.f || CamDPitch > 5.f)
+			{
+				// Invariante: la vista della camera deve seguire il control
+				// rotation. Se la rotazione della camera (figlia del socket
+				// del boom) diverge, la correggiamo subito: boom e camera
+				// vengono riportati alla rotazione di controllo, altrimenti
+				// la vista "scivolerebbe" con la rotazione della capsula
+				// durante il movimento (bOrientRotationToMovement).
+				if (CameraBoom != nullptr)
+				{
+					// Il boom e' agnostato alla capsula: la rotazione
+					// mondiale lo riporta alla rotazione di controllo.
+					CameraBoom->SetWorldRotation(Ctrl);
+				}
+				Camera->SetWorldRotation(Ctrl);
+			}
+			const double NowS = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : 0.0;
+			if ((CamDYaw > 5.f || CamDPitch > 5.f) && (NowS - CameraDesyncLogTime) > 1.0)
+			{
+				CameraDesyncLogTime = NowS;
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Camera] CAMERA-DISALLINEATO dyaw=%.1f dpitch=%.1f cam=%.1f,%.1f ctrl=%.1f,%.1f"),
+					CamDYaw, CamDPitch, CamRot.Pitch, CamRot.Yaw,
+					Ctrl.Pitch, Ctrl.Yaw));
+			}
 		}
 	}
 
@@ -309,6 +466,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 
 void AHuntixCharacter::Jump()
 {
+	if (bInteractionLocked || bSeated || bSleeping) return;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (Move == nullptr || !bGrounded)
 	{
@@ -329,6 +487,14 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (Move == nullptr || DeltaSeconds <= 0.f)
 	{
+		return;
+	}
+	// Durante seduta/letto/animazione il personaggio è ancorato: niente snap DEM/pavimento.
+	if (bInteractionLocked || bSeated || bSleeping)
+	{
+		Move->Velocity = FVector::ZeroVector;
+		VerticalVelocity = 0.f;
+		bGrounded = true;
 		return;
 	}
 
@@ -712,11 +878,19 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 			}
 			if (BestStructural != nullptr)
 			{
-				FHuntixAndroidBridge::Diag(FString::Printf(
-					TEXT("[Floor] prefer slab under terrain terrainZ=%.0f slabZ=%.0f slab=%s/%s"),
-					Best->ImpactPoint.Z, BestStructural->ImpactPoint.Z,
-					BestStructural->GetActor() ? *BestStructural->GetActor()->GetName() : TEXT("null"),
-					BestStructural->GetComponent() ? *BestStructural->GetComponent()->GetName() : TEXT("null")));
+				// Log diagnostico throttled: questa condizione e' vera per molti
+				// frame consecutivi (terreno sopra lo slab) e spammava il log.
+				static double LastSlabLogS = -100.0;
+				const double SlabNowS = FPlatformTime::Seconds();
+				if (SlabNowS - LastSlabLogS > 8.0)
+				{
+					LastSlabLogS = SlabNowS;
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] prefer slab under terrain terrainZ=%.0f slabZ=%.0f slab=%s/%s"),
+						Best->ImpactPoint.Z, BestStructural->ImpactPoint.Z,
+						BestStructural->GetActor() ? *BestStructural->GetActor()->GetName() : TEXT("null"),
+						BestStructural->GetComponent() ? *BestStructural->GetComponent()->GetName() : TEXT("null")));
+				}
 				Best = BestStructural;
 			}
 			else
@@ -739,11 +913,17 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 				{
 					BestCopy = *BestStructural; // copia: Hits2 esce dallo scope
 					BestStructural = &BestCopy;
-					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Floor] slab under terrain pass2 terrainZ=%.0f slabZ=%.0f slab=%s/%s"),
-						Best->ImpactPoint.Z, BestStructural->ImpactPoint.Z,
-						BestStructural->GetActor() ? *BestStructural->GetActor()->GetName() : TEXT("null"),
-						BestStructural->GetComponent() ? *BestStructural->GetComponent()->GetName() : TEXT("null")));
+					static double LastSlabLog2S = -100.0;
+					const double Slab2NowS = FPlatformTime::Seconds();
+					if (Slab2NowS - LastSlabLog2S > 8.0)
+					{
+						LastSlabLog2S = Slab2NowS;
+						FHuntixAndroidBridge::Diag(FString::Printf(
+							TEXT("[Floor] slab under terrain pass2 terrainZ=%.0f slabZ=%.0f slab=%s/%s"),
+							Best->ImpactPoint.Z, BestStructural->ImpactPoint.Z,
+							BestStructural->GetActor() ? *BestStructural->GetActor()->GetName() : TEXT("null"),
+							BestStructural->GetComponent() ? *BestStructural->GetComponent()->GetName() : TEXT("null")));
+					}
 					Best = BestStructural;
 				}
 			}
@@ -819,6 +999,16 @@ void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		TEXT("Turn"), this, &AHuntixCharacter::Turn);
 	PlayerInputComponent->BindAxis(
 		TEXT("LookUp"), this, &AHuntixCharacter::LookUp);
+
+	// Interazione casa (desktop/test): E prendi/posa, F lancia, R ruota, G posa.
+	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AHuntixCharacter::Interact);
+	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AHuntixCharacter::ThrowHeld);
+	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AHuntixCharacter::RotateHeldStep);
+	PlayerInputComponent->BindKey(EKeys::G, IE_Pressed, this, &AHuntixCharacter::DropHeld);
+
+	// Tap/long-press su oggetto (mobile + mouse)
+	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AHuntixCharacter::OnTouchPressed);
+	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &AHuntixCharacter::OnTouchReleased);
 }
 
 void AHuntixCharacter::ToggleCameraMode()
@@ -837,20 +1027,43 @@ void AHuntixCharacter::SetThirdPerson(bool bEnable)
 void AHuntixCharacter::ApplyCameraMode()
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
+	const bool bSeatedNow = IsSeatedOrSleeping();
+
+	// La rotazione della camera viene SEMPRE dal control rotation (mouse/touch
+	// look). Il boom non deve ereditare yaw/pitch dal capsule (che ruota con
+	// l'orientamento al movimento): con i flag a true e bUsePawnControlRotation
+	// attivo la rotazione finale resta comunque il control rotation, ma cosi'
+	// non c'e' nessun percorso in cui il capsule possa trascinare la camera.
+	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bInheritPitch = true;
+	CameraBoom->bInheritYaw = true;
+	CameraBoom->bInheritRoll = false;
+	// Nessun residuo di rotazione relativa fra prima e terza persona.
+	CameraBoom->SetRelativeRotation(FRotator::ZeroRotator);
+
 	if (bThirdPerson)
 	{
 		bUseControllerRotationYaw = false;
 		if (Move)
 		{
-			Move->bOrientRotationToMovement = true;
+			// Non ruotare il corpo verso il movimento, nemmeno in piedi:
+			// la rotazione della capsula (bOrientRotationToMovement) trascina
+			// il boom (agnostato alla capsula) e con essa la vista della
+			// camera, spezzando l'invariante "la vista segue il control
+			// rotation" (vedi sorveglianza camera nel Tick).
+			Move->bOrientRotationToMovement = false;
 			Move->RotationRate = FRotator(0.f, 540.f, 0.f);
 		}
-		CameraBoom->TargetArmLength = ThirdPersonArmLength;
-		CameraBoom->SocketOffset = ThirdPersonSocketOffset;
+		// Seduto: braccio piu' corto e pivot piu' basso per inquadrare il
+		// personaggio seduto senza finire dentro muro/schienale.
+		CameraBoom->TargetArmLength = bSeatedNow ? 170.f : ThirdPersonArmLength;
+		CameraBoom->SocketOffset = bSeatedNow ? FVector(0.f, 0.f, 25.f) : ThirdPersonSocketOffset;
+		// Collisione sempre attiva: contro lo schienale/muro il braccio si
+		// accorcia ma la camera non attraversa la parete.
 		CameraBoom->bDoCollisionTest = true;
-		CameraBoom->bEnableCameraLag = true;
-		CameraBoom->CameraLagSpeed = 10.f;
-		// Niente lag di rotazione: la camera deve restare solidale allo sguardo.
+		// Niente lag di posizione/rotazione: su mobile il ritardo si vede come
+		// uno scatto quando si smette di guardare o di muoversi.
+		CameraBoom->bEnableCameraLag = false;
 		CameraBoom->bEnableCameraRotationLag = false;
 		// La prima persona lascia la camera a (0,0,64): senza reset in terza
 		// persona il punto di vista restava 64 cm sopra il socket e "sballava".
@@ -866,9 +1079,11 @@ void AHuntixCharacter::ApplyCameraMode()
 		}
 		CameraBoom->TargetArmLength = 0.f;
 		CameraBoom->SocketOffset = FVector::ZeroVector;
+		CameraBoom->bDoCollisionTest = false;
 		CameraBoom->bEnableCameraLag = false;
 		CameraBoom->bEnableCameraRotationLag = false;
-		Camera->SetRelativeLocation(FirstPersonCameraOffset);
+		// Seduto: occhi piu' bassi (capsula ridotta) per una visuale seduta credibile.
+		Camera->SetRelativeLocation(bSeatedNow ? FVector(0.f, 0.f, 28.f) : FirstPersonCameraOffset);
 		Camera->SetRelativeRotation(FRotator::ZeroRotator);
 	}
 	if (GetMesh())
@@ -876,7 +1091,26 @@ void AHuntixCharacter::ApplyCameraMode()
 		GetMesh()->SetOwnerNoSee(!bThirdPerson);
 	}
 	CurrentAnimState = 255;
+	LogCameraState(TEXT("apply"));
 }
+
+void AHuntixCharacter::LogCameraState(const TCHAR* Tag)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	const FRotator Ctrl = PC != nullptr ? PC->GetControlRotation() : GetActorRotation();
+	const FRotator Boom = CameraBoom != nullptr
+		? CameraBoom->GetComponentRotation() : FRotator::ZeroRotator;
+	const FRotator Cam = Camera != nullptr
+		? Camera->GetComponentRotation() : FRotator::ZeroRotator;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Camera] %s mode=%s seated=%d ctrl=%.1f,%.1f boom=%.1f,%.1f cam=%.1f,%.1f arm=%.0f capsuleYaw=%.1f"),
+		Tag, bThirdPerson ? TEXT("third") : TEXT("first"),
+		IsSeatedOrSleeping() ? 1 : 0,
+		Ctrl.Pitch, Ctrl.Yaw, Boom.Pitch, Boom.Yaw, Cam.Pitch, Cam.Yaw,
+		CameraBoom != nullptr ? CameraBoom->TargetArmLength : 0.f,
+		GetActorRotation().Yaw));
+}
+
 
 void AHuntixCharacter::LogMoveAxis(const TCHAR* AxisName, float Value, float& LastLoggedValue)
 {
@@ -892,6 +1126,7 @@ void AHuntixCharacter::LogMoveAxis(const TCHAR* AxisName, float Value, float& La
 
 void AHuntixCharacter::MoveForward(float Value)
 {
+	if (IsSeatedOrSleeping() || bInteractionLocked) { LastMoveForward = 0.f; return; }
 	const bool bWasZero = FMath::IsNearlyZero(LastMoveForward);
 	LastMoveForward = Value;
 	LogMoveAxis(TEXT("MoveForward"), Value, LastLoggedMoveForward);
@@ -910,6 +1145,7 @@ void AHuntixCharacter::MoveForward(float Value)
 
 void AHuntixCharacter::MoveRight(float Value)
 {
+	if (IsSeatedOrSleeping() || bInteractionLocked) { LastMoveRight = 0.f; return; }
 	const bool bWasZero = FMath::IsNearlyZero(LastMoveRight);
 	LastMoveRight = Value;
 	LogMoveAxis(TEXT("MoveRight"), Value, LastLoggedMoveRight);
@@ -928,11 +1164,13 @@ void AHuntixCharacter::MoveRight(float Value)
 
 void AHuntixCharacter::Turn(float Value)
 {
+	if (!FMath::IsNearlyZero(Value, 0.001f)) bLookInputThisFrame = true;
 	AddControllerYawInput(Value * LookSensitivity);
 }
 
 void AHuntixCharacter::LookUp(float Value)
 {
+	if (!FMath::IsNearlyZero(Value, 0.001f)) bLookInputThisFrame = true;
 	AddControllerPitchInput(Value * LookSensitivity);
 }
 
@@ -942,6 +1180,10 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	USkeletalMeshComponent* MeshComp = GetMesh();
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (!MeshComp || !Move) return;
+
+	// Durante una clip di interazione il layer dedicato possiede la mesh:
+	// la locomozione non deve sovrascriverla.
+	if (bInteractionLocked || bSeated || bSleeping) return;
 
 	uint8 Desired = 0;
 	UAnimSequence* DesiredAnim = IdleAnim;
@@ -973,4 +1215,1433 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	if (Desired == CurrentAnimState || !DesiredAnim) return;
 	CurrentAnimState = Desired;
 	MeshComp->PlayAnimation(DesiredAnim, true);
+}
+
+void AHuntixCharacter::UpdateInteractionFocus()
+{
+	InteractTraceCooldown -= GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f;
+	if (InteractTraceCooldown > 0.f) return;
+	InteractTraceCooldown = 0.1f;
+	if (HeldProp) { FocusedProp = nullptr; FocusedInteractable = nullptr; return; }
+
+	FocusedProp = TraceProp();
+	FocusedInteractable = nullptr;
+	if (FocusedProp || !Camera) return;
+
+	UWorld* World = GetWorld();
+	if (!World) return;
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector End = Start + Camera->GetForwardVector() * 280.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(HuntixInteract), false, this);
+	FHitResult Hit;
+	Params.bTraceComplex = true;
+	if (World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Visibility,
+		FCollisionShape::MakeSphere(26.f), Params))
+	{
+		AActor* A = Hit.GetActor();
+		if (A && A != this && Cast<AHuntixPropActor>(A) == nullptr)
+		{
+			if (Cast<IHuntixInteractable>(A) != nullptr || A->IsA(AHuntixStarterHouse::StaticClass()))
+			{
+				FocusedInteractable = A;
+			}
+		}
+	}
+}
+
+AHuntixPropActor* AHuntixCharacter::TraceProp() const
+{
+	if (!Camera) return nullptr;
+	UWorld* World = GetWorld();
+	if (!World) return nullptr;
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector End = Start + Camera->GetForwardVector() * 260.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(HuntixInteract), false, this);
+	if (HeldProp) Params.AddIgnoredActor(HeldProp);
+	FHitResult Hit;
+	const bool bHit = World->SweepSingleByChannel(
+		Hit, Start, End, FQuat::Identity, ECC_Visibility,
+		FCollisionShape::MakeSphere(28.f), Params);
+	if (!bHit) return nullptr;
+	AHuntixPropActor* Prop = Cast<AHuntixPropActor>(Hit.GetActor());
+	return (Prop && !Prop->bCollected) ? Prop : nullptr;
+}
+
+FString AHuntixCharacter::GetInteractPrompt() const
+{
+	if (MovingInteractable.IsValid())
+	{
+		return TEXT("[Tap] Posa arredo  |  [AZIONI] Ruota");
+	}
+	if (HeldProp)
+	{
+		return FString::Printf(TEXT("[Tap] Posa  |  [AZIONI] Lancia / Ruota  |  %s"), *HeldProp->DisplayName);
+	}
+	if (FocusedProp)
+	{
+		if (FocusedProp->Kind == EHuntixPropKind::Glass && FocusedProp->bBroken)
+		{
+			return FString::Printf(TEXT("[Tap] Ripara vetro (%d kit)  |  %s"), RepairKitCount, *FocusedProp->DisplayName);
+		}
+		return FString::Printf(TEXT("[Tap] %s  |  %s"), *FocusedProp->PromptVerb(), *FocusedProp->DisplayName);
+	}
+	if (FocusedInteractable)
+	{
+		if (const IHuntixInteractable* Inter = Cast<IHuntixInteractable>(FocusedInteractable.Get()))
+		{
+			const TArray<FInteractAction> Actions =
+				Inter->GetInteractActions(const_cast<AHuntixCharacter*>(this));
+			FString Primary;
+			for (const FInteractAction& A : Actions)
+			{
+				if (!A.bEnabled) continue;
+				if (Primary.IsEmpty() || A.bPrimary) Primary = A.Label;
+			}
+			if (!Primary.IsEmpty())
+			{
+				return FString::Printf(TEXT("[Tap] %s  |  %s"), *Primary, *Inter->GetInteractableName());
+			}
+			return Inter->GetInteractableName();
+		}
+	}
+	if (bSleeping) return TEXT("[AZIONI] SVEGLIA");
+	if (bSeated) return TEXT("[AZIONI] ALZATI");
+	return FString();
+}
+
+void AHuntixCharacter::NotifyPropState(const AHuntixPropActor* Prop, const TCHAR* Action) const
+{
+	if (!Prop) return;
+	const FVector P = Prop->GetActorLocation();
+	const FString Json = FString::Printf(
+		TEXT("{\"propId\":\"%s\",\"action\":\"%s\",\"name\":\"%s\",\"kind\":\"%d\",\"broken\":%s,\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"yaw\":%.1f}"),
+		*Prop->PropId, Action, *Prop->DisplayName, static_cast<int32>(Prop->Kind),
+		Prop->bBroken ? TEXT("true") : TEXT("false"),
+		P.X, P.Y, P.Z, Prop->GetActorRotation().Yaw);
+	FHuntixAndroidBridge::SendToAndroid(TEXT("HousePropState"), Json);
+}
+
+void AHuntixCharacter::HoldProp(AHuntixPropActor* Prop)
+{
+	if (!Prop || !Prop->IsCarryable()) return;
+	HeldProp = Prop;
+	FocusedProp = nullptr;
+	Prop->BeginCarry();
+	NotifyPropState(Prop, TEXT("pickup"));
+}
+
+void AHuntixCharacter::DropHeld()
+{
+	if (!HeldProp) return;
+	AHuntixPropActor* Prop = HeldProp;
+	HeldProp = nullptr;
+	Prop->EndCarry(false);
+	NotifyPropState(Prop, TEXT("drop"));
+}
+
+void AHuntixCharacter::ThrowHeld()
+{
+	if (!HeldProp) return;
+	AHuntixPropActor* Prop = HeldProp;
+	HeldProp = nullptr;
+	const FVector Dir = Camera ? Camera->GetForwardVector() : GetActorForwardVector();
+	Prop->Throw(Dir, 9000.f);
+	NotifyPropState(Prop, TEXT("throw"));
+}
+
+void AHuntixCharacter::RotateHeld(float Degrees)
+{
+	if (!HeldProp) return;
+	HeldProp->AddActorLocalRotation(FRotator(0.f, Degrees, 0.f));
+	NotifyPropState(HeldProp, TEXT("rotate"));
+}
+
+void AHuntixCharacter::Interact()
+{
+	if (bInteractionLocked) return;
+	// Se tengo un oggetto: posalo.
+	if (HeldProp)
+	{
+		DropHeld();
+		return;
+	}
+
+	// Fixture/generico sotto focus: usa il sistema universale (tap / menu).
+	if (!FocusedProp && FocusedInteractable)
+	{
+		RequestFocusInteraction();
+		return;
+	}
+
+	AHuntixPropActor* Prop = FocusedProp ? FocusedProp.Get() : TraceProp();
+	if (!Prop) return;
+
+	// Vetro rotto: ripara (consuma kit, gestito anche lato Android).
+	if (Prop->Kind == EHuntixPropKind::Glass && Prop->bBroken)
+	{
+		if (RepairKitCount <= 0)
+		{
+			FHuntixAndroidBridge::SendToAndroid(TEXT("HouseRepairNeedKit"),
+				FString::Printf(TEXT("{\"propId\":\"%s\"}"), *Prop->PropId));
+			return;
+		}
+		RepairKitCount = FMath::Max(0, RepairKitCount - 1);
+		Prop->RepairGlass();
+		NotifyPropState(Prop, TEXT("repair"));
+		FHuntixAndroidBridge::SendToAndroid(TEXT("HouseRepairKitUsed"),
+			FString::Printf(TEXT("{\"propId\":\"%s\",\"remaining\":%d}"), *Prop->PropId, RepairKitCount));
+		return;
+	}
+
+	// Uovo collezionabile: raccogli (una volta) e manda evento uovo.
+	if (Prop->Kind == EHuntixPropKind::CollectibleEgg)
+	{
+		Prop->bCollected = true;
+		Prop->SetActorHiddenInGame(true);
+		Prop->SetActorEnableCollision(false);
+		const FVector L = Prop->GetActorLocation();
+		double Lat = 0.0, Lng = 0.0;
+		// coordinate casa (starter) come riferimento posizione
+		Lat = 41.45636; Lng = 15.53784;
+		const FString Json = FString::Printf(
+			TEXT("{\"eggId\":\"house_%s\",\"kind\":\"house\",\"rarityId\":\"rare\",\"fantasyName\":\"Uovo di Casa\",\"power\":3,\"xpReward\":30,\"gems\":5,\"tsMt\":%lld,\"lat\":\"%.8f\",\"lng\":\"%.8f\",\"place\":\"casa_starter:atrio\"}"),
+			*Prop->PropId,
+			(long long)FDateTime::UtcNow().ToUnixTimestamp() * 1000LL,
+			Lat, Lng);
+		FHuntixAndroidBridge::SendToAndroid(TEXT("EggCapturedInCity"), Json);
+		NotifyPropState(Prop, TEXT("collect"));
+		return;
+	}
+
+	// Oggetto generico/vetro integro: prendi.
+	HoldProp(Prop);
+}
+
+
+AHuntixPropActor* AHuntixCharacter::TracePropAtScreenPosition(const FVector2D& ScreenPos) const
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	UWorld* World = GetWorld();
+	if (!PC || !World) return nullptr;
+	FVector WorldOrigin, WorldDir;
+	if (!PC->DeprojectScreenPositionToWorld(ScreenPos.X, ScreenPos.Y, WorldOrigin, WorldDir))
+	{
+		return nullptr;
+	}
+	const FVector End = WorldOrigin + WorldDir * 800.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(HuntixTap), false, this);
+	Params.bTraceComplex = true;
+	if (HeldProp) Params.AddIgnoredActor(HeldProp);
+	FHitResult Hit;
+	const bool bHit = World->SweepSingleByChannel(
+		Hit, WorldOrigin, End, FQuat::Identity, ECC_Visibility,
+		FCollisionShape::MakeSphere(24.f), Params);
+	if (!bHit) return nullptr;
+	AHuntixPropActor* Prop = Cast<AHuntixPropActor>(Hit.GetActor());
+	return (Prop && !Prop->bCollected) ? Prop : nullptr;
+}
+
+void AHuntixCharacter::OnTouchPressed()
+{
+	// Fallback desktop/editor: il click sinistro non passa da InputTouch.
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) return;
+	float X = 0.f, Y = 0.f;
+	if (!PC->GetMousePosition(X, Y)) return;
+	TouchBeginAt(FVector2D(X, Y));
+}
+
+void AHuntixCharacter::TouchBeginAt(const FVector2D& ScreenPos)
+{
+	TouchDownScreenPos = ScreenPos;
+	TouchCurrentScreenPos = ScreenPos;
+	TouchLastLookPos = ScreenPos;
+	TouchDownTime = FPlatformTime::Seconds();
+	bTouchDown = true;
+	bLongPressGrabbed = false;
+	bTouchLookDrag = false;
+
+	// Se sto gia' tenendo un oggetto (o spostando un arredo), il tap/release
+	// gestira' la posa: nessun grab nuovo.
+	if (HeldProp || MovingInteractable.IsValid())
+	{
+		TouchDownProp = nullptr;
+		TouchDownInteractable = nullptr;
+		return;
+	}
+
+	AHuntixPropActor* Hit = TracePropAtScreenPosition(TouchDownScreenPos);
+	TouchDownProp = Hit;
+	if (Hit)
+	{
+		FocusedProp = Hit; // feedback prompt immediato
+		FocusedInteractable = nullptr;
+		TouchDownInteractable = nullptr;
+	}
+	else if (AActor* A = TraceInteractableAtScreenPosition(TouchDownScreenPos))
+	{
+		FocusedProp = nullptr;
+		FocusedInteractable = A;
+		TouchDownInteractable = A;
+	}
+	else
+	{
+		TouchDownInteractable = nullptr;
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Touch] begin screen=%.0f,%.0f prop=%s interactable=%s"),
+		ScreenPos.X, ScreenPos.Y,
+		*GetNameSafe(TouchDownProp.Get()), *GetNameSafe(TouchDownInteractable.Get())));
+}
+
+void AHuntixCharacter::TouchMoveAt(const FVector2D& ScreenPos)
+{
+	if (!bTouchDown) return;
+	const FVector2D Prev = TouchCurrentScreenPos;
+	TouchCurrentScreenPos = ScreenPos;
+
+	// Drag per guardarsi intorno (mobile: touch non genera MouseX/MouseY).
+	// Non attivo durante spostamento arredo / long-press grab.
+	if (MovingInteractable.IsValid() || HeldProp || bLongPressGrabbed) return;
+
+	const float TotalDist = FVector2D::Distance(TouchCurrentScreenPos, TouchDownScreenPos);
+	const bool bStartedRightSide = TouchDownScreenPos.X > 400.f; // evita joystick sinistro
+	if (!bTouchLookDrag)
+	{
+		if (bStartedRightSide && TotalDist > 18.f)
+		{
+			bTouchLookDrag = true;
+			TouchLastLookPos = Prev;
+		}
+	}
+	if (bTouchLookDrag)
+	{
+		const FVector2D Delta = TouchCurrentScreenPos - TouchLastLookPos;
+		TouchLastLookPos = TouchCurrentScreenPos;
+		const float TouchSensitivity = 0.12f;
+		if (!FMath::IsNearlyZero(Delta.X))
+		{
+			AddControllerYawInput(Delta.X * TouchSensitivity);
+			bLookInputThisFrame = true;
+		}
+		if (!FMath::IsNearlyZero(Delta.Y))
+		{
+			AddControllerPitchInput(-Delta.Y * TouchSensitivity);
+			bLookInputThisFrame = true;
+		}
+	}
+}
+
+void AHuntixCharacter::HandleTouchHold()
+{
+	if (!bTouchDown || bLongPressGrabbed) return;
+	if (HeldProp || MovingInteractable.IsValid()) return;
+	AHuntixPropActor* Prop = TouchDownProp.Get();
+
+	const double Elapsed = FPlatformTime::Seconds() - TouchDownTime;
+	if (Elapsed < 0.5) return;
+
+	// Verifica che il dito non si sia spostato troppo (non e' drag camera).
+	const float Dist = FVector2D::Distance(TouchCurrentScreenPos, TouchDownScreenPos);
+	if (Dist > 35.f) return;
+
+	if (Prop && !Prop->bCollected)
+	{
+		// Long-press su oggetto: prendi subito (grab diretto).
+		bLongPressGrabbed = true;
+		HoldProp(Prop);
+		return;
+	}
+
+	// Long-press su arredo/interattivo: entra in modalita' spostamento.
+	AActor* Inter = TouchDownInteractable.Get();
+	if (Inter)
+	{
+		AHuntixInteractableActor* Furn = Cast<AHuntixInteractableActor>(Inter);
+		if (Furn && Furn->bAdjustable)
+		{
+			bLongPressGrabbed = true;
+			FocusedProp = nullptr;
+			FocusedInteractable = Furn;
+			MovingInteractable = Furn;
+			QueueToast(TEXT("Sposta l'arredo, poi tocca per posarlo"));
+			FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Interact] long-press move id=%s"), *Furn->InteractableId));
+			return;
+		}
+	}
+
+	// Long-press su un arredo della casa: entra in modalita' spostamento.
+	AActor* Target = TouchDownInteractable.Get();
+	AHuntixInteractableActor* Furniture = Cast<AHuntixInteractableActor>(Target);
+	if (Furniture && Furniture->bAdjustable)
+	{
+		bLongPressGrabbed = true;
+		BeginMoveInteractable(Furniture);
+	}
+}
+
+void AHuntixCharacter::BeginMoveInteractable(AActor* Actor)
+{
+	if (!Actor) return;
+	if (HeldProp) DropHeld();
+	MovingInteractable = Actor;
+	TouchDownProp = nullptr;
+	TouchDownInteractable = nullptr;
+	FocusedInteractable = Actor;
+	FocusedProp = nullptr;
+	QueueToast(TEXT("Sposta: tocca il pavimento per posare"));
+}
+
+void AHuntixCharacter::RotateInteractable(AActor* Actor, float Degrees)
+{
+	if (!Actor) return;
+	FRotator R = Actor->GetActorRotation();
+	R.Yaw += Degrees;
+	Actor->SetActorRotation(R);
+	if (AHuntixInteractableActor* A = Cast<AHuntixInteractableActor>(Actor))
+	{
+		A->NotifyChanged();
+	}
+}
+
+void AHuntixCharacter::OnTouchReleased()
+{
+	// Fallback desktop/editor: il click sinistro non passa da InputTouch.
+	if (!bTouchDown) return;
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) return;
+	float X = 0.f, Y = 0.f;
+	if (!PC->GetMousePosition(X, Y)) return;
+	TouchEndAt(FVector2D(X, Y));
+}
+
+void AHuntixCharacter::TouchEndAt(const FVector2D& ScreenPos)
+{
+	if (!bTouchDown) return;
+	bTouchDown = false;
+	TouchCurrentScreenPos = ScreenPos;
+	// Ancora diagnostica: se la camera scatta al rilascio, qui vediamo lo
+	// stato esatto (control rotation + boom) del frame di rilascio.
+	LogCameraState(TEXT("touch-end"));
+
+	// Long-press appena scattato: l'oggetto/arredo resta in mano, il rilascio
+	// non lo posa (si posa con un tap successivo).
+	if (bLongPressGrabbed)
+	{
+		bLongPressGrabbed = false;
+		TouchDownProp = nullptr;
+		TouchDownInteractable = nullptr;
+		return;
+	}
+
+	// Drag look: era uno sguardo, non un tap/interazione.
+	if (bTouchLookDrag)
+	{
+		bTouchLookDrag = false;
+		TouchDownProp = nullptr;
+		TouchDownInteractable = nullptr;
+		return;
+	}
+
+	// Posa di un arredo in spostamento: il primo tap lo appoggia.
+	if (MovingInteractable.IsValid())
+	{
+		AActor* Moved = MovingInteractable.Get();
+		MovingInteractable.Reset();
+		if (Moved)
+		{
+			// Aggancia il pavimento sotto l'oggetto (mai l'hit piu' alto:
+			// solo il canale WorldStatic degli slab).
+			UWorld* World = GetWorld();
+			const FVector Start = Moved->GetActorLocation() + FVector(0.f, 0.f, 60.f);
+			const FVector End = Start - FVector(0.f, 0.f, 360.f);
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(HuntixPlaceFurniture), false, this);
+			Params.AddIgnoredActor(Moved);
+			FHitResult Hit;
+			if (World && World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params)
+				&& Hit.ImpactPoint.Z > Start.Z - 340.f)
+			{
+				FVector P = Moved->GetActorLocation();
+				P.Z = Hit.ImpactPoint.Z + 1.f;
+				Moved->SetActorLocation(P, false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			if (AHuntixInteractableActor* A = Cast<AHuntixInteractableActor>(Moved))
+			{
+				A->NotifyChanged();
+			}
+		}
+		TouchDownProp = nullptr;
+		TouchDownInteractable = nullptr;
+		QueueToast(TEXT("Arredo posato"));
+		return;
+	}
+
+	// Se il long-press ha gia' agganciato l'oggetto, il rilascio NON lo posa:
+	// resta in mano (modalita' spostamento) finche' l'utente fa tap su vuoto/azione posa.
+	if (bLongPressGrabbed)
+	{
+		bLongPressGrabbed = false;
+		TouchDownProp = nullptr;
+		return;
+	}
+
+	const FVector2D UpPos = ScreenPos;
+	const float Dist = FVector2D::Distance(UpPos, TouchDownScreenPos);
+	const double Elapsed = FPlatformTime::Seconds() - TouchDownTime;
+
+	// Movimento ampio = drag camera/joystick, non tap.
+	if (Dist > 35.f || Elapsed >= 0.5)
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Interact] tap ignorato dist=%.0f elapsed=%.2f"), Dist, Elapsed));
+		TouchDownProp = nullptr;
+		return;
+	}
+
+	// Tap breve.
+	if (HeldProp)
+	{
+		// Tap breve mentre tieni un oggetto: se tocchi un punto vuoto, posa.
+		AHuntixPropActor* Hit = TracePropAtScreenPosition(UpPos);
+		if (!Hit)
+		{
+			DropHeld();
+		}
+		// Se tocchi un altro prop mentre ne tieni uno, ignora (evita pasticci).
+		TouchDownProp = nullptr;
+		return;
+	}
+
+	AHuntixPropActor* Prop = TracePropAtScreenPosition(UpPos);
+	if (!Prop)
+	{
+		// Nessun prop: prova un oggetto generico (porta, luce, frigo...).
+		AActor* A = TraceInteractableAtScreenPosition(UpPos);
+		// Tap sul guscio della casa (pavimenti/muri HISM) o a vuoto: se c'e'
+		// un arredo interattivo vicino al player, dai la precedenza a quello.
+		// E' la rete di sicurezza per il tocco impreciso su mobile.
+		if (!A || A->IsA(AHuntixStarterHouse::StaticClass()))
+		{
+			if (AActor* Near = FindNearestInteractable(400.f))
+			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Interact] tap nearest=%s dist=%.0f"),
+					*GetNameSafe(Near),
+					FVector::Dist(GetActorLocation(), Near->GetActorLocation())));
+				A = Near;
+			}
+		}
+		if (A)
+		{
+			FocusedProp = nullptr;
+			FocusedInteractable = A;
+			const TArray<FInteractAction> Actions = GetFocusActions();
+			FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Interact] tap hit=%s actions=%d"), *GetNameSafe(A), Actions.Num()));
+			if (Actions.Num() > 0)
+			{
+				// Sempre menu: l'utente vede chiaramente che l'oggetto e' interattivo
+				// e puo' scegliere (sposta, ruota, usa, ecc.).
+				OpenFocusMenu();
+			}
+		}
+		else
+		{
+			FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Interact] tap vuoto screen=%.0f,%.0f"), UpPos.X, UpPos.Y));
+		}
+		TouchDownProp = nullptr;
+		return;
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Interact] tap prop=%s"), *GetNameSafe(Prop)));
+
+	// Tap su oggetto: azione contestuale primaria (fluida, no menu obbligatorio).
+	FocusedProp = Prop;
+	if (Prop->Kind == EHuntixPropKind::Glass && Prop->bBroken)
+	{
+		// Ripara direttamente
+		if (RepairKitCount <= 0)
+		{
+			FHuntixAndroidBridge::SendToAndroid(TEXT("HouseRepairNeedKit"),
+				FString::Printf(TEXT("{\"propId\":\"%s\"}"), *Prop->PropId));
+		}
+		else
+		{
+			RepairKitCount = FMath::Max(0, RepairKitCount - 1);
+			Prop->RepairGlass();
+			NotifyPropState(Prop, TEXT("repair"));
+			FHuntixAndroidBridge::SendToAndroid(TEXT("HouseRepairKitUsed"),
+				FString::Printf(TEXT("{\"propId\":\"%s\",\"remaining\":%d}"), *Prop->PropId, RepairKitCount));
+		}
+		TouchDownProp = nullptr;
+		return;
+	}
+	if (Prop->Kind == EHuntixPropKind::CollectibleEgg)
+	{
+		Prop->bCollected = true;
+		Prop->SetActorHiddenInGame(true);
+		Prop->SetActorEnableCollision(false);
+		const double Lat = 41.45636;
+		const double Lng = 15.53784;
+		const FString Json = FString::Printf(
+			TEXT("{\"eggId\":\"house_%s\",\"kind\":\"house\",\"rarityId\":\"rare\",\"fantasyName\":\"Uovo di Casa\",\"power\":3,\"xpReward\":30,\"gems\":5,\"tsMt\":%lld,\"lat\":\"%.8f\",\"lng\":\"%.8f\",\"place\":\"casa_starter:atrio\"}"),
+			*Prop->PropId,
+			(long long)FDateTime::UtcNow().ToUnixTimestamp() * 1000LL,
+			Lat, Lng);
+		FHuntixAndroidBridge::SendToAndroid(TEXT("EggCapturedInCity"), Json);
+		NotifyPropState(Prop, TEXT("collect"));
+		TouchDownProp = nullptr;
+		return;
+	}
+
+	// Generico: tap = prendi subito (fluido). Per menu/alternative usare AZIONI.
+	HoldProp(Prop);
+	TouchDownProp = nullptr;
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════
+// Sistema universale di interazione
+// ══════════════════════════════════════════════════════════════════════════
+
+AActor* AHuntixCharacter::TraceInteractableAtScreenPosition(const FVector2D& ScreenPos) const
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	UWorld* World = GetWorld();
+	if (!PC || !World) return nullptr;
+	FVector WorldOrigin, WorldDir;
+	if (!PC->DeprojectScreenPositionToWorld(ScreenPos.X, ScreenPos.Y, WorldOrigin, WorldDir))
+	{
+		return nullptr;
+	}
+	const FVector End = WorldOrigin + WorldDir * 900.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(HuntixTapInteract), false, this);
+	Params.bTraceComplex = true;
+	Params.bReturnPhysicalMaterial = false;
+	if (HeldProp) Params.AddIgnoredActor(HeldProp);
+
+	auto AcceptHit = [this](AActor* A) -> AActor*
+	{
+		if (!A || A == this) return nullptr;
+		if (Cast<AHuntixPropActor>(A) != nullptr) return nullptr;
+		if (Cast<IHuntixInteractable>(A) != nullptr) return A;
+		// Guscio casa (pavimenti/soffitti/scale HISM): l'attore e' la casa stessa.
+		if (A->IsA(AHuntixStarterHouse::StaticClass())) return A;
+		return nullptr;
+	};
+
+	// Sphere sweep: tollera il tap impreciso su mobile.
+	FHitResult Hit;
+	if (World->SweepSingleByChannel(Hit, WorldOrigin, End, FQuat::Identity, ECC_Visibility,
+		FCollisionShape::MakeSphere(28.f), Params))
+	{
+		if (AActor* A = AcceptHit(Hit.GetActor())) return A;
+	}
+	// Fallback line trace (complex) per mesh senza simple collision affidabile.
+	FHitResult LineHit;
+	if (World->LineTraceSingleByChannel(LineHit, WorldOrigin, End, ECC_Visibility, Params))
+	{
+		if (AActor* A = AcceptHit(LineHit.GetActor())) return A;
+	}
+	return nullptr;
+}
+
+AActor* AHuntixCharacter::FindNearestInteractable(float MaxDistance) const
+{
+	UWorld* World = GetWorld();
+	if (!World) return nullptr;
+	const FVector Self = GetActorLocation();
+	const float MaxDistSq = MaxDistance * MaxDistance;
+	AActor* Best = nullptr;
+	float BestDistSq = MaxDistSq;
+	for (TActorIterator<AHuntixInteractableActor> It(World); It; ++It)
+	{
+		AHuntixInteractableActor* A = *It;
+		if (!A || A->IsHidden() || !A->GetActorEnableCollision()) continue;
+		const float D = FVector::DistSquared(Self, A->GetActorLocation());
+		if (D < BestDistSq)
+		{
+			BestDistSq = D;
+			Best = A;
+		}
+	}
+	return Best;
+}
+
+FString AHuntixCharacter::GetFocusName() const
+{
+	if (FocusedProp) return FocusedProp->DisplayName;
+	if (FocusedInteractable)
+	{
+		if (const IHuntixInteractable* Inter = Cast<IHuntixInteractable>(FocusedInteractable.Get()))
+		{
+			return Inter->GetInteractableName();
+		}
+		if (AHuntixStarterHouse* House = Cast<AHuntixStarterHouse>(FocusedInteractable.Get()))
+		{
+			return House->GetHouseInteractableName();
+		}
+	}
+	return FString();
+}
+
+TArray<FInteractAction> AHuntixCharacter::GetFocusActions() const
+{
+	TArray<FInteractAction> Out;
+	if (FocusedProp)
+	{
+		FInteractAction A;
+		A.Id = TEXT("prop_primary");
+		A.Icon = TEXT("");
+		A.bPrimary = true;
+		if (FocusedProp->Kind == EHuntixPropKind::Glass && FocusedProp->bBroken) A.Label = TEXT("Ripara");
+		else if (FocusedProp->Kind == EHuntixPropKind::CollectibleEgg) A.Label = TEXT("Raccogli");
+		else A.Label = TEXT("Prendi");
+		Out.Add(A);
+		return Out;
+	}
+	if (FocusedInteractable)
+	{
+		if (const IHuntixInteractable* Inter = Cast<IHuntixInteractable>(FocusedInteractable.Get()))
+		{
+			return Inter->GetInteractActions(const_cast<AHuntixCharacter*>(this));
+		}
+		if (AHuntixStarterHouse* House = Cast<AHuntixStarterHouse>(FocusedInteractable.Get()))
+		{
+			return House->GetHouseActions();
+		}
+	}
+	return Out;
+}
+
+bool AHuntixCharacter::HasFocusInteractable() const
+{
+	return FocusedProp != nullptr || FocusedInteractable != nullptr;
+}
+
+void AHuntixCharacter::OpenFocusMenu()
+{
+	++FocusMenuSerial;
+}
+
+void AHuntixCharacter::RequestFocusInteraction()
+{
+	if (bInteractionLocked) return;
+	if (HeldProp)
+	{
+		DropHeld();
+		QueueToast(TEXT("Oggetto posato"));
+		return;
+	}
+	if (FocusedProp)
+	{
+		Interact();
+		return;
+	}
+	if (!FocusedInteractable) return;
+
+	const TArray<FInteractAction> Actions = GetFocusActions();
+	if (Actions.Num() == 0) return;
+	if (Actions.Num() == 1)
+	{
+		ExecuteFocusAction(Actions[0].Id);
+		return;
+	}
+	OpenFocusMenu();
+}
+
+void AHuntixCharacter::ExecuteFocusAction(const FString& ActionId)
+{
+	if (FocusedProp)
+	{
+		Interact();
+		return;
+	}
+	if (!FocusedInteractable) return;
+	IHuntixInteractable* Inter = Cast<IHuntixInteractable>(FocusedInteractable.Get());
+	if (!Inter) return;
+
+	// Casa (guscio) come fallback interattivo.
+	if (AHuntixStarterHouse* House = Cast<AHuntixStarterHouse>(FocusedInteractable.Get()))
+	{
+		const FString Msg = House->ExecuteHouseAction(ActionId);
+		if (!Msg.IsEmpty()) QueueToast(Msg);
+		return;
+	}
+
+	if (!Inter) return;
+
+	// Cassaforte bloccata: chiedi il codice con il keypad.
+	if (ActionId == TEXT("safe_open"))
+	{
+		if (AHuntixInteractableActor* Safe = Cast<AHuntixInteractableActor>(FocusedInteractable.Get()))
+		{
+			if (Safe->bLocked)
+			{
+				// Memorizza il bersaglio: digitare il codice richiede secondi e
+				// il focus della camera nel frattempo puo' cambiare.
+				CodeTarget = Safe;
+				QueueToast(TEXT("@keypad:Cassaforte|Inserisci il codice"));
+				return;
+			}
+		}
+	}
+
+	const FString Msg = Inter->ExecuteInteractAction(ActionId, this);
+	if (!Msg.IsEmpty())
+	{
+		QueueToast(Msg);
+	}
+}
+
+void AHuntixCharacter::ExecuteActionOnActor(AActor* Target, const FString& ActionId)
+{
+	if (!Target) return;
+	FocusedInteractable = Target;
+	ExecuteFocusAction(ActionId);
+}
+
+void AHuntixCharacter::SubmitPanelCode(const FString& Code)
+{
+	AHuntixInteractableActor* Safe = Cast<AHuntixInteractableActor>(CodeTarget.Get());
+	if (!Safe) Safe = Cast<AHuntixInteractableActor>(FocusedInteractable.Get());
+	if (!Safe)
+	{
+		QueueToast(TEXT("Nessuna cassaforte selezionata"));
+		return;
+	}
+	if (Code == Safe->SafeCode)
+	{
+		Safe->bLocked = false;
+		const FString Msg = Safe->ExecuteInteractAction(TEXT("safe_open"), this);
+		QueueToast(Msg.IsEmpty() ? TEXT("Cassaforte aperta") : Msg);
+	}
+	else
+	{
+		QueueToast(TEXT("Codice errato"));
+	}
+}
+
+void AHuntixCharacter::SitOn(AActor* Seat)
+{
+	if (!Seat) return;
+	if (bInteractionLocked || bSeated || bSleeping)
+	{
+		// Durante una clip non si cambia seduta a meta': prima ci si alza.
+		if (bSeated || bSleeping) StandUp();
+		return;
+	}
+	bHasPendingSeatedSpec = false;
+	SitOnInternal(Seat, nullptr);
+}
+
+void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
+{
+	if (!Seat) return;
+	AHuntixInteractableActor* SeatIA = Cast<AHuntixInteractableActor>(Seat);
+	const FVector SeatLoc = Seat->GetActorLocation();
+
+	// Direzione in cui il personaggio guardera' da seduto. Per TV/PC si guarda
+	// lo schermo; per una seduta normale si guarda verso chi ha toccato l'arredo
+	// (cioè il lato frontale da cui si arriva).
+	FVector Fwd = FacingTarget
+		? (FacingTarget->GetActorLocation() - SeatLoc)
+		: (GetActorLocation() - SeatLoc);
+	Fwd.Z = 0.f;
+	if (Fwd.SizeSquared() < 25.f)
+	{
+		Fwd = Seat->GetActorForwardVector();
+		Fwd.Z = 0.f;
+	}
+	if (Fwd.IsNearlyZero()) Fwd = FVector::ForwardVector;
+	Fwd.Normalize();
+
+	const float SurfaceZ = SeatIA ? SeatIA->GetSurfaceSpot().Z : (SeatLoc.Z + 45.f);
+	// Ancora seduta: centro capsula tale che le anche (Hips) cadano sulla
+	// superficie del sedile con la clip SitDownChair retargettata (in-place).
+	FVector Anchor = SeatLoc;
+	Anchor.Z = SurfaceZ + 39.f;
+
+	// Partenza: stessa quota dell'ancora seduta (la clip anima l'abbassamento
+	// delle ossa; muovere anche la capsula in Z causerebbe doppio abbassamento).
+	// Ci si avvicina solo in XY/rotazione verso il centro seduta.
+	FVector StandPos = Anchor - Fwd * 22.f; // leggermente davanti al centro seduta
+	StandPos.Z = Anchor.Z;
+
+	SeatActor = Seat;
+	bSeated = true;
+	bSleeping = false;
+	bSeatedDown = true;
+	bStandingUp = false;
+	bLieDownHold = false;
+	VerticalVelocity = 0.f;
+	bGrounded = true;
+	SetActorLocation(StandPos, false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorRotation(Fwd.Rotation());
+	SetInteractionLocked(true);
+	ApplyCameraMode();
+	CurrentInteractionAction = TEXT("sit");
+
+	// Transizione capsula: da in piedi ad ancora seduta (durata impostata sotto).
+	bSitTransitionActive = true;
+	bSitTransitionStandingUp = false;
+	SitTransitionStart = StandPos;
+	SitTransitionEnd = Anchor;
+	SitTransitionElapsed = 0.f;
+	SitTransitionDuration = 2.2f; // default, aggiornata dalla durata clip
+
+	if (Needs) Needs->ModifyNeed(TEXT("energy"), 1.f);
+
+	FHuntixAnimSpec Spec = HuntixAnimCatalog::ForAction(
+		SeatIA ? SeatIA->Kind : EHuntixInteractableKind::Seat, TEXT("sit"), SeatLoc.Z);
+	if (SeatIA)
+	{
+		const FString Override = SeatIA->GetActionAnimationPath(TEXT("sit"));
+		if (!Override.IsEmpty()) Spec.Path = Override;
+	}
+	if (UAnimSequence* Seq = HuntixAnimCatalog::LoadSequence(Spec.Path))
+	{
+		const float ClipLen = Seq->GetPlayLength();
+		const float RStart = FMath::Clamp(Spec.StartTime, 0.f, FMath::Max(0.f, ClipLen - 0.001f));
+		const float REnd = Spec.EndTime < 0.f ? FMath::Max(0.f, ClipLen - 0.001f)
+			: FMath::Clamp(Spec.EndTime, 0.f, FMath::Max(0.f, ClipLen - 0.001f));
+		const float Rate = FMath::Max(0.05f, FMath::Abs(Spec.PlayRate));
+		SitTransitionDuration = FMath::Max(0.1f, (REnd - RStart) / Rate);
+
+		if (InteractionAnim)
+		{
+			InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime, Spec.PlayRate,
+				false, Spec.bHoldAtEnd, false);
+		}
+	}
+	else
+	{
+		// Nessuna clip: posa finale immediata, senza bloccare il gioco.
+		bSeatedDown = false;
+		bSitTransitionActive = false;
+		SetActorLocation(Anchor, false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	NotifyAnimationEvent(TEXT("start"));
+}
+
+void AHuntixCharacter::LieOn(AActor* Bed)
+{
+	if (!Bed) return;
+	if (bInteractionLocked || bSeated || bSleeping)
+	{
+		if (bSeated || bSleeping) StandUp();
+		return;
+	}
+	LieOnInternal(Bed);
+}
+
+void AHuntixCharacter::LieOnInternal(AActor* Bed)
+{
+	AHuntixInteractableActor* BedIA = Cast<AHuntixInteractableActor>(Bed);
+
+	// Il letto puo' essere ruotato: usiamo il bound mondiale per capire qual e'
+	// l'asse lungo e da quale estremita' il player si e' avvicinato.
+	FBox Bounds = Bed->GetComponentsBoundingBox(true);
+	if (Bounds.GetSize().IsNearlyZero())
+	{
+		const FVector C = Bed->GetActorLocation();
+		Bounds = FBox(C - FVector(100.f, 200.f, 0.f), C + FVector(100.f, 200.f, 100.f));
+	}
+	const FVector Center = Bounds.GetCenter();
+	const FVector Extent = Bounds.GetExtent();
+	const bool bAlongX = Extent.X >= Extent.Y;
+	const FVector Axis = bAlongX ? FVector::ForwardVector : FVector::RightVector;
+	const float HalfLength = bAlongX ? Extent.X : Extent.Y;
+	const float Side = FVector::DotProduct(GetActorLocation() - Center, Axis);
+	const FVector Fwd = Side >= 0.f ? -Axis : Axis;
+	const FVector Anchor = Center - Fwd * (HalfLength + 30.f);
+
+	SeatActor = Bed;
+	bSleeping = true;
+	bSeated = false;
+	bSeatedDown = false;
+	bStandingUp = false;
+	bLieDownHold = true;
+	VerticalVelocity = 0.f;
+	bGrounded = true;
+
+	const float BedSurfaceZ = BedIA ? BedIA->GetSurfaceSpot().Z : (Bounds.Min.Z + 52.f);
+	FVector NewLoc = Anchor;
+	// Clip sdraiata resa in-place: il bacino (Hips scalato ~94.6 unita' * 0.46
+	// = 43.5 cm sopra l'origine mesh posta a -88 cm, quindi -44.5) cade sulla
+	// superficie del letto.
+	NewLoc.Z = BedSurfaceZ + 44.f;
+	SetActorLocation(NewLoc, false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorRotation(Fwd.Rotation());
+	SetInteractionLocked(true);
+	ApplyCameraMode();
+	CurrentInteractionAction = TEXT("sleep");
+
+	FHuntixAnimSpec Spec = HuntixAnimCatalog::ForAction(
+		BedIA ? BedIA->Kind : EHuntixInteractableKind::Bed, TEXT("sleep"), NewLoc.Z);
+	if (BedIA)
+	{
+		const FString Override = BedIA->GetActionAnimationPath(TEXT("sleep"));
+		if (!Override.IsEmpty()) Spec.Path = Override;
+	}
+	if (UAnimSequence* Seq = HuntixAnimCatalog::LoadSequence(Spec.Path))
+	{
+		if (InteractionAnim)
+		{
+			InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime, Spec.PlayRate,
+				false, true, false);
+		}
+	}
+	else
+	{
+		bLieDownHold = false;
+	}
+
+	// Dormire fa passare il tempo e recupera energia (persistito su Android).
+	if (Needs) Needs->ModifyNeed(TEXT("energy"), 100.f);
+	FHuntixAndroidBridge::SendToAndroid(TEXT("HouseTimeAdvance"), TEXT("{\"minutes\":480}"));
+	NotifyAnimationEvent(TEXT("start"));
+}
+
+void AHuntixCharacter::StandUp()
+{
+	if (bStandingUp) return;
+
+	if (bSeated)
+	{
+		AHuntixInteractableActor* SeatIA = Cast<AHuntixInteractableActor>(SeatActor.Get());
+		FHuntixAnimSpec Spec = HuntixAnimCatalog::ForAction(
+			SeatIA ? SeatIA->Kind : EHuntixInteractableKind::Seat, TEXT("sit"), GetActorLocation().Z);
+		if (SeatIA)
+		{
+			const FString Override = SeatIA->GetActionAnimationPath(TEXT("sit"));
+			if (!Override.IsEmpty()) Spec.Path = Override;
+		}
+		UAnimSequence* Seq = HuntixAnimCatalog::LoadSequence(Spec.Path);
+		if (!Seq || !InteractionAnim)
+		{
+			// Nessuna clip: rialza subito la capsula.
+			SetActorLocation(GetActorLocation() + FVector(0,0,50.f), false, nullptr, ETeleportType::TeleportPhysics);
+			FinishStandUp();
+			return;
+		}
+		bStandingUp = true;
+		bSeatedDown = false;
+		bHasPendingSeatedSpec = false;
+		SetInteractionLocked(true);
+		CurrentInteractionAction = TEXT("stand");
+
+		// Transizione capsula inversa: si allontana leggermente dal sedile (solo XY).
+		{
+			const FVector SeatedPos = GetActorLocation();
+			const FVector Fwd = GetActorForwardVector();
+			FVector StandPos = SeatedPos + Fwd * 22.f;
+			StandPos.Z = SeatedPos.Z; // la clip gestisce l'abbassamento/risalita delle ossa
+			bSitTransitionActive = true;
+			bSitTransitionStandingUp = true;
+			SitTransitionStart = SeatedPos;
+			SitTransitionEnd = StandPos;
+			SitTransitionElapsed = 0.f;
+			const float ClipLen = Seq->GetPlayLength();
+			const float RStart = FMath::Clamp(Spec.StartTime, 0.f, FMath::Max(0.f, ClipLen - 0.001f));
+			const float REnd = Spec.EndTime < 0.f ? FMath::Max(0.f, ClipLen - 0.001f)
+				: FMath::Clamp(Spec.EndTime, 0.f, FMath::Max(0.f, ClipLen - 0.001f));
+			const float Rate = FMath::Max(0.05f, FMath::Abs(Spec.PlayRate));
+			SitTransitionDuration = FMath::Max(0.1f, (REnd - RStart) / Rate);
+		}
+
+		// Alzarsi = stessa clip seduta riprodotta al contrario: la posa di
+		// partenza coincide con l'idle seduto (niente salti).
+		InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
+			FMath::Max(1.0f, Spec.PlayRate), false, false, true);
+		NotifyAnimationEvent(TEXT("start"));
+		return;
+	}
+
+	if (bSleeping)
+	{
+		FHuntixAnimSpec Spec;
+		Spec.Path = TEXT("/Game/Animations/Retargeted/Bed/GetUpFromBed");
+		Spec.StartTime = 5.7f;
+		Spec.EndTime = 9.9f;
+		Spec.PlayRate = 1.1f;
+		Spec.bLoop = false;
+		UAnimSequence* Seq = HuntixAnimCatalog::LoadSequence(Spec.Path);
+		if (!Seq || !InteractionAnim)
+		{
+			// Nessuna clip: rialza subito la capsula.
+			SetActorLocation(GetActorLocation() + FVector(0,0,50.f), false, nullptr, ETeleportType::TeleportPhysics);
+			FinishStandUp();
+			return;
+		}
+		bStandingUp = true;
+		bSeatedDown = false;
+		bLieDownHold = false;
+		SetInteractionLocked(true);
+		CurrentInteractionAction = TEXT("getup");
+		InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
+			Spec.PlayRate, false, false, false);
+		NotifyAnimationEvent(TEXT("start"));
+		return;
+	}
+
+	// Clip generica in corso: annullala senza toccare lo stato seduto/letto.
+	if (bInteractionLocked)
+	{
+		if (InteractionAnim) InteractionAnim->StopPlayback();
+		SetInteractionLocked(false);
+		CurrentInteractionAction.Reset();
+		CurrentAnimState = 255;
+		QueueToast(TEXT("Azione interrotta"));
+		NotifyAnimationEvent(TEXT("end"));
+	}
+}
+
+void AHuntixCharacter::FinishStandUp()
+{
+	bStandingUp = false;
+	bSeated = false;
+	bSleeping = false;
+	bSeatedDown = false;
+	bLieDownHold = false;
+	bSitTransitionActive = false;
+	bSitTransitionStandingUp = false;
+	bHasPendingSeatedSpec = false;
+	SeatActor = nullptr;
+	CurrentInteractionAction.Reset();
+	SetInteractionLocked(false);
+	ApplyCameraMode();
+	CurrentAnimState = 255;
+	QueueToast(TEXT("Ti sei alzato"));
+	NotifyAnimationEvent(TEXT("end"));
+}
+
+void AHuntixCharacter::SetInteractionLocked(bool bLocked)
+{
+	bInteractionLocked = bLocked;
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		if (bLocked)
+		{
+			Move->StopMovementImmediately();
+			Move->Velocity = FVector::ZeroVector;
+		}
+		else if (!bSeated && !bSleeping)
+		{
+			Move->SetMovementMode(MOVE_Flying);
+			Move->Velocity = FVector::ZeroVector;
+			VerticalVelocity = 0.f;
+		}
+	}
+}
+
+void AHuntixCharacter::HandleInteractionAnimFinished()
+{
+	if (bStandingUp)
+	{
+		FinishStandUp();
+		return;
+	}
+
+	if (bSeatedDown)
+	{
+		bSeatedDown = false;
+
+		FHuntixAnimSpec Next;
+		if (bHasPendingSeatedSpec)
+		{
+			Next = PendingSeatedSpec;
+			bHasPendingSeatedSpec = false;
+			PendingSeatedSpec = FHuntixAnimSpec();
+		}
+		else
+		{
+			// Idle seduto: usa l'override dell'arredo se presente.
+			if (AHuntixInteractableActor* SeatIA = Cast<AHuntixInteractableActor>(SeatActor.Get()))
+			{
+				Next.Path = SeatIA->IdleAnimationPath;
+			}
+			// Nessun override: mantieni la posa finale della clip di seduta
+			// (gia' in hold). Evita lo scatto verso SitIdleUpright, che su
+			// questo scheletro retargettato apre le braccia in V.
+			if (Next.Path.IsEmpty())
+			{
+				SetInteractionLocked(true);
+				CurrentInteractionAction = TEXT("seated");
+				NotifyAnimationEvent(TEXT("seated"));
+				return;
+			}
+			Next.bLoop = true;
+			Next.PlayRate = 1.f;
+			Next.bSeatedPose = true;
+		}
+
+		if (UAnimSequence* Seq = HuntixAnimCatalog::LoadSequence(Next.Path))
+		{
+			if (InteractionAnim)
+			{
+				InteractionAnim->SwitchPreservingHips(Seq, Next.StartTime, Next.EndTime,
+					Next.PlayRate, Next.bLoop, Next.bHoldAtEnd, Next.bReverse);
+			}
+			CurrentInteractionAction = Next.bSeatedPose ? TEXT("seated") : TEXT("idle");
+		}
+		SetInteractionLocked(true);
+		NotifyAnimationEvent(TEXT("seated"));
+		return;
+	}
+
+	if (bLieDownHold)
+	{
+		// Posa supina trattenuta: la fine clip non deve rimettere in piedi.
+		bLieDownHold = false;
+		CurrentInteractionAction = TEXT("sleep");
+		NotifyAnimationEvent(TEXT("hold"));
+		return;
+	}
+
+	// Fine clip generica (apri porta, prendi oggetto, saluta...).
+	SetInteractionLocked(false);
+	CurrentInteractionAction.Reset();
+	InteractionTarget = nullptr;
+	CurrentAnimState = 255;
+	NotifyAnimationEvent(TEXT("end"));
+}
+
+void AHuntixCharacter::AlignToInteractable(AActor* Target)
+{
+	if (!Target) return;
+
+	const FVector TargetLoc = Target->GetActorLocation();
+	const FVector Mine = GetActorLocation();
+	FVector ToMe = Mine - TargetLoc;
+	ToMe.Z = 0.f;
+	if (ToMe.SizeSquared() < 25.f)
+	{
+		ToMe = -Target->GetActorForwardVector();
+		ToMe.Z = 0.f;
+	}
+	if (ToMe.IsNearlyZero()) ToMe = FVector::ForwardVector;
+	ToMe.Normalize();
+
+	float Distance = 75.f;
+	if (const AHuntixInteractableActor* IA = Cast<AHuntixInteractableActor>(Target))
+	{
+		Distance = FMath::Clamp(IA->InteractionDistance, 45.f, 130.f);
+	}
+
+	const float CurrentDistance = FVector::Dist2D(Mine, TargetLoc);
+	if (CurrentDistance > Distance * 1.25f || CurrentDistance < Distance * 0.45f)
+	{
+		FVector Anchor = TargetLoc + ToMe * Distance;
+		Anchor.Z = Mine.Z;
+		SetActorLocation(Anchor, false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	// Guarda l'oggetto: -ToMe e' la direzione dal player verso il target.
+	SetActorRotation((-ToMe).Rotation());
+}
+
+AActor* AHuntixCharacter::FindNearestSeat(const FVector& From, float MaxDistance) const
+{
+	AActor* Best = nullptr;
+	float BestDistance = MaxDistance;
+	for (TActorIterator<AHuntixInteractableActor> It(GetWorld()); It; ++It)
+	{
+		AHuntixInteractableActor* Candidate = *It;
+		if (!Candidate || Candidate->Kind != EHuntixInteractableKind::Seat || Candidate->bCollected)
+		{
+			continue;
+		}
+		const float D = FVector::Dist2D(From, Candidate->GetActorLocation());
+		if (D <= BestDistance)
+		{
+			BestDistance = D;
+			Best = Candidate;
+		}
+	}
+	return Best;
+}
+
+bool AHuntixCharacter::PlayInteractionSpec(const FHuntixAnimSpec& Spec, AActor* Target)
+{
+	if (!Spec.IsValid() || !InteractionAnim) return false;
+	UAnimSequence* Seq = HuntixAnimCatalog::LoadSequence(Spec.Path);
+	if (!Seq) return false;
+
+	SetInteractionLocked(true);
+	InteractionTarget = Target;
+	CurrentAnimState = 255;
+	const bool bOk = InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime,
+		Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse);
+	if (!bOk)
+	{
+		SetInteractionLocked(false);
+		return false;
+	}
+	NotifyAnimationEvent(TEXT("start"));
+	return true;
+}
+
+void AHuntixCharacter::BeginSeatedAction(AActor* Source, const FString& ActionId,
+	const FHuntixAnimSpec& Spec)
+{
+	if (!Source || !Spec.IsValid()) return;
+
+	// Gia' seduto: cambia direttamente la clip mantenendo il bacino.
+	if (bSeated)
+	{
+		if (UAnimSequence* Seq = HuntixAnimCatalog::LoadSequence(Spec.Path))
+		{
+			if (InteractionAnim)
+			{
+				SetInteractionLocked(true);
+				InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
+					Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse);
+				CurrentInteractionAction = ActionId;
+				NotifyAnimationEvent(TEXT("start"));
+			}
+		}
+		return;
+	}
+	if (bSleeping)
+	{
+		QueueToast(TEXT("Svegliati prima di usare questo oggetto"));
+		return;
+	}
+
+	const float Radius = (Cast<AHuntixInteractableActor>(Source) &&
+		Cast<AHuntixInteractableActor>(Source)->Kind == EHuntixInteractableKind::TV) ? 700.f : 500.f;
+	AActor* Seat = FindNearestSeat(Source->GetActorLocation(), Radius);
+	if (!Seat)
+	{
+		QueueToast(TEXT("Serve una sedia o un divano vicino"));
+		return;
+	}
+
+	PendingSeatedSpec = Spec;
+	bHasPendingSeatedSpec = true;
+	SitOnInternal(Seat, Source);
+}
+
+void AHuntixCharacter::TriggerInteractionAnimation(AActor* Target, const FString& ActionId)
+{
+	if (!Target || bStandingUp) return;
+	// Durante un'azione in piedi non si incastrano altre clip.
+	if (bInteractionLocked && !bSeated && !bSleeping) return;
+	// Sedersi/dormire sono gia' gestiti da SitOn/LieOn (chiamati dall'oggetto).
+	if (ActionId == TEXT("sit") || ActionId == TEXT("sleep")) return;
+
+	AHuntixInteractableActor* IA = Cast<AHuntixInteractableActor>(Target);
+	const EHuntixInteractableKind Kind = IA ? IA->Kind : EHuntixInteractableKind::Generic;
+
+	FHuntixAnimSpec Spec = HuntixAnimCatalog::ForAction(Kind, ActionId,
+		Target->GetActorLocation().Z);
+	if (IA)
+	{
+		const FString Override = IA->GetActionAnimationPath(ActionId);
+		if (!Override.IsEmpty()) Spec.Path = Override;
+	}
+	if (!Spec.IsValid()) return;
+
+	if (Spec.bSeatedPose)
+	{
+		BeginSeatedAction(Target, ActionId, Spec);
+		return;
+	}
+
+	if (bSeated || bSleeping)
+	{
+		QueueToast(TEXT("Alzati prima di fare questa azione"));
+		return;
+	}
+
+	AlignToInteractable(Target);
+	CurrentInteractionAction = ActionId;
+	if (!PlayInteractionSpec(Spec, Target))
+	{
+		CurrentInteractionAction.Reset();
+	}
+}
+
+void AHuntixCharacter::PlayEmote(const FString& EmoteId)
+{
+	if (bInteractionLocked || bSeated || bSleeping) return;
+	const FHuntixAnimSpec Spec = HuntixAnimCatalog::ForEmote(EmoteId);
+	if (!Spec.IsValid()) return;
+	CurrentInteractionAction = FString::Printf(TEXT("emote_%s"), *EmoteId);
+	PlayInteractionSpec(Spec, nullptr);
+}
+
+FString AHuntixCharacter::GetCurrentAnimationName() const
+{
+	if (InteractionAnim && InteractionAnim->GetCurrentSequence())
+	{
+		return InteractionAnim->GetCurrentSequence()->GetName();
+	}
+	return FString();
+}
+
+void AHuntixCharacter::NotifyAnimationEvent(const TCHAR* Phase) const
+{
+	const FString Json = FString::Printf(
+		TEXT("{\"action\":\"%s\",\"anim\":\"%s\",\"phase\":\"%s\",\"seated\":%s,\"sleeping\":%s}"),
+		*CurrentInteractionAction, *GetCurrentAnimationName(), Phase,
+		bSeated ? TEXT("true") : TEXT("false"),
+		bSleeping ? TEXT("true") : TEXT("false"));
+	FHuntixAndroidBridge::SendToAndroid(TEXT("HouseInteractionAnim"), Json);
+}
+
+void AHuntixCharacter::ModifyNeed(const FString& Need, float Delta)
+{
+	if (Needs) Needs->ModifyNeed(Need, Delta);
+}
+
+float AHuntixCharacter::GetNeed(const FString& Need) const
+{
+	return Needs ? Needs->GetNeed(Need) : 100.f;
+}
+
+void AHuntixCharacter::AddInventory(const FString& Item, int32 Count)
+{
+	if (Needs) Needs->AddInventory(Item, Count);
+}
+
+bool AHuntixCharacter::ConsumeInventory(const FString& Item, int32 Count)
+{
+	return Needs ? Needs->ConsumeInventory(Item, Count) : false;
+}
+
+void AHuntixCharacter::TryApplySnapshot()
+{
+	UWorld* World = GetWorld();
+	UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+	if (!GI) return;
+	UHuntixInteractionSubsystem* Inter = GI->GetSubsystem<UHuntixInteractionSubsystem>();
+	if (!Inter) return;
+	const int32 V = Inter->GetSnapshotVersion();
+	if (V == AppliedSnapshotVersion) return;
+	AppliedSnapshotVersion = V;
+
+	if (Needs)
+	{
+		const FString N = Inter->GetNeedsSnapshot();
+		if (!N.IsEmpty()) Needs->ApplyNeedsSnapshot(N);
+		const FString I = Inter->GetInventorySnapshot();
+		if (!I.IsEmpty()) Needs->ApplyInventorySnapshot(I);
+	}
+	RepairKitCount = Inter->GetRepairKits();
+}
+
+FString AHuntixCharacter::ConsumePendingToast()
+{
+	if (PendingToast.IsEmpty()) return FString();
+	FString Out = PendingToast;
+	PendingToast.Reset();
+	return Out;
+}
+
+void AHuntixCharacter::QueueToast(const FString& Msg)
+{
+	PendingToast = Msg;
+}
+
+void AHuntixCharacter::ApplyMovementPenalty()
+{
+	// L'energia viene applicata nel Tick (MaxFlySpeed): qui nessuna azione extra.
 }

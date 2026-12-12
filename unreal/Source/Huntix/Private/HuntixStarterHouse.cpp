@@ -1,6 +1,8 @@
 #include "HuntixStarterHouse.h"
 
 #include "Huntix.h"
+#include "HuntixCharacter.h"
+#include "HuntixInteractableActor.h"
 #include "HuntixAndroidBridge.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -69,6 +71,172 @@ namespace
 	const FLinearColor TintLamp     (0.72f, 0.58f, 0.34f, 1.f);
 	const FLinearColor TintGold     (0.40f, 0.30f, 0.13f, 1.f);
 	const FLinearColor TintGlass    (0.24f, 0.29f, 0.34f, 1.f); // vetro freddo
+	const FLinearColor TintScreen   (0.02f, 0.03f, 0.05f, 1.f); // schermo spento
+
+	/** Categoria interattiva dedotta dal nome della mesh del kit. */
+	EHuntixInteractableKind KindForFurniture(const FString& MeshName)
+	{
+		auto Has = [&MeshName](const TCHAR* Needle)
+		{
+			return MeshName.Contains(Needle, ESearchCase::IgnoreCase);
+		};
+		if (Has(TEXT("Wall_Art"))) return EHuntixInteractableKind::Painting;
+		if (Has(TEXT("Mirror"))) return EHuntixInteractableKind::Mirror;
+		if (Has(TEXT("Plant")) || Has(TEXT("Herb")) || Has(TEXT("Terrarium"))
+			|| Has(TEXT("Cat_Tree")) || Has(TEXT("Aquarium")))
+		{
+			return EHuntixInteractableKind::Plant;
+		}
+		if (Has(TEXT("Piano")) || Has(TEXT("Guitar"))) return EHuntixInteractableKind::Instrument;
+		if (Has(TEXT("Fridge"))) return EHuntixInteractableKind::Fridge;
+		if (Has(TEXT("Oven")) || Has(TEXT("Microwave")) || Has(TEXT("Hob"))
+			|| Has(TEXT("Kettle")) || Has(TEXT("Coffee")) || Has(TEXT("Toaster"))
+			|| Has(TEXT("Dish_Rack")))
+		{
+			return EHuntixInteractableKind::Appliance;
+		}
+		if (Has(TEXT("Sink")) || Has(TEXT("Basin"))) return EHuntixInteractableKind::Sink;
+		if (Has(TEXT("Shower"))) return EHuntixInteractableKind::Shower;
+		if (Has(TEXT("Toilet"))) return EHuntixInteractableKind::Toilet;
+		if (Has(TEXT("Bath")) && !Has(TEXT("Plant"))) return EHuntixInteractableKind::Shower;
+		if (Has(TEXT("Wardrobe"))) return EHuntixInteractableKind::Wardrobe;
+		if (Has(TEXT("Drawer")) || Has(TEXT("Dresser")) || Has(TEXT("Bedside"))
+			|| Has(TEXT("Cabinet")) || Has(TEXT("Side_Table")) || Has(TEXT("TV_Unit"))
+			|| Has(TEXT("Plant_Shelf")) || Has(TEXT("Bookcase")) || Has(TEXT("Console")))
+		{
+			return EHuntixInteractableKind::Drawer;
+		}
+		if (Has(TEXT("Bed")) && !Has(TEXT("Bedside"))) return EHuntixInteractableKind::Bed;
+		if (Has(TEXT("Sofa")) || Has(TEXT("Armchair")) || Has(TEXT("Chair"))
+			|| Has(TEXT("Stool")) || Has(TEXT("Pouffe")) || Has(TEXT("Bean_Bag"))
+			|| Has(TEXT("Bench")) || Has(TEXT("Ottoman")))
+		{
+			return EHuntixInteractableKind::Seat;
+		}
+		if (Has(TEXT("Lamp")) || Has(TEXT("String_Lights")) || Has(TEXT("Candle"))
+			|| Has(TEXT("Fairy")))
+		{
+			return EHuntixInteractableKind::Light;
+		}
+		if (MeshName == TEXT("TV") || Has(TEXT("Computer")) || Has(TEXT("Monitor"))
+			|| Has(TEXT("Projector")))
+		{
+			return EHuntixInteractableKind::Computer;
+		}
+		if (Has(TEXT("Door"))) return EHuntixInteractableKind::Door;
+		if (Has(TEXT("Window"))) return EHuntixInteractableKind::Window;
+		return EHuntixInteractableKind::Decor;
+	}
+
+	/** Nome italiano mostrato nel menu per gli arredi piu' comuni. */
+	FString DisplayNameForFurniture(const FString& MeshName)
+	{
+		static const TMap<FString, FString> Names = {
+			{ TEXT("Console_Shelf"), TEXT("Consolle") },
+			{ TEXT("Living_Mirror"), TEXT("Specchio") },
+			{ TEXT("Dressing_Mirror"), TEXT("Specchio da camera") },
+			{ TEXT("Plant_Large"), TEXT("Pianta grande") },
+			{ TEXT("Plant_Small"), TEXT("Pianta piccola") },
+			{ TEXT("Bath_Plant"), TEXT("Pianta del bagno") },
+			{ TEXT("Herb_Pots"), TEXT("Vasetti di erbe") },
+			{ TEXT("Terrarium"), TEXT("Terrario") },
+			{ TEXT("Aquarium"), TEXT("Acquario") },
+			{ TEXT("Cat_Tree"), TEXT("Tiragraffi") },
+			{ TEXT("Floor_Carpet_2m"), TEXT("Tappeto") },
+			{ TEXT("Bedroom_Rug"), TEXT("Tappeto camera") },
+			{ TEXT("Living_Rug"), TEXT("Tappeto salotto") },
+			{ TEXT("Bath_Mat"), TEXT("Tappetino bagno") },
+			{ TEXT("TV_Unit"), TEXT("Mobile TV") },
+			{ TEXT("TV"), TEXT("Televisore") },
+			{ TEXT("Sofa_Three_Seat"), TEXT("Divano a tre posti") },
+			{ TEXT("Sofa_Two_Seat"), TEXT("Divano a due posti") },
+			{ TEXT("Armchair"), TEXT("Poltrona") },
+			{ TEXT("Pouffe"), TEXT("Pouf") },
+			{ TEXT("Bean_Bag"), TEXT("Sacco") },
+			{ TEXT("Reading_Nook_Chair"), TEXT("Poltrona da lettura") },
+			{ TEXT("Coffee_Table"), TEXT("Tavolino") },
+			{ TEXT("Dining_Table"), TEXT("Tavolo da pranzo") },
+			{ TEXT("Dining_Chair"), TEXT("Sedia da pranzo") },
+			{ TEXT("Desk_Chair"), TEXT("Sedia da scrivania") },
+			{ TEXT("Bedroom_Desk"), TEXT("Scrivania") },
+			{ TEXT("Bookcase"), TEXT("Libreria") },
+			{ TEXT("Side_Table"), TEXT("Tavolino laterale") },
+			{ TEXT("Floor_Lamp"), TEXT("Lampada da terra") },
+			{ TEXT("Table_Lamp"), TEXT("Lampada da tavolo") },
+			{ TEXT("String_Lights"), TEXT("Luci a festa") },
+			{ TEXT("Candle_Set"), TEXT("Candele") },
+			{ TEXT("Fridge"), TEXT("Frigorifero") },
+			{ TEXT("Sink_Unit"), TEXT("Lavandino") },
+			{ TEXT("Oven"), TEXT("Forno") },
+			{ TEXT("Hob"), TEXT("Piano cottura") },
+			{ TEXT("Base_Cabinet"), TEXT("Mobile base") },
+			{ TEXT("Kitchen_Island"), TEXT("Isola della cucina") },
+			{ TEXT("Bar_Stool"), TEXT("Sgabello") },
+			{ TEXT("Kettle"), TEXT("Bollitore") },
+			{ TEXT("Fruit_Bowl"), TEXT("Frutta") },
+			{ TEXT("Dish_Rack"), TEXT("Scolapiatti") },
+			{ TEXT("Coffee_Machine"), TEXT("Macchina del caffe") },
+			{ TEXT("Microwave"), TEXT("Microonde") },
+			{ TEXT("Bath"), TEXT("Vasca da bagno") },
+			{ TEXT("Toilet"), TEXT("WC") },
+			{ TEXT("Basin_Unit"), TEXT("Lavabo") },
+			{ TEXT("Shower_Cubicle"), TEXT("Doccia") },
+			{ TEXT("Towel_Rail"), TEXT("Portasciugamani") },
+			{ TEXT("Double_Bed"), TEXT("Letto matrimoniale") },
+			{ TEXT("Single_Bed"), TEXT("Letto singolo") },
+			{ TEXT("Bunk_Bed"), TEXT("Letto a castello") },
+			{ TEXT("Bedside_Table"), TEXT("Comodino") },
+			{ TEXT("Dresser"), TEXT("Cassettiera") },
+			{ TEXT("Wardrobe"), TEXT("Armadio") },
+			{ TEXT("Drawer_Base"), TEXT("Cassettiera") },
+			{ TEXT("Keyboard_Piano"), TEXT("Pianoforte") },
+			{ TEXT("Guitar_Stand"), TEXT("Chitarra") },
+			{ TEXT("Computer_Monitor"), TEXT("Computer") },
+			{ TEXT("Gaming_Desk"), TEXT("Scrivania gaming") },
+			{ TEXT("Record_Player"), TEXT("Giradischi") },
+			{ TEXT("Sewing_Machine"), TEXT("Macchina da cucire") },
+			{ TEXT("Telescope"), TEXT("Telescopio") },
+			{ TEXT("Projector"), TEXT("Proiettore") },
+			{ TEXT("Easel"), TEXT("Cavalletto") },
+			{ TEXT("Wall_Art_Frames"), TEXT("Quadro") },
+			{ TEXT("Curtains"), TEXT("Tende") },
+			{ TEXT("Bedroom_Curtain"), TEXT("Tenda") },
+			{ TEXT("Radiator"), TEXT("Termosifone") },
+			{ TEXT("Laundry_Basket"), TEXT("Cesto per il bucato") },
+			{ TEXT("Kitchen_Bin"), TEXT("Pattumiera") },
+			{ TEXT("Puzzle_Table"), TEXT("Tavolo puzzle") },
+			{ TEXT("Craft_Table"), TEXT("Tavolo da lavoro") },
+			{ TEXT("Small_Workbench"), TEXT("Banco da lavoro") },
+		};
+		if (const FString* Found = Names.Find(MeshName))
+		{
+			return *Found;
+		}
+		FString Out = MeshName;
+		Out.ReplaceInline(TEXT("_"), TEXT(" "));
+		return Out;
+	}
+
+	/** Nome del colore/tinta per una chiave. */
+	FLinearColor ColorForTintKey(const FName& Key)
+	{
+		if (Key == TEXT("fabric")) return TintFabric;
+		if (Key == TEXT("rug")) return TintRug;
+		if (Key == TEXT("white")) return TintWhite;
+		if (Key == TEXT("metal")) return TintMetal;
+		if (Key == TEXT("dark")) return TintDark;
+		if (Key == TEXT("screen")) return TintScreen;
+		if (Key == TEXT("plant")) return TintPlant;
+		if (Key == TEXT("lamp")) return TintLamp;
+		if (Key == TEXT("gold")) return TintGold;
+		if (Key == TEXT("stone")) return TintStone;
+		if (Key == TEXT("ceiling")) return TintCeiling;
+		if (Key == TEXT("wall")) return TintWall;
+		if (Key == TEXT("wall_warm")) return TintWallWarm;
+		if (Key == TEXT("floor_wood")) return TintFloorWood;
+		if (Key == TEXT("glass")) return TintGlass;
+		return TintWood;
+	}
 
 	// ── Case del vicinato (6 x 6 m) ──────────────────────────────────────────
 	constexpr float NB_W = 600.f;
@@ -103,7 +271,7 @@ namespace
 		if (MeshName == TEXT("TV") || Has(TEXT("Monitor")) || Has(TEXT("Computer"))
 			|| Has(TEXT("Projector")) || Has(TEXT("Record")))
 		{
-			return TEXT("dark");
+			return TEXT("screen");
 		}
 		if (Has(TEXT("Lamp")) || Has(TEXT("Light")) || Has(TEXT("Candle"))
 			|| Has(TEXT("Fairy")) || Has(TEXT("String")))
@@ -247,13 +415,53 @@ UMaterialInterface* AHuntixStarterHouse::LoadTintBase() const
 	return Mat;
 }
 
+namespace
+{
+	/** Materiale superfici (texture procedurale) per chiave di tinta. */
+	const TCHAR* SurfaceMaterialPath(const FName& Key)
+	{
+		if (Key == TEXT("floor_wood")) return TEXT("/Game/Huntix/Materials/MI_HuntixWoodFloor.MI_HuntixWoodFloor");
+		if (Key == TEXT("wood"))       return TEXT("/Game/Huntix/Materials/MI_HuntixWood.MI_HuntixWood");
+		if (Key == TEXT("fabric"))     return TEXT("/Game/Huntix/Materials/MI_HuntixFabric.MI_HuntixFabric");
+		if (Key == TEXT("rug"))        return TEXT("/Game/Huntix/Materials/MI_HuntixRug.MI_HuntixRug");
+		if (Key == TEXT("white"))      return TEXT("/Game/Huntix/Materials/MI_HuntixWhite.MI_HuntixWhite");
+		if (Key == TEXT("metal"))      return TEXT("/Game/Huntix/Materials/MI_HuntixMetal.MI_HuntixMetal");
+		if (Key == TEXT("dark"))       return TEXT("/Game/Huntix/Materials/MI_HuntixDark.MI_HuntixDark");
+		if (Key == TEXT("screen"))     return TEXT("/Game/Huntix/Materials/MI_HuntixScreen.MI_HuntixScreen");
+		if (Key == TEXT("plant"))      return TEXT("/Game/Huntix/Materials/MI_HuntixLeaf.MI_HuntixLeaf");
+		if (Key == TEXT("lamp"))       return TEXT("/Game/Huntix/Materials/MI_HuntixLamp.MI_HuntixLamp");
+		if (Key == TEXT("gold"))       return TEXT("/Game/Huntix/Materials/MI_HuntixGold.MI_HuntixGold");
+		if (Key == TEXT("stone"))      return TEXT("/Game/Huntix/Materials/MI_HuntixStone.MI_HuntixStone");
+		if (Key == TEXT("ceiling"))    return TEXT("/Game/Huntix/Materials/MI_HuntixCeiling.MI_HuntixCeiling");
+		if (Key == TEXT("wall"))       return TEXT("/Game/Huntix/Materials/MI_HuntixWall.MI_HuntixWall");
+		if (Key == TEXT("wall_warm"))  return TEXT("/Game/Huntix/Materials/MI_HuntixWallWarm.MI_HuntixWallWarm");
+		if (Key == TEXT("glass"))      return TEXT("/Game/Huntix/Materials/M_HuntixGlass.M_HuntixGlass");
+		return nullptr;
+	}
+
+	/** Materiale per un arredo, con fallback al materiale piatto. */
+	UMaterialInterface* SurfaceMaterialForTint(const FName& Key)
+	{
+		if (const TCHAR* Path = SurfaceMaterialPath(Key))
+		{
+			if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, Path))
+			{
+				return Mat;
+			}
+		}
+		return LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/Game/Huntix/Materials/M_HuntixFlat.M_HuntixFlat"));
+	}
+}
+
 UMaterialInstanceDynamic* AHuntixStarterHouse::GetTint(const FName& Key, const FLinearColor& Color)
 {
 	if (const TObjectPtr<UMaterialInstanceDynamic>* Found = TintCache.Find(Key))
 	{
 		return Found->Get();
 	}
-	UMaterialInterface* Base = LoadTintBase();
+	UMaterialInterface* Base = SurfaceMaterialForTint(Key);
+	if (Base == nullptr) Base = LoadTintBase();
 	if (Base == nullptr) return nullptr;
 	UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, this);
 	if (MID == nullptr) return nullptr;
@@ -275,9 +483,14 @@ UHierarchicalInstancedStaticMeshComponent* AHuntixStarterHouse::AddInstanceBatch
 	Comp->SetMobility(EComponentMobility::Movable);
 	Comp->SetupAttachment(Root);
 	Comp->SetStaticMesh(Mesh);
-	// La collisione dei gusci e' gestita da box esatti (BuildWallLine/AddBox):
-	// le istanze non devono aggiungere collider propri.
-	Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// Niente collisione fisica (i box esatti gestiscono il player), ma il
+	// canale Visibility resta attivo: cosi' anche pavimenti/soffitti/scale sono
+	// toccabili e aprono il menu contestuale.
+	Comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Comp->SetCollisionProfileName(TEXT("Custom"));
+	Comp->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Comp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	Comp->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 	Comp->SetGenerateOverlapEvents(false);
 	Comp->SetCanEverAffectNavigation(false);
 	if (!TintKey.IsNone())
@@ -323,11 +536,21 @@ UStaticMeshComponent* AHuntixStarterHouse::AddMesh(UStaticMesh* Mesh, const FVec
 	Comp->SetRelativeLocation(RelLocation);
 	Comp->SetRelativeRotation(RelRotation);
 	Comp->SetRelativeScale3D(Scale);
-	Comp->SetCollisionEnabled(bCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	if (bCollision)
 	{
+		Comp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 		Comp->SetCollisionProfileName(TEXT("BlockAll"));
 		Comp->SetCollisionResponseToAllChannels(ECR_Block);
+	}
+	else
+	{
+		// Niente fisica, ma toccabile: cosi' anche pavimenti/pezzi decorativi
+		// rispondono al tap (menu contestuale).
+		Comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Comp->SetCollisionProfileName(TEXT("Custom"));
+		Comp->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Comp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		Comp->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 	}
 	Comp->SetGenerateOverlapEvents(false);
 	Comp->RegisterComponent();
@@ -346,6 +569,21 @@ UStaticMeshComponent* AHuntixStarterHouse::AddKitMesh(EHuntixHouseKit Kit, const
 			TEXT("[StarterHouse] modulo MANCANTE: %s/%s"), KitName(Kit), *Name.ToString()));
 		return nullptr;
 	}
+	// I moduli visibili (porte, finestre, muri, cornici) diventano interattivi:
+	// il tap apre il menu. La collisione fisica resta sui box dedicati (AddBox),
+	// quindi qui non blocchiamo il player.
+	const FString N = Name.ToString();
+	const bool bFloorOrCeil = N.Contains(TEXT("floor"), ESearchCase::IgnoreCase)
+		|| N.Contains(TEXT("FloorCeiling"), ESearchCase::IgnoreCase)
+		|| N.Contains(TEXT("Roof"), ESearchCase::IgnoreCase);
+	if (!bFloorOrCeil)
+	{
+		const FName Key = FurnitureTintForName(N);
+		SpawnFurnitureActor(Kit, Name, RelLocation, Yaw, false,
+			EHuntixInteractableKind::Decor, Mesh, Scale,
+			FString(), FString(), Key, false);
+		return nullptr;
+	}
 	return AddMesh(Mesh, RelLocation, FRotator(0.f, Yaw, 0.f), Scale, bCollision, Name);
 }
 
@@ -358,8 +596,14 @@ void AHuntixStarterHouse::AddBox(const FVector& Center, const FVector& Extent, c
 	Box->SetupAttachment(Root);
 	Box->SetBoxExtent(Extent);
 	Box->SetRelativeLocation(Center);
+	// Collisione fisica piena (blocca il player), ma INVISIBILE ai trace di
+	// interazione (ECC_Visibility): altrimenti questi box "fantasma" vengono
+	// colpiti prima degli arredi e il tap non raggiunge mai l'oggetto.
 	Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	Box->SetCollisionProfileName(TEXT("BlockAll"));
+	Box->SetCollisionProfileName(TEXT("Custom"));
+	Box->SetCollisionResponseToAllChannels(ECR_Block);
+	Box->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	Box->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	Box->SetCollisionObjectType(ECC_WorldStatic);
 	Box->SetGenerateOverlapEvents(false);
 	Box->RegisterComponent();
@@ -370,45 +614,97 @@ void AHuntixStarterHouse::AddFurniture(EHuntixHouseKit Kit, const FName& Name,
 	const FVector& RelLocation, float Yaw, bool bSnapToFloor, bool bCollision,
 	const FName& TintKey)
 {
-	UStaticMesh* Mesh = LoadKitMesh(Kit, Name);
+	const FName Key = TintKey.IsNone()
+		? FurnitureTintForName(Name.ToString()) : TintKey;
+	const bool bLight = (KindForFurniture(Name.ToString()) == EHuntixInteractableKind::Light);
+	SpawnFurnitureActor(Kit, Name, RelLocation, Yaw, bSnapToFloor,
+		EHuntixInteractableKind::Decor, nullptr, FVector::ZeroVector,
+		FString(), FString(), Key, bLight);
+}
+
+AHuntixInteractableActor* AHuntixStarterHouse::SpawnFurnitureActor(EHuntixHouseKit Kit,
+	const FName& Name, const FVector& RelLocation, float Yaw, bool bSnapToFloor,
+	EHuntixInteractableKind ForcedKind, UStaticMesh* ForcedMesh,
+	const FVector& ForcedScale, const FString& ForcedId, const FString& ForcedName,
+	const FName& ForcedTint, bool bCreateLight)
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr) return nullptr;
+
+	UStaticMesh* Mesh = ForcedMesh != nullptr ? ForcedMesh : LoadKitMesh(Kit, Name);
 	if (Mesh == nullptr)
 	{
 		++MissingMeshes;
 		FHuntixAndroidBridge::Diag(FString::Printf(
 			TEXT("[StarterHouse] arredo MANCANTE: %s/%s"), KitName(Kit), *Name.ToString()));
-		return;
+		return nullptr;
 	}
+
 	FVector Loc = RelLocation;
-	if (bSnapToFloor)
+	if (bSnapToFloor && ForcedMesh == nullptr)
 	{
 		// Appoggia sul pavimento usando il bound (pivot a terra per i kit importati).
 		const FBoxSphereBounds B = Mesh->GetBounds();
 		const float MinZ = B.Origin.Z - B.BoxExtent.Z;
 		Loc.Z += -MinZ;
 	}
-	UStaticMeshComponent* Comp = AddMesh(Mesh, Loc, FRotator(0.f, Yaw, 0.f),
-		FVector(1.f), bCollision, Name);
+	const FVector WorldLoc = GetActorTransform().TransformPosition(Loc);
+	const FRotator WorldRot(0.f, GetActorRotation().Yaw + Yaw, 0.f);
+	const FTransform XForm(WorldRot, WorldLoc, FVector(1.f));
 
-	// Gli FBX sono importati senza texture: senza tinta resterebbero grigio
-	// chiaro (troppo luminosi). Ogni categoria ha un materiale caldo condiviso.
-	if (Comp == nullptr) return;
-	const FName Key = TintKey.IsNone()
-		? FurnitureTintForName(Name.ToString()) : TintKey;
-	FLinearColor Color = TintWood;
-	if (Key == TEXT("fabric"))      Color = TintFabric;
-	else if (Key == TEXT("rug"))    Color = TintRug;
-	else if (Key == TEXT("white"))  Color = TintWhite;
-	else if (Key == TEXT("metal"))  Color = TintMetal;
-	else if (Key == TEXT("dark"))   Color = TintDark;
-	else if (Key == TEXT("plant"))  Color = TintPlant;
-	else if (Key == TEXT("lamp"))   Color = TintLamp;
-	else if (Key == TEXT("gold"))   Color = TintGold;
-	else if (Key == TEXT("stone"))  Color = TintStone;
-	else if (Key == TEXT("ceiling"))Color = TintCeiling;
-	if (UMaterialInstanceDynamic* MID = GetTint(Key, Color))
+	FActorSpawnParameters Params;
+	Params.Owner = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AHuntixInteractableActor* Actor = World->SpawnActorDeferred<AHuntixInteractableActor>(
+		AHuntixInteractableActor::StaticClass(), XForm, this, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (Actor == nullptr) return nullptr;
+
+	++FurnitureSerial;
+	const FString MeshName = Name.ToString();
+	const FString Id = ForcedId.IsEmpty()
+		? FString::Printf(TEXT("h_%s_%d"), *MeshName.ToLower(), FurnitureSerial)
+		: ForcedId;
+	Actor->InteractableId = Id;
+	Actor->DisplayName = ForcedName.IsEmpty()
+		? DisplayNameForFurniture(MeshName) : ForcedName;
+	Actor->Kind = ForcedKind != EHuntixInteractableKind::Decor
+		? ForcedKind : KindForFurniture(MeshName);
+	Actor->SurfaceMaterial = SurfaceMaterialForTint(ForcedTint.IsNone()
+		? FurnitureTintForName(MeshName) : ForcedTint);
+	const bool bStructural = Id.StartsWith(TEXT("h_muro_")) || Id.StartsWith(TEXT("h_finestra_"))
+		|| Actor->Kind == EHuntixInteractableKind::Window || Actor->Kind == EHuntixInteractableKind::Door;
+	Actor->bAdjustable = !bStructural;
+	if (Actor->Kind == EHuntixInteractableKind::Seat)
 	{
-		Comp->SetMaterial(0, MID);
+		// Lo sgabello del bancone e' piu' alto di una sedia normale.
+		Actor->SurfaceHeight = MeshName.Contains(TEXT("Stool")) ? 68.f : 40.f;
 	}
+	else if (Actor->Kind == EHuntixInteractableKind::Bed)
+	{
+		Actor->SurfaceHeight = 52.f;
+	}
+	else if (Actor->Kind == EHuntixInteractableKind::Light)
+	{
+		Actor->Value = 220.f;
+	}
+	if (Actor->Kind == EHuntixInteractableKind::Light)
+	{
+		Actor->bOn = true; // le lampade della villa partono accese
+	}
+
+	const FLinearColor Color = ColorForTintKey(ForcedTint.IsNone()
+		? FurnitureTintForName(MeshName) : ForcedTint);
+	const FVector Scale = ForcedScale.IsNearlyZero() ? FVector(1.f) : ForcedScale;
+	// FinishSpawning fa partire BeginPlay: lo stato salvato viene applicato
+	// PRIMA della configurazione visiva, che quindi non lo sovrascrive.
+	Actor->FinishSpawning(XForm);
+	Actor->ConfigureVisual(Mesh, Scale, Color, nullptr, FVector::ZeroVector,
+		FLinearColor::White, bCreateLight);
+	Actor->AttachToActor(this, FAttachmentTransformRules::KeepWorldTransform);
+	Actor->RefreshLight();
+	FurnitureActors.Add(Actor);
+	return Actor;
 }
 
 void AHuntixStarterHouse::AddRoomLight(const FVector& RelLocation, float Intensity, float Radius)
@@ -762,6 +1058,10 @@ void AHuntixStarterHouse::BuildStarterVilla()
 	AddFurniture(Kit, TEXT("Side_Table"), FVector(-580.f, 380.f, 0.f));
 	AddFurniture(Kit, TEXT("Bedroom_Desk"), FVector(-650.f, 760.f, 0.f), 180.f);
 	AddFurniture(Kit, TEXT("Desk_Chair"), FVector(-650.f, 650.f, 0.f), 0.f);
+	// Computer della biblioteca: completo di monitor sulla scrivania, cosi' la
+	// demo ha davvero una postazione PC (sedia + scrivania + schermo) e non
+	// solo la voce di menu.
+	AddFurniture(Kit, TEXT("Computer_Monitor"), FVector(-650.f, 782.f, 92.f), 180.f, false, false);
 	AddFurniture(Kit, TEXT("Plant_Large"), FVector(-500.f, 220.f, 0.f));
 	AddFurniture(Kit, TEXT("Floor_Lamp"), FVector(-1150.f, 380.f, 0.f), 0.f, true, false);
 	// Bagno ospiti.
@@ -888,6 +1188,37 @@ void AHuntixStarterHouse::BuildStarterVilla()
 	AddFurniture(Kit, TEXT("Toilet"), FVector(1045.f, 520.f, VL_STORY * 2.f + 0.f), 90.f);
 	AddFurniture(Kit, TEXT("Basin_Unit"), FVector(1250.f, 620.f, VL_STORY * 2.f + 0.f), 270.f);
 
+	// ── Oggetti speciali che i kit non hanno (cassaforte, lavatrice...) ─────
+	// Sono attori interattivi veri: niente piu' cubi-decorazione sparsi.
+	UStaticMesh* ArtMesh = LoadKitMesh(Kit, TEXT("Wall_Art_Frames"));
+	SpawnFurnitureActor(Kit, TEXT("Wall_Art_Frames"), FVector(-850.f, -780.f, 175.f),
+		0.f, false, EHuntixInteractableKind::Painting, ArtMesh, FVector(1.25f, 1.f, 1.25f),
+		TEXT("h_quadro_salone"), TEXT("Quadro del salone"), TEXT("gold"), false);
+	SpawnFurnitureActor(Kit, TEXT("Wall_Art_Frames"), FVector(400.f, 760.f, 980.f),
+		180.f, false, EHuntixInteractableKind::Painting, ArtMesh, FVector(1.25f, 1.f, 1.25f),
+		TEXT("h_quadro_salotto"), TEXT("Quadro del salotto"), TEXT("gold"), false);
+
+	// Cassaforte: mobiletto basso in metallo.
+	SpawnFurnitureActor(Kit, NAME_None, FVector(-1160.f, -120.f, VL_STORY + 0.f),
+		0.f, false, EHuntixInteractableKind::Safe, LoadKitMesh(Kit, TEXT("Base_Cabinet")), FVector(0.9f, 0.9f, 0.95f),
+		TEXT("h_cassaforte"), TEXT("Cassaforte"), TEXT("metal"), false);
+	// Lavatrice: elettrodomestico a colonna.
+	SpawnFurnitureActor(Kit, NAME_None, FVector(1080.f, 700.f, 0.f),
+		0.f, false, EHuntixInteractableKind::Washer, LoadKitMesh(Kit, TEXT("Oven")), FVector(1.f, 1.f, 1.f),
+		TEXT("h_lavatrice"), TEXT("Lavatrice"), TEXT("white"), false);
+	// Termostato: pannello a parete.
+	SpawnFurnitureActor(Kit, NAME_None, FVector(390.f, -790.f, 150.f),
+		0.f, false, EHuntixInteractableKind::Thermostat, LoadKitMesh(Kit, TEXT("Wall_Art_Frames")), FVector(0.32f, 0.12f, 0.30f),
+		TEXT("h_termostato"), TEXT("Termostato"), TEXT("white"), false);
+	// Calendario: quadro a parete (parete est, ruotato verso l'interno).
+	SpawnFurnitureActor(Kit, NAME_None, FVector(1290.f, 450.f, 135.f),
+		90.f, false, EHuntixInteractableKind::Calendar, LoadKitMesh(Kit, TEXT("Wall_Art_Frames")), FVector(0.55f, 0.10f, 0.95f),
+		TEXT("h_calendario"), TEXT("Calendario"), TEXT("white"), false);
+	// Telefono: piccolo schermo sul tavolo (monitor in miniatura).
+	SpawnFurnitureActor(Kit, NAME_None, FVector(-370.f, -505.f, 90.f),
+		0.f, false, EHuntixInteractableKind::Phone, LoadKitMesh(Kit, TEXT("Computer_Monitor")), FVector(0.28f, 0.28f, 0.28f),
+		TEXT("h_telefono"), TEXT("Telefono"), TEXT("dark"), false);
+
 	// ── Luci calde, basse, senza ombre: LDR mobile senza auto-esposizione ───
 	AddRoomLight(FVector(0.f, -550.f, 270.f), 300.f, 1000.f);
 	AddRoomLight(FVector(200.f, 600.f, 270.f), 260.f, 900.f);
@@ -917,15 +1248,14 @@ void AHuntixStarterHouse::BuildStarterVilla()
 	AddRoomLight(FVector(1150.f, 625.f, 990.f), 150.f, 550.f);
 
 	// ── Zona salvataggio all'ingresso ───────────────────────────────────────
-	UStaticMeshComponent* Marker = AddMesh(Cube, FVector(VL_DoorX, -VL_Y + 140.f, 3.25f),
-		FRotator::ZeroRotator, FVector(2.f, 2.f, 0.065f), false, TEXT("SaveMarker"));
+	// (marker visuale nascosto: il trigger resta attivo, ma non compare un cubo a terra)
+	UStaticMeshComponent* Marker = AddMesh(Cube, FVector(VL_DoorX, -VL_Y + 140.f, 1.2f),
+		FRotator::ZeroRotator, FVector(1.6f, 1.6f, 0.02f), false, TEXT("SaveMarker"));
 	if (Marker)
 	{
-		if (UMaterialInstanceDynamic* MID = GetTint(TEXT("save_marker"),
-			FLinearColor(0.05f, 0.55f, 0.20f, 1.f)))
-		{
-			Marker->SetMaterial(0, MID);
-		}
+		Marker->SetVisibility(false, true);
+		Marker->SetHiddenInGame(true);
+		Marker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 
 	// Etichette (italiano, come il resto della UI).
@@ -1039,8 +1369,28 @@ void AHuntixStarterHouse::BuildWallLine(bool bAlongX, float Fixed, float From, f
 	}
 	if (Cursor < To) AddSolid(Cursor, To);
 
-	AddInstanceBatch(WallMesh, WallXf, FName(TEXT("VillaWall")), Tint);
-	AddInstanceBatch(WinMesh, WinXf, FName(TEXT("VillaWindow")), Tint);
+	// Ogni segmento muro/finestra e' un oggetto interattivo (tap = menu).
+	// Le trasformazioni Xf() sono gia' in spazio locale della casa.
+	int32 WallIdx = 0;
+	for (const FTransform& T : WallXf)
+	{
+		++WallIdx;
+		SpawnFurnitureActor(Kit, FName(TEXT("Wall_Straight_2m")),
+			T.GetLocation(), T.Rotator().Yaw, false,
+			EHuntixInteractableKind::Decor, WallMesh, T.GetScale3D(),
+			FString::Printf(TEXT("h_muro_%d_%d"), (int32)BaseZ, WallIdx),
+			bInterior ? TEXT("Muro interno") : TEXT("Muro"), Tint, false);
+	}
+	int32 WinIdx = 0;
+	for (const FTransform& T : WinXf)
+	{
+		++WinIdx;
+		SpawnFurnitureActor(Kit, FName(TEXT("Wall_Window_2m")),
+			T.GetLocation(), T.Rotator().Yaw, false,
+			EHuntixInteractableKind::Window, WinMesh, T.GetScale3D(),
+			FString::Printf(TEXT("h_finestra_%d_%d"), (int32)BaseZ, WinIdx),
+			TEXT("Finestra"), Tint, false);
+	}
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1055,6 +1405,8 @@ void AHuntixStarterHouse::BuildStaircase(float BaseZ, float XMin, float XMax,
 	const float Rise = VL_STORY / static_cast<float>(VL_StairSteps);
 	const float MidX = (XMin + XMax) * 0.5f;
 
+	// Gradini VISIVI (senza collisione fisica sui riser: altrimenti il
+	// movimento del personaggio sbatte sulla faccia verticale e non sale).
 	TArray<FTransform> StepXf;
 	for (int32 i = 0; i < VL_StairSteps; ++i)
 	{
@@ -1064,9 +1416,41 @@ void AHuntixStarterHouse::BuildStaircase(float BaseZ, float XMin, float XMax,
 		const FVector Center(MidX, (Y0 + Y1) * 0.5f, BaseZ + H * 0.5f);
 		const FVector Size(XMax - XMin, Run, H);
 		StepXf.Add(FTransform(FRotator::ZeroRotator, Center, Size / 100.f));
-		AddBox(Center, Size * 0.5f, TEXT("VillaStepCol"));
 	}
 	AddInstanceBatch(Cube, StepXf, FName(TEXT("VillaStairStep")), TEXT("wood"));
+
+	// Superficie di salita liscia (solo rilevamento pavimento, niente urto fisico):
+	// evita il "muro" del gradino e permette di salire in modo continuo.
+	{
+		const float TotalRun = YEnd - YStart;
+		const int32 Segs = VL_StairSteps;
+		for (int32 i = 0; i < Segs; ++i)
+		{
+			const float Y0 = YStart + i * Run;
+			const float Y1 = Y0 + Run;
+			const float H = (i + 1) * Rise;
+			// Lastra sottile sul piano del gradino, leggermente estesa in avanti
+			// per non lasciare "buchi" tra un gradino e l'altro.
+			const float ExtY = Run * 0.5f + 2.f;
+			const FVector Center(MidX, (Y0 + Y1) * 0.5f, BaseZ + H - 3.f);
+			const FVector Extent((XMax - XMin) * 0.5f, ExtY, 3.f);
+			const FName N = MakeUniqueObjectName(this, UBoxComponent::StaticClass(), TEXT("VillaStepWalk"));
+			UBoxComponent* Box = NewObject<UBoxComponent>(this, N);
+			Box->SetMobility(EComponentMobility::Movable);
+			Box->SetupAttachment(Root);
+			Box->SetBoxExtent(Extent);
+			Box->SetRelativeLocation(Center);
+			Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Box->SetCollisionProfileName(TEXT("Custom"));
+			Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+			Box->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+			Box->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+			Box->SetCollisionObjectType(ECC_WorldStatic);
+			Box->SetGenerateOverlapEvents(false);
+			Box->RegisterComponent();
+			BoxComps.Add(Box);
+		}
+	}
 
 	auto AddRail = [&](float XSide)
 	{
@@ -1331,4 +1715,42 @@ void AHuntixStarterHouse::BuildNeighborLoafbrr()
 
 	AddRoomLight(FVector(0.f, 0.f, H - 50.f), 380.f, 550.f);
 	AddLabel(HouseLabel, FVector(0.f, -NB_D * 0.5f - 70.f, H + 70.f));
+}
+
+
+FString AHuntixStarterHouse::GetHouseInteractableName() const
+{
+	return HouseLabel.IsEmpty() ? TEXT("Casa") : HouseLabel;
+}
+
+TArray<FInteractAction> AHuntixStarterHouse::GetHouseActions() const
+{
+	TArray<FInteractAction> Out;
+	auto Add = [&Out](const TCHAR* Id, const TCHAR* Label)
+	{
+		FInteractAction A; A.Id = Id; A.Label = Label; A.bEnabled = true; Out.Add(A);
+	};
+	Add(TEXT("house_info"), TEXT("Info casa"));
+	Add(TEXT("house_style"), TEXT("Cambia stile muri"));
+	return Out;
+}
+
+FString AHuntixStarterHouse::ExecuteHouseAction(const FString& ActionId)
+{
+	if (ActionId == TEXT("house_style"))
+	{
+		static int32 StyleIdx = 0;
+		StyleIdx = (StyleIdx + 1) % 3;
+		const FLinearColor C = (StyleIdx == 1) ? FLinearColor(0.78f,0.68f,0.55f,1.f)
+			: (StyleIdx == 2 ? FLinearColor(0.92f,0.91f,0.88f,1.f) : FLinearColor(0.86f,0.79f,0.68f,1.f));
+		for (auto& Pair : TintCache)
+		{
+			if (Pair.Key == TEXT("wall") || Pair.Key == TEXT("wall_warm"))
+			{
+				if (Pair.Value) Pair.Value->SetVectorParameterValue(TEXT("Color"), C);
+			}
+		}
+		return TEXT("Stile muri aggiornato");
+	}
+	return FString::Printf(TEXT("%s: struttura della casa."), *GetHouseInteractableName());
 }

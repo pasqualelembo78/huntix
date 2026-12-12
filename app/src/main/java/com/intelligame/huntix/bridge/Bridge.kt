@@ -13,6 +13,7 @@ import com.intelligame.huntix.legacy.poi.unity.PoiUnityBridge
 import org.json.JSONObject
 
 object Bridge {
+    const val EXTRA_HOUSE_STATE = "unity_house_state"
 
     @JvmStatic
     fun openUnityActivity(context: Context, mode: String) {
@@ -46,6 +47,12 @@ object Bridge {
         // vengono riusati invece di riscaricarli nella cache di default UE.
         val tileDir = CityTilePreloader.cacheDir(appCtx).absolutePath
         intent.putExtra(BridgeActivity.EXTRA_TILE_CACHE_DIR, tileDir)
+        // Stato casa salvato (oggetti interattivi, bisogni, inventario, prop).
+        // Letto qui nel processo app, dove vivono le prefs reali.
+        try {
+            intent.putExtra(EXTRA_HOUSE_STATE, HouseStateStore.snapshotJson(appCtx))
+        } catch (_: Throwable) {
+        }
 
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
@@ -229,6 +236,54 @@ object Bridge {
                 } catch (t: Throwable) {
                     Log.w("HuntixBridge", "StarterHouseSave: errore", t)
                 }
+            }
+            "HousePropState" -> {
+                val ctx = UnityAppContext.context ?: return
+                HouseStateStore.onPropState(ctx, jsonData)
+            }
+            "HousePropBroken" -> {
+                val ctx = UnityAppContext.context ?: return
+                HouseStateStore.onBroken(ctx, jsonData)
+                showToast("Vetro rotto! Apri AZIONI vicino al vetro per ripararlo.")
+            }
+            "HousePropRepaired" -> {
+                val ctx = UnityAppContext.context ?: return
+                HouseStateStore.onRepaired(ctx, jsonData)
+                showToast("Vetro riparato.")
+            }
+            "HouseRepairNeedKit" -> {
+                showToast("Nessun kit riparazione. Trovane uno in citta.")
+            }
+            "HouseRepairKitUsed" -> {
+                val ctx = UnityAppContext.context ?: return
+                val left = HouseStateStore.consumeRepairKit(ctx)
+                Log.i("HuntixBridge", "HouseRepairKitUsed remaining=$left")
+            }
+            // ── Sistema universale di interazione (porte, luci, frigo, TV...) ──
+            "HouseInteractableChanged" -> {
+                val ctx = UnityAppContext.context ?: return
+                HouseStateStore.onInteractableChanged(ctx, jsonData)
+            }
+            "HouseNeedsChanged" -> {
+                val ctx = UnityAppContext.context ?: return
+                HouseStateStore.onNeedsChanged(ctx, jsonData)
+            }
+            "HouseInventoryChanged" -> {
+                val ctx = UnityAppContext.context ?: return
+                HouseStateStore.onInventoryChanged(ctx, jsonData)
+            }
+            "HouseTimeAdvance" -> {
+                // Dormire fa avanzare il tempo: nessuna azione Android per ora,
+                // il cambio giorno/ora e' gestito dal ciclo di gioco.
+                Log.i("HuntixBridge", "HouseTimeAdvance: $jsonData")
+            }
+            "HouseEconomy" -> {
+                Log.i("HuntixBridge", "HouseEconomy: $jsonData")
+            }
+            "RequestHouseState" -> {
+                // Rientro in scena senza riavvio Activity: rimanda lo snapshot.
+                val ctx = UnityAppContext.context ?: return
+                UnrealBridge.sendToUnreal("HouseStateSnapshot", HouseStateStore.snapshotJson(ctx))
             }
             "OpenBestiary", "OpenJobs", "OpenMap", "NavigateToPoiKind", "WhistleTaxi", "CameraModeChanged" -> {
                 // Gestiti nativamente nell'HUD Unreal; bridge mantenuto per integrazione/fallback.
