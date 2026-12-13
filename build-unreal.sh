@@ -33,6 +33,12 @@
 #   HUNTIX_ARCHIVE_DIR=/root/huntix-builds/android-dev
 #   HUNTIX_ADB_TARGET=<serial>  HUNTIX_RESTART_BACKEND=1
 #   HUNTIX_APP_BUILD=1  SKIP_BACKEND=1  SKIP_INSTALL=1
+#   HUNTIX_MIN_FREE_GB=8         soglia: sotto parte la pulizia profonda
+#   HUNTIX_CRITICAL_FREE_GB=2    sotto questa soglia la build si interrompe
+#   HUNTIX_KEEP_BUILD_LOGS=5     quanti log di build conservare
+#   HUNTIX_DEEP_CLEAN=1          pulizia profonda opt-in (forza una ricompilazione)
+#   HUNTIX_CLEAN_GRADLE_CACHE=1  rimuove SOLO ~/.gradle/caches/build-cache-1
+#                                (mai modules-2/wrapper: le dipendenze restano)
 #
 # Output:
 #   unreal/Binaries/Android/Huntix-arm64.apk          (APK di UAT)
@@ -115,6 +121,133 @@ if [ $# -eq 0 ] && [ "${HUNTIX_BOTH:-0}" != "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0
         echo ">> Nessun argomento (non interattivo): build automatica dei 2 APK integrati (Shipping + Development)."
     fi
 fi
+
+# ── Pulizia sicura dello spazio disco ──────────────────────────
+# Obiettivo: non far mai riempire l'HD durante le build, SENZA toccare cio'
+# che serve alla compilazione. Regole:
+#   - MAI toccati: ~/.gradle/caches/modules-2, ~/.gradle/wrapper, le cache di
+#     Gradle necessarie, l'installazione Unreal e la binary dell'editor Linux
+#     (unreal/Binaries/Linux/HuntixEditor, indispensabile al cook).
+#   - Sempre rimossi (rigenerabili): staging di package, log di build vecchi,
+#     crash, scratch temporaneo degli APK interrotti.
+#   - La pulizia "profonda" (Intermediate, output Android, app-build: forza una
+#     ricompilazione) NON e' automatica: parte SOLO con HUNTIX_DEEP_CLEAN=1, per
+#     non perdere mai lo stato incrementale ne' rifare tutto da zero.
+#   - Sotto HUNTIX_MIN_FREE_GB si avvisa (senza toccare nulla di necessario);
+#     sotto HUNTIX_CRITICAL_FREE_GB la build si ferma con errore chiaro.
+#   - La cache di build Gradle (caches/build-cache-1) e' rigenerabile ma viene
+#     rimossa SOLO con HUNTIX_CLEAN_GRADLE_CACHE=1 (le dipendenze non si toccano).
+HUNTIX_MIN_FREE_GB="${HUNTIX_MIN_FREE_GB:-8}"
+HUNTIX_CRITICAL_FREE_GB="${HUNTIX_CRITICAL_FREE_GB:-2}"
+HUNTIX_KEEP_BUILD_LOGS="${HUNTIX_KEEP_BUILD_LOGS:-5}"
+
+free_mb() {
+    local m
+    m="$(df -Pk "$ROOT_DIR" 2>/dev/null | awk 'NR==2 {print int($4/1024)}')"
+    echo "${m:-0}"
+}
+
+fmt_gb() {
+    awk -v m="${1:-0}" 'BEGIN {printf "%.1f", m/1024}'
+}
+
+remove_path() {
+    # rm idempotente e non-fatale (sicuro con set -e).
+    local p="$1"
+    [ -e "$p" ] || return 0
+    local sz
+    sz="$(du -sh "$p" 2>/dev/null | cut -f1)"
+    if [ -d "$p" ]; then
+        rm -rf -- "$p" 2>/dev/null || true
+    else
+        rm -f -- "$p" 2>/dev/null || true
+    fi
+    if [ ! -e "$p" ]; then
+        echo "   - liberati ${sz:-?}: ${p#"$ROOT_DIR"/}"
+    fi
+}
+
+cleanup_old_logs() {
+    # Tiene gli ultimi N log di build, elimina i piu' vecchi.
+    local keep="$HUNTIX_KEEP_BUILD_LOGS"
+    local n=0 f
+    for f in $(ls -1t "$ROOT_DIR"/log/build-unreal-*.log 2>/dev/null || true); do
+        n=$((n + 1))
+        if [ "$n" -gt "$keep" ]; then remove_path "$f"; fi
+    done
+}
+
+deep_clean() {
+    # $1=keep_apk: 1 = NON tocca Binaries/Android (contiene l'APK appena
+    #                prodotto; usato a fine build). In ogni caso Binaries/Linux
+    #                (editor per il cook) non viene MAI rimosso.
+    local keep_apk="${1:-0}"
+    remove_path "$UNREAL_DIR/Intermediate"
+    remove_path "$UNREAL_DIR/Saved/StagedBuilds"
+    if [ "$keep_apk" != "1" ]; then
+        remove_path "$UNREAL_DIR/Binaries/Android"
+    fi
+    # app/build: conserva outputs/ (i due APK deliverable)
+    local sub
+    for sub in intermediates tmp generated .transforms; do
+        remove_path "$ROOT_DIR/app/build/$sub"
+    done
+}
+
+cleanup_space() {
+    local phase="${1:-pre}"
+    local min_mb=$(( ${HUNTIX_MIN_FREE_GB%.*} * 1024 ))
+    local crit_mb=$(( ${HUNTIX_CRITICAL_FREE_GB%.*} * 1024 ))
+    local before_mb after_mb
+    before_mb="$(free_mb)"
+
+    echo "============================================================"
+    echo " Pulizia spazio ($phase): $(fmt_gb "$before_mb") GB liberi (soglia $HUNTIX_MIN_FREE_GB GB)"
+    echo "============================================================"
+
+    # Livello 1 — sempre sicuro: log vecchi, staging, crash, scratch APK.
+    cleanup_old_logs
+    remove_path "$UNREAL_DIR/Saved/StagedBuilds"
+    remove_path "$UNREAL_DIR/Saved/Crashes"
+    find "$UNREAL_DIR/Saved" -maxdepth 1 -type f -name 'AutoScreenshot*.png' \
+        -delete 2>/dev/null || true
+    find "${TMPDIR:-/tmp/opencode}" -maxdepth 1 -type d \
+        -name 'huntix-apk-keep.*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
+
+    # Cache di build Gradle: rigenerabile, ma opt-in esplicito. Le dipendenze
+    # (modules-2) e il wrapper restano sempre intatti.
+    if [ "${HUNTIX_CLEAN_GRADLE_CACHE:-0}" = "1" ]; then
+        remove_path "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/build-cache-1"
+    fi
+
+    after_mb="$(free_mb)"
+    if [ "${HUNTIX_DEEP_CLEAN:-0}" = "1" ]; then
+        # Opt-in esplicito: libera spazio extra ma forza una ricompilazione.
+        echo ">> HUNTIX_DEEP_CLEAN=1: pulizia profonda (forza rebuild al prossimo giro); Saved/Cooked, Binaries/Linux, Gradle e APK preservati."
+        if [ "$phase" = "post" ]; then
+            deep_clean 1
+        else
+            deep_clean 0
+        fi
+        after_mb="$(free_mb)"
+    elif [ "$after_mb" -lt "$min_mb" ]; then
+        # Non tocchiamo Intermediate/app-build/Gradle: perderemmo lo stato
+        # incrementale e dovremmo ricompilare tutto da zero.
+        echo ">> ATTENZIONE: liberi $(fmt_gb "$after_mb") GB < soglia $HUNTIX_MIN_FREE_GB GB."
+        echo "   Non tocco Intermediate/app-build/Gradle per non forzare un rebuild completo."
+        echo "   Se serve spazio: HUNTIX_DEEP_CLEAN=1 (forza rebuild) oppure libera a mano."
+    fi
+
+    echo ">> Spazio libero dopo pulizia ($phase): $(fmt_gb "$after_mb") GB."
+
+    if [ "$after_mb" -lt "$crit_mb" ]; then
+        echo "!! Spazio insufficiente ($(fmt_gb "$after_mb") GB < $HUNTIX_CRITICAL_FREE_GB GB): build interrotta per non riempire il disco." >&2
+        echo "   Libera spazio a mano e riprova (es. rm -rf ~/.gradle/caches/build-cache-1)." >&2
+        exit 1
+    fi
+}
+
+cleanup_space pre
 
 ask_srtm_download() {
     if [ "${SKIP_SRTM_DOWNLOAD:-0}" = "1" ]; then
@@ -419,6 +552,12 @@ start_huntix_backend
 # ── Build / cook / package con UAT ──────────────────────────────
 ARCHIVE_DIR="${HUNTIX_ARCHIVE_DIR:-/root/huntix-builds/android-dev}"
 mkdir -p "$ARCHIVE_DIR"
+# UAT gira come utente 'unreal' ma ARCHIVE_DIR viene creato da root: senza
+# questo chown la fase -archive fallisce con "Permission denied" (caso reale
+# quando la cartella di archivio viene ricreata).
+if [ "$(id -u)" -eq 0 ] && id unreal >/dev/null 2>&1; then
+    chown -R unreal:unreal "$ARCHIVE_DIR" 2>/dev/null || true
+fi
 # Texture format Android: il target generico "Android" cuoce DXT/desktop e
 # sul device Mali (SupportsBCTextureFormats=false) le texture restano senza
 # mip -> "contains no miplevels (Format: 0)" e mondo nero. UAT seleziona il
@@ -658,6 +797,11 @@ install_on_device() {
 }
 install_on_device || echo "!! Fase installazione con errori (APK comunque pronto)."
 
+# Pulizia di fine build: libera staging e artefatti rigenerabili se serve,
+# senza toccare Gradle, Binaries/Linux (editor) ne' gli APK deliverable.
+cleanup_space post
+
 echo "============================================================"
 echo " Fatto: $SIGNED_APK"
+echo " Spazio libero: $(fmt_gb "$(free_mb)") GB"
 echo "============================================================"
