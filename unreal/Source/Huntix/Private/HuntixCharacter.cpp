@@ -408,6 +408,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				DYaw, DPitch, bTouchDown ? 1 : 0,
 				bThirdPerson ? TEXT("third") : TEXT("first"), Ctrl.Pitch, Ctrl.Yaw));
 		}
+		const bool bLookInputFrame = bLookInputThisFrame;
 		LastCtrlYaw = Ctrl.Yaw;
 		LastCtrlPitch = Ctrl.Pitch;
 		bLookInputThisFrame = false;
@@ -425,22 +426,23 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			const float CamDPitch = FMath::Abs(FMath::FindDeltaAngleDegrees(CamRot.Pitch, Ctrl.Pitch));
 			if (CamDYaw > 5.f || CamDPitch > 5.f)
 			{
-				// Invariante: la vista della camera deve seguire il control
-				// rotation. Se la rotazione della camera (figlia del socket
-				// del boom) diverge, la correggiamo subito: boom e camera
-				// vengono riportati alla rotazione di controllo, altrimenti
-				// la vista "scivolerebbe" con la rotazione della capsula
-				// durante il movimento (bOrientRotationToMovement).
-				if (CameraBoom != nullptr)
+				// Correggi solo senza input di sguardo nello stesso frame:
+				// durante touch/joystick-look il control rotation cambia subito,
+				// mentre lo SpringArm puo' aggiornarsi con ordine diverso; forzare
+				// qui causava log/snap ripetuti (falso disallineamento) in camminata.
+				// La causa originale (capsula che trascina il boom con
+				// bOrientRotationToMovement) e' disattivata in 3a persona.
+				if (!bLookInputFrame)
 				{
-					// Il boom e' agnostato alla capsula: la rotazione
-					// mondiale lo riporta alla rotazione di controllo.
-					CameraBoom->SetWorldRotation(Ctrl);
+					if (CameraBoom != nullptr)
+					{
+						CameraBoom->SetWorldRotation(Ctrl);
+					}
+					Camera->SetWorldRotation(Ctrl);
 				}
-				Camera->SetWorldRotation(Ctrl);
 			}
 			const double NowS = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : 0.0;
-			if ((CamDYaw > 5.f || CamDPitch > 5.f) && (NowS - CameraDesyncLogTime) > 1.0)
+			if (!bLookInputFrame && (CamDYaw > 5.f || CamDPitch > 5.f) && (NowS - CameraDesyncLogTime) > 1.0)
 			{
 				CameraDesyncLogTime = NowS;
 				FHuntixAndroidBridge::Diag(FString::Printf(
