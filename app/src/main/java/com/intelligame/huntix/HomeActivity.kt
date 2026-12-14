@@ -180,7 +180,7 @@ class HomeActivity : BaseNavActivity() {
             ).apply { cornerRadius = dp(16).toFloat() }
             layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW).also { it.bottomMargin = dp(12) }
             isClickable = true; isFocusable = true
-            setOnClickListener { startActivity(Intent(this@HomeActivity, PlayerProfileActivity::class.java)) }
+            setOnClickListener { startActivity(Intent(this@HomeActivity, AvatarWardrobeActivity::class.java)) }
         }
         // Same selected 3D character used by MiCittà.
         val characterId = PlayerCharacterAssets.selectedId(this, profile?.cityCharacterId)
@@ -210,7 +210,7 @@ model-viewer::part(default-progress-bar){display:none}
 #fb{display:none;position:absolute;top:0;left:0;width:100%;height:100%;flex-direction:column;align-items:center;justify-content:center;color:#A78BFA;font-family:sans-serif}
 </style>
 </head><body>
-<model-viewer src="$glbPath" alt="Character" auto-rotate camera-orbit="0deg 75deg $cameraDistance" min-camera-orbit="auto auto 1.5m" max-camera-orbit="auto auto 6m" field-of-view="30deg" autoplay shadow-intensity="1" exposure="1.2" environment-image="neutral" style="width:100%;height:100%;"></model-viewer>
+<model-viewer src="$glbPath" alt="Character" camera-controls auto-rotate camera-orbit="0deg 75deg $cameraDistance" min-camera-orbit="auto auto 1.5m" max-camera-orbit="auto auto 6m" field-of-view="30deg" autoplay shadow-intensity="1" exposure="1.2" environment-image="neutral" style="width:100%;height:100%;"></model-viewer>
 <div id="ld"><div class="s"></div></div>
 <div id="fb"><span style="font-size:40px;">\u{1F464}</span><div style="margin-top:2px;font-size:13px;">Avatar offline</div></div>
 <script>
@@ -467,7 +467,7 @@ try {
         quickRow2.addView(spacerH(dp(6)))
         quickRow2.addView(quickChip("\uD83C\uDFC6", "Classifica", "#FF3366") { startActivity(Intent(this, GamifiedLeaderboardActivity::class.java)) })
         quickRow2.addView(spacerH(dp(6)))
-        val miacittaChip = quickChip("\uD83C\uDFD9\uFE0F", "Miacitta", "#7E57C2") {
+        val miacittaChip = quickChip("\uD83C\uDFD9\uFE0F", "Life", "#7E57C2") {
             launchMiacittaWithLoading()
         }
         miacittaChip.setOnLongClickListener {
@@ -713,7 +713,7 @@ try {
         if (!wantsWorld && !wantsCity) {
             if (cityPack != null && com.intelligame.huntix.bridge.OfflinePackManager
                     .isDeclined(this, cityPack.id)) {
-                AppLog.i("HuntixSync", "MiCittà: online scelto in precedenza per ${cityPack.label}")
+                AppLog.i("HuntixSync", "Life: online scelto in precedenza per ${cityPack.label}")
                 runOnlinePreloadAndOpen(spawnLat, spawnLng)
             } else {
                 askOfflineDownload(name, spawnLat, spawnLng, cityPack)
@@ -732,7 +732,7 @@ try {
             val ready = worldReady || cityReady
             runOnUiThread {
                 if (ready) {
-                    AppLog.i("HuntixSync", "MiCittà offline pronta: " +
+                    AppLog.i("HuntixSync", "Life offline pronta: " +
                         (if (worldReady) "Tutta Italia" else cityPack?.label))
                     openUnityCity()
                 } else {
@@ -747,7 +747,7 @@ try {
         Bridge.openUnityActivity(
             this,
             BridgeActivity.MODE_MIACITTA,
-            "{\"id\":\"miacitta\",\"name\":\"Miacitta\"}"
+            "{\"id\":\"miacitta\",\"name\":\"Life\"}"
         )
     }
 
@@ -916,7 +916,7 @@ try {
                     }
                 }
             } catch (e: Exception) {
-                AppLog.w("HomeActivity", "download MiCittà: ${e.message}")
+                AppLog.w("HomeActivity", "download Life: ${e.message}")
                 runOnUiThread { status.text = "Errore: ${e.message}" }
                 false
             }

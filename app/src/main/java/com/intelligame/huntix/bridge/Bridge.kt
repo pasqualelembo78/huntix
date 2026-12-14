@@ -134,6 +134,12 @@ object Bridge {
             }
             // ── Miacitta: i chunk della citta' sono pronti → chiudi lo splash ──
             "CityReady" -> StoreUnityBridge.onCityReady()
+            "OpenAvatarWardrobe" -> {
+                val ctx = UnityAppContext.context ?: return
+                val intent = Intent(ctx, com.intelligame.huntix.AvatarWardrobeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(intent)
+            }
             // ── Miacitta: avanzamento splash (fase, %, KB/MB dei chunk) ──
             "CityProgress" -> StoreUnityBridge.onCityProgress(jsonData)
             // ── Miacitta: posizione di gioco corrente (Unity) → prefs + Google ──
@@ -500,7 +506,7 @@ object Bridge {
         val ctx = UnityAppContext.context ?: return
         val j: JSONObject = try { JSONObject(jsonData) } catch (_: Exception) { return }
         val job = j.optString("job", "Lavoro")
-        val place = j.optString("place", "MiCittà→lavori→$job")
+        val place = j.optString("place", "Life→lavori→$job")
         val lat = j.optDouble("lat", 0.0)
         val lng = j.optDouble("lng", 0.0)
         val paid = j.optInt("paid", 0)
@@ -542,7 +548,7 @@ object Bridge {
         val ctx = UnityAppContext.context ?: return
         val j: JSONObject = try { JSONObject(jsonData) } catch (_: Exception) { return }
         val model = j.optString("model", "Auto")
-        val place = j.optString("place", "MiCittà→garage→furto")
+        val place = j.optString("place", "Life→garage→furto")
         val lat = j.optDouble("lat", 0.0)
         val lng = j.optDouble("lng", 0.0)
         val level = j.optInt("skillLevel", 0)
@@ -698,7 +704,7 @@ object Bridge {
         val ctx = UnityAppContext.context ?: return
         ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
             .edit().putString("city_quality", profile).apply()
-        com.intelligame.huntix.AppLog.i("HuntixSync", "Qualità MiCittà: $profile")
+        com.intelligame.huntix.AppLog.i("HuntixSync", "Qualità Life: $profile")
     }
 
     /** Profilo prestazioni adattive: Android conserva solo il tier e lo specchio
@@ -729,7 +735,7 @@ object Bridge {
         val ctx = UnityAppContext.context ?: return
         ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
             .edit().putBoolean("alt_touch", source == "zone-zero").apply()
-        com.intelligame.huntix.AppLog.i("HuntixSync", "Input touch MiCittà: $source")
+        com.intelligame.huntix.AppLog.i("HuntixSync", "Input touch Life: $source")
     }
 
     /** Mondo scelto in MiCittà: Android ne diventa proprietario e lo rimanda
@@ -744,7 +750,7 @@ object Bridge {
             .edit().putString("world_mode", mode).apply()
         com.intelligame.huntix.AppLog.i(
             "HuntixSync",
-            "Mondo MiCittà: $mode (ricetta=${j.optString("recipe", "-")})"
+            "Mondo Life: $mode (ricetta=${j.optString("recipe", "-")})"
         )
     }
 
@@ -758,7 +764,7 @@ object Bridge {
             .edit().putBoolean("hybrid_lots", on).apply()
         com.intelligame.huntix.AppLog.i(
             "HuntixSync",
-            "Lotti ibridi MiCittà: $on (luogo=${j.optString("place", "-")})"
+            "Lotti ibridi Life: $on (luogo=${j.optString("place", "-")})"
         )
     }
 
@@ -773,7 +779,7 @@ object Bridge {
             .edit().putBoolean("city_living_buildings", on).apply()
         com.intelligame.huntix.AppLog.i(
             "HuntixSync",
-            "Edifici reali MiCittà: $on (luogo=${j.optString("place", "-")})"
+            "Edifici reali Life: $on (luogo=${j.optString("place", "-")})"
         )
     }
 
@@ -791,7 +797,7 @@ object Bridge {
             .edit().putString("vehicle_mount", "$type|$mount").apply()
         com.intelligame.huntix.AppLog.i(
             "HuntixSync",
-            "Veicolo MiCittà: $type ($mount) code=${j.optString("code", "-")} " +
+            "Veicolo Life: $type ($mount) code=${j.optString("code", "-")} " +
                 "lat=${j.optDouble("lat", 0.0)} lng=${j.optDouble("lng", 0.0)}"
         )
     }
@@ -805,7 +811,7 @@ object Bridge {
         ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
             .edit().putBoolean("menu_animation", j.optBoolean("enabled", false)).apply()
         com.intelligame.huntix.AppLog.i(
-            "HuntixSync", "Animazione menu MiCittà: ${j.optBoolean("enabled", false)}"
+            "HuntixSync", "Animazione menu Life: ${j.optBoolean("enabled", false)}"
         )
     }
 
@@ -817,7 +823,7 @@ object Bridge {
         ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
             .edit().putBoolean("qa_console", j.optBoolean("enabled", false)).apply()
         com.intelligame.huntix.AppLog.i(
-            "HuntixSync", "Console QA MiCittà: ${j.optBoolean("enabled", false)}"
+            "HuntixSync", "Console QA Life: ${j.optBoolean("enabled", false)}"
         )
     }
 
@@ -835,7 +841,7 @@ object Bridge {
         }
         editor.apply()
         com.intelligame.huntix.AppLog.i(
-            "HuntixSync", "Compagno NPC MiCittà: $enabled"
+            "HuntixSync", "Compagno NPC Life: $enabled"
         )
     }
 
@@ -856,7 +862,7 @@ object Bridge {
         editor.apply()
         com.intelligame.huntix.AppLog.i(
             "HuntixSync",
-            "Compagno MiCittà: name=$name npcId=${j.optString("npcId", "-")} " +
+            "Compagno Life: name=$name npcId=${j.optString("npcId", "-")} " +
                 "lat=${j.optDouble("lat", 0.0)} lng=${j.optDouble("lng", 0.0)} " +
                 "place=${j.optString("place", "-")}"
         )
@@ -918,13 +924,13 @@ object Bridge {
             ctx,
             com.intelligame.huntix.managers.EggWhereLog.KIND_EVENT,
             label,
-            j.optString("place", "Miacittà→indoor"),
+            j.optString("place", "Life→indoor"),
             j.optDouble("lat", 0.0),
             j.optDouble("lng", 0.0),
             ""
         )
         com.intelligame.huntix.AppLog.i(
-            "HuntixSync", "Consumabile usato: $itemId (${j.optString("place", "Miacittà→indoor")})"
+            "HuntixSync", "Consumabile usato: $itemId (${j.optString("place", "Life→indoor")})"
         )
     }
 
@@ -1007,7 +1013,7 @@ object Bridge {
             val loc = outdoor.get().currentLocation ?: outdoor.lastKnownLocation(ctx)
             val msg = com.intelligame.huntix.managers.EggFusionCraftManager.craft(
                 ctx,
-                "Miacittà→menu",
+                "Life→menu",
                 loc?.latitude ?: 0.0,
                 loc?.longitude ?: 0.0
             )
@@ -1033,7 +1039,7 @@ object Bridge {
         val msg = com.intelligame.huntix.managers.EggResourceHarvestManager.harvest(
             ctx,
             j.optString("itemId", ""),
-            j.optString("place", "Miacittà→indoor"),
+            j.optString("place", "Life→indoor"),
             j.optDouble("lat", 0.0),
             j.optDouble("lng", 0.0)
         ) ?: return

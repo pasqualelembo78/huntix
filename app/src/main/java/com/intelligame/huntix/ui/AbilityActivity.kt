@@ -188,7 +188,7 @@ class AbilityActivity : BaseNavActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).also { it.topMargin = dp(14) }
         }
-        section.addView(titleTv("🏙️ Mestieri di MiCittà", "#FFD54F"))
+        section.addView(titleTv("🏙️ Mestieri di Life", "#FFD54F"))
         section.addView(tv(
             "Punti disponibili: ${CitySkillManager.points(this)} · " +
                 "+1 punto per ogni lavoro completato. Nuovi giocatori partono da Lv.0.",

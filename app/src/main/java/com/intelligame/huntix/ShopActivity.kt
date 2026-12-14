@@ -1,10 +1,9 @@
 package com.intelligame.huntix
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import com.intelligame.huntix.CatchToolManager
 import com.intelligame.huntix.billing.BillingManager
 import com.intelligame.huntix.managers.SavedManager
@@ -24,9 +23,31 @@ class ShopActivity : BaseNavActivity() {
 
         val children = mutableListOf<android.view.View>(
             UiKit.title(c, "Negozio", "🛒"),
-            UiKit.subtitle(c, "Ricarica MVC (Moneta Virtuale di Caccia) o diventa VIP."),
-            UiKit.section(c, "💎 VIP Pass")
+            UiKit.subtitle(c, "Il negozio unico del gioco: oggetti e abbigliamento useranno MVC; VIP e ricariche restano su Google Play."),
+            UiKit.section(c, "👕 Avatar e guardaroba"),
+            UiKit.subtitle(c, "Il catalogo abiti è condiviso con Life e usa MVC. Remy è il personaggio base; i capi saranno inseriti quando pronti gli asset 3D compatibili.")
         )
+        children.add(UiKit.button(c, "👕 Apri il guardaroba di Remy", UiKit.ACCENT) {
+            startActivity(Intent(c, AvatarWardrobeActivity::class.java))
+        })
+        if (AvatarWardrobeCatalog.items.isEmpty()) {
+            children.add(UiKit.subtitle(c, "Nessun capo avatar disponibile al momento."))
+        } else {
+            AvatarWardrobeCatalog.items.forEach { item ->
+                val owned = item.id in AvatarWardrobeManager.state(c).ownedItemIds
+                children.add(UiKit.row(c, "${item.slot.label}: ${item.name}",
+                    if (owned) "Posseduto" else "${item.priceMvc} MVC"))
+                if (!owned) {
+                    children.add(UiKit.button(c, "🪙 Compra ${item.name} — ${item.priceMvc} MVC", UiKit.PURPLE) {
+                        AvatarWardrobeManager.purchase(c, item.id) { message ->
+                            Toast.makeText(c, message, Toast.LENGTH_LONG).show()
+                            recreate()
+                        }
+                    })
+                }
+            }
+        }
+        children.add(UiKit.section(c, "💎 VIP Pass"))
         children.add(UiKit.button(c, "⭐ Diventa VIP — vantaggi x2", "#FFD700") {
             try {
                 BillingManager.purchaseVip(c) { ok, msg ->

@@ -205,7 +205,7 @@ TSharedRef<SWidget> UHuntixHUDWidget::RebuildWidget()
 			nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnLegalClose); }
 		UTextBlock* LegalBody = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("LegalBody"));
 		LegalBody->SetText(FText::FromString(
-			TEXT("Huntix / Miacitta\n\n")
+			TEXT("Huntix / Life\n\n")
 			TEXT("Dati mappa: (c) OpenStreetMap contributors - ODbL.\n")
 			TEXT("Alcuni asset 3D: Kenney / DowntownKit / asset con licenza progetto.\n\n")
 			TEXT("Questa schermata raggruppa le note legali principali della build Unreal.\n")

@@ -291,6 +291,36 @@ object PlayerProfileManager {
     }
 
     /**
+     * Saves avatar wardrobe ownership and equipped slots locally first, then syncs the profile.
+     */
+    fun updateAvatarWardrobe(
+            ownedItemIds: Set<String>,
+            equippedBySlot: Map<String, String>,
+            onComplete: () -> Unit,
+            onError: (String) -> Unit
+    ) {
+            val profile = _myProfile ?: run { onError("Profilo non caricato"); return }
+            profile.ownedAvatarItemIds = ownedItemIds.toList()
+            profile.equippedAvatarItems = equippedBySlot.toMap()
+            _myProfile = profile
+
+            val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+            if (uid.isNullOrBlank()) {
+                onComplete()
+                return
+            }
+
+            val docId = profile.firebaseUid.ifBlank { uid }
+            db.collection(COL_PLAYERS).document(docId)
+                .set(profile.toFirestore(), SetOptions.merge())
+                .addOnSuccessListener { onComplete() }
+                .addOnFailureListener { error ->
+                    Log.w(TAG, "Sync guardaroba avatar fallita: ${error.message}")
+                    onError(error.message ?: "Errore sincronizzazione guardaroba")
+                }
+    }
+
+    /**
      * Pet di compagnia per la città: salva l'id pet scelto nel profilo.
      * Cache locale in "huntix_prefs" (chiave "pet_skin") che il bridge
      * Unity (BridgeActivity) legge per iniettare il pet nel setMode.

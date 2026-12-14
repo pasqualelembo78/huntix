@@ -45,7 +45,7 @@ class ResourceHarvestActivity : BaseNavActivity() {
                 },
                 TextView(c).apply {
                     text = if (qty > 0) "Uovo della Raccolta: già trovato 🥚"
-                            else "Raccoglilo in Miacittà per trovare l'uovo 🥚"
+                            else "Raccoglilo in Life per trovare l'uovo 🥚"
                     textSize = 11f
                     setTextColor(Color.parseColor("#A5D6A7"))
                 }

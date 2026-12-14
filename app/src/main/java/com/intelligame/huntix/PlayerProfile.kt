@@ -73,6 +73,8 @@ data class PlayerProfile(
     var genderChangesCount:     Int     = 0,             // Numero cambi sesso effettuati
     var genderChosenAt:         Long    = 0L,            // Timestamp prima scelta sesso
     var equippedAccessories:    String  = "",            // Lista accessori equipaggiati
+    var ownedAvatarItemIds:     List<String> = emptyList(),
+    var equippedAvatarItems:    Map<String, String> = emptyMap(),
 
     // ── Sync MiCittà (Unity ↔ profilo generale) ──────────────
     // Riepiloghi dello stato città esportati da MiCittà via CityStateSync:
@@ -213,6 +215,8 @@ data class PlayerProfile(
         "genderChangesCount"     to genderChangesCount,
         "genderChosenAt"         to genderChosenAt,
         "equippedAccessories" to equippedAccessories,
+        "ownedAvatarItemIds" to ownedAvatarItemIds,
+        "equippedAvatarItems" to equippedAvatarItems,
         "country" to country, "city" to city, "birthYear" to birthYear, "isMinor" to isMinor, "profileCompleted" to profileCompleted,
         "gpsLat" to gpsLat, "gpsLng" to gpsLng, "realAge" to realAge,
         // Sync MiCittà
@@ -279,6 +283,12 @@ data class PlayerProfile(
                 genderChangesCount     = (map["genderChangesCount"] as? Number)?.toInt() ?: 0,
                 genderChosenAt         = (map["genderChosenAt"] as? Number)?.toLong() ?: 0L,
                 equippedAccessories = map["equippedAccessories"] as? String ?: "",
+                ownedAvatarItemIds = (map["ownedAvatarItemIds"] as? List<*>)
+                    ?.filterIsInstance<String>() ?: emptyList(),
+                equippedAvatarItems = (map["equippedAvatarItems"] as? Map<*, *>)
+                    ?.mapNotNull { (key, value) ->
+                        if (key is String && value is String) key to value else null
+                    }?.toMap() ?: emptyMap(),
                 country = map["country"] as? String ?: "", city = map["city"] as? String ?: "",
                 birthYear = (map["birthYear"] as? Long)?.toInt() ?: 0,
                 isMinor = (map["isMinor"] as? Boolean) ?: false, profileCompleted = (map["profileCompleted"] as? Boolean) ?: false,

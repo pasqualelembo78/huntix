@@ -86,7 +86,7 @@ class EggCollectionActivity : BaseNavActivity() {
         children.add(UiKit.section(c, "Collezione — ${eggs.size}"))
         if (eggs.isEmpty()) {
             children.add(UiKit.card(c, TextView(c).apply {
-                text = "Non hai ancora uova: catturane una nel mondo o in Miacittà."
+                text = "Non hai ancora uova: catturane una nel mondo o in Life."
                 textSize = 12f
                 setTextColor(Color.parseColor("#FFCC80"))
             }))

@@ -774,8 +774,8 @@ FString AHuntixInteractableActor::ExecuteInteractAction(const FString& ActionId,
 	else if (ActionId == TEXT("store")) { Msg = TEXT("Oggetto riposto"); }
 	else if (ActionId == TEXT("change_clothes"))
 	{
-		Msg = Panel(TEXT("Armadio"), TEXT("Scegli un completo: casual, elegante, sportivo."));
-		NotifyChanged();
+		FHuntixAndroidBridge::SendToAndroid(TEXT("OpenAvatarWardrobe"), TEXT("{}"));
+		Msg = TEXT("Guardaroba Remy aperto");
 	}
 	else if (ActionId == TEXT("take_drink"))
 	{
@@ -829,7 +829,7 @@ FString AHuntixInteractableActor::ExecuteInteractAction(const FString& ActionId,
 	else if (ActionId == TEXT("mirror_look")) { Msg = Panel(TEXT("Specchio"), TEXT("Sei in forma. Forse un po' stanco.")); }
 	else if (ActionId == TEXT("comb_hair")) { if (User) User->ModifyNeed(TEXT("hygiene"), 15.f); Msg = TEXT("Capelli in ordine"); }
 	else if (ActionId == TEXT("tie_shoes")) { Msg = TEXT("Stringhe allacciate"); }
-	else if (ActionId == TEXT("mirror_change")) { Msg = Panel(TEXT("Specchio"), TEXT("Personalizzazione: capelli, barba, abiti.")); }
+	else if (ActionId == TEXT("mirror_change")) { FHuntixAndroidBridge::SendToAndroid(TEXT("OpenAvatarWardrobe"), TEXT("{}")); Msg = TEXT("Guardaroba Remy aperto"); }
 	else if (ActionId == TEXT("safe_open"))
 	{
 		if (bOpen) { SetOpen(false); NotifyChanged(); Msg = TEXT("Cassaforte chiusa"); }

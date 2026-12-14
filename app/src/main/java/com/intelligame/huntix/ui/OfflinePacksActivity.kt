@@ -67,7 +67,7 @@ class OfflinePacksActivity : AppCompatActivity() {
         })
         root.addView(TextView(this).apply {
             text = "Spunta le citta' che vuoi avere sempre disponibili. " +
-                "All'ingresso in MiCittà il gioco userà i file già sul telefono " +
+                "All'ingresso in Life il gioco userà i file già sul telefono " +
                 "invece di chiamare il server. Puoi giocare online anche senza scaricarli."
             textSize = 13f
             setTextColor(Color.parseColor("#B9A9D6"))
@@ -138,7 +138,7 @@ class OfflinePacksActivity : AppCompatActivity() {
             setPadding(0, 0, 0, 6.dp())
         })
         card.addView(TextView(this).apply {
-            text = "Sono i file JSON non compressi delle tile v5 di MiCittà in " +
+            text = "Sono i file JSON non compressi delle tile v5 di Life in " +
                 "files/huntix_tiles. Cancellarli NON tocca profilo, uova, ricette, " +
                 "preferenze o snapshot: il gioco li riscarica solo se serve."
             textSize = 12f
@@ -210,7 +210,7 @@ class OfflinePacksActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Pulisci solo cache tile")
             .setMessage(
-                "Verranno cancellati SOLO i file regolari delle tile di MiCittà in:\n" +
+                "Verranno cancellati SOLO i file regolari delle tile di Life in:\n" +
                 "$dir\n\n$counts\n\n" +
                 "Cancellazione: *.v[1-9].graph.json, *.v[1-9].geo.json e i loro .tmp.\n" +
                 "Resta intatto: profilo, uova, ricette, preferenze, snapshot e ogni altro " +
@@ -324,7 +324,7 @@ class OfflinePacksActivity : AppCompatActivity() {
         summary.text = when {
             worldInstalled -> "🌍 Tutta Italia è già sul dispositivo: nessun download necessario."
             installed > 0 -> "$installed città installate. Le altre useranno il server fino al download."
-            else -> "Nessun pacchetto installato: MiCittà userà il server come sempre."
+            else -> "Nessun pacchetto installato: Life userà il server come sempre."
         }
     }
 

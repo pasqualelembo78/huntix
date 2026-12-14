@@ -86,7 +86,7 @@ object GlobalAreas {
         EggWhereLog.recordActivity(
             context,
             EggWhereLog.KIND_EVENT,
-            "MiCittà→$area→$action",
+            "Life→$area→$action",
             place,
             lat,
             lng,
@@ -153,7 +153,7 @@ object GlobalAreas {
         val last = s.optString("lastArea", "")
         val place = s.optString("lastPlace", "")
         val coda = if (last.isNotBlank()) "\nUltima azione: $last · $place" else ""
-        return "MiCittà nel mondo: inventario ${s.optInt("inventario")} · " +
+        return "Life nel mondo: inventario ${s.optInt("inventario")} · " +
                "abilità ${s.optInt("abilita")} · scoperte ${s.optInt("scoperte")} · " +
                "acquisti ${s.optInt("acquisti")} · vendite ${s.optInt("vendite")} · " +
                "prima casa gratis: ${s.optString("primaCasaGratis")}" + coda

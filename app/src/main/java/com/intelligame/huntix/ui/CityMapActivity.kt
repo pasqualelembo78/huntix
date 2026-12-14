@@ -106,7 +106,7 @@ class CityMapActivity : AppCompatActivity() {
                     this@CityMapActivity,
                     if (ok) "Freccetta impostata: Casa di Foggia (Via Silvio Pellico 53). " +
                         "Roma resta selezionabile dalla mappa; per arrivarci premi TELEPORTA."
-                    else "Apri prima MiCittà per sincronizzare la casa",
+                    else "Apri prima Life per sincronizzare la casa",
                     if (ok) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                 ).show()
             }
@@ -130,10 +130,10 @@ class CityMapActivity : AppCompatActivity() {
                     val label = CityStateSync.goToVenue(this@CityMapActivity, kind)
                     Toast.makeText(
                         this@CityMapActivity,
-                        if (label != null) "Freccetta impostata: $label (MiCittà). " +
+                        if (label != null) "Freccetta impostata: $label (Life). " +
                             "L'impianto si apre per 5 minuti anche se gli eventi sportivi sono spenti; " +
-                            "per arrivarci premi TELEPORTA nella mappa di MiCittà."
-                        else "Apri prima MiCittà per sincronizzare l'impianto",
+                            "per arrivarci premi TELEPORTA nella mappa di Life."
+                        else "Apri prima Life per sincronizzare l'impianto",
                         if (label != null) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -172,7 +172,7 @@ class CityMapActivity : AppCompatActivity() {
                     finish()
                 } else {
                     Toast.makeText(this@CityMapActivity,
-                        "Apri la ricerca in MiCittà", Toast.LENGTH_SHORT).show()
+                        "Apri la ricerca in Life", Toast.LENGTH_SHORT).show()
                 }
             }
         }

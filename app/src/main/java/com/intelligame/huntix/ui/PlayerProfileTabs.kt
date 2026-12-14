@@ -82,8 +82,8 @@ internal fun PlayerProfileActivity.buildProfileTab(root: LinearLayout) {
     // ── Personaggio condiviso ────────────────────────────────────
     val cityChars = listOf(
         Triple("remy",            "🐀 Remy",       "Il personaggio principale di Huntix"),
-        Triple("humanMaleA",     "🧍‍♂️ Uomo",      "Il personaggio standard di Huntix City"),
-        Triple("humanFemaleA",   "🧍‍♀️ Donna",    "Il personaggio standard di Huntix City"),
+        Triple("humanMaleA",     "🧍‍♂️ Uomo",      "Il personaggio standard di Huntix Life"),
+        Triple("humanFemaleA",   "🧍‍♀️ Donna",    "Il personaggio standard di Huntix Life"),
         Triple("zombieMaleA",    "🧟‍♂️ Zombie M", "Versione zombie del personaggio"),
         Triple("zombieFemaleA",  "🧟‍♀️ Zombie F", "Versione zombie del personaggio")
     )
@@ -92,7 +92,7 @@ internal fun PlayerProfileActivity.buildProfileTab(root: LinearLayout) {
     root.addView(sectionCard("#001520", "#00BCD4") {
         addView(tv("🧍 Personaggio", 15f, Color.parseColor("#4DD0E1"), Gravity.START, true)
             .also { it.setPadding(0, 0, 0, dp(4)) })
-        addView(tv("La scelta viene sincronizzata tra Home, MiCittà e modalità AR.",
+        addView(tv("La scelta viene sincronizzata tra Home, Life e modalità AR.",
             12f, Color.parseColor("#B2EBF2"), Gravity.START)
             .also { it.setPadding(0, 0, 0, dp(8)) })
 
@@ -539,7 +539,7 @@ internal fun PlayerProfileActivity.buildStatsTab(root: LinearLayout) {
 
     // Mandato §13: MiCittà nel mondo, con accesso diretto alle due aree.
     root.addView(sectionCard("#1A0A24", "#E040FB") {
-        addView(tv("🌍 Aree globali e MiCittà", 15f, Color.parseColor("#F0ABFC"), Gravity.START, true)
+        addView(tv("🌍 Aree globali e Life", 15f, Color.parseColor("#F0ABFC"), Gravity.START, true)
             .also { it.setPadding(0, 0, 0, dp(8)) })
         addView(tv(GlobalAreas.summary(this@buildStatsTab), 11f, Color.WHITE, Gravity.START)
             .also { it.setPadding(0, 0, 0, dp(8)) })
@@ -648,7 +648,7 @@ private fun PlayerProfileActivity.buildGrowthCard(): LinearLayout {
     val hasMirror = (p?.growthLevel ?: 0) > 0
 
     val age = when {
-        !hasMirror -> "Gioca in MiCittà per sbloccarla!"
+        !hasMirror -> "Gioca a Life per sbloccarla!"
         p!!.growthAge < 0.40 -> "🍼 Bambino"
         p.growthAge < 0.48 -> "🚸 Ragazzino"
         p.growthAge < 0.56 -> "🧑 Adolescente"
@@ -714,7 +714,7 @@ private fun PlayerProfileActivity.buildGrowthCard(): LinearLayout {
             }
         }
         addView(spacer(dp(2)))
-        addView(tv("La crescita si sblocca giocando in MiCittà: il personaggio matura col tuo livello XP e le uova si schiudono ai livelli chiave.", 10f,
+        addView(tv("La crescita si sblocca giocando a Life: il personaggio matura col tuo livello XP e le uova si schiudono ai livelli chiave.", 10f,
             Color.parseColor("#6F9E8C"), Gravity.START))
     }
 }
