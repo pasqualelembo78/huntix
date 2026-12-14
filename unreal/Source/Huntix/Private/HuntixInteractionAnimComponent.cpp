@@ -64,19 +64,19 @@ namespace HuntixAnimCatalog
 		switch (Kind)
 		{
 		case EHuntixInteractableKind::Door:
-			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/PushOpenDoor"), 0.f, 3.7f, 1.4f);
 			// Le clip Mixamo OpenDoorInwards/Outwards contengono l'intero passaggio
 			// attraverso la porta (root motion): per un'apertura da fermo usiamo la
 			// clip "OpenDoor" in-place, gia' convertita sullo scheletro di Remy.
+			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.4f, 4.7f, 1.2f);
 			if (A == TEXT("open_inward")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.f, 4.7f, 1.2f);
 			if (A == TEXT("open_outward")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.f, 4.7f, 1.2f);
-			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/PushOpenDoor"), 0.f, 3.7f, 1.4f, false, false, true);
+			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.4f, 4.7f, 1.2f, false, false, true);
 			if (A == TEXT("knock")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/KnockOnDoor"), 0.f, 2.5f, 1.25f);
 			break;
 
 		case EHuntixInteractableKind::Window:
-			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/PushOpenDoor"), 0.f, 3.7f, 1.4f);
-			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/PushOpenDoor"), 0.f, 3.7f, 1.4f, false, false, true);
+			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.4f, 4.7f, 1.2f);
+			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.4f, 4.7f, 1.2f, false, false, true);
 			break;
 
 		case EHuntixInteractableKind::Drawer:
@@ -91,8 +91,8 @@ namespace HuntixAnimCatalog
 			break;
 
 		case EHuntixInteractableKind::Safe:
-			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/PushOpenDoor"), 0.f, 3.7f, 1.4f);
-			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/PushOpenDoor"), 0.f, 3.7f, 1.4f, false, false, true);
+			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Household/ButtonPushing"), 0.f, 3.1f, 1.2f);
+			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Household/ButtonPushing"), 0.f, 3.1f, 1.2f, false, false, true);
 			break;
 
 		case EHuntixInteractableKind::Fridge:

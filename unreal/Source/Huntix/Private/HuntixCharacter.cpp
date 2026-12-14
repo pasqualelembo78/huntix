@@ -2239,6 +2239,10 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 		{
 			bSitPoseStarted = InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime,
 				Spec.PlayRate, false, Spec.bHoldAtEnd, false);
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[AnimTrace] action=sit anim=%s len=%.2f range=%.2f-%.2f rate=%.2f hold=%d seated=1 started=%d"),
+				*Seq->GetName(), Seq->GetPlayLength(), Spec.StartTime, Spec.EndTime,
+				Spec.PlayRate, Spec.bHoldAtEnd ? 1 : 0, bSitPoseStarted ? 1 : 0));
 		}
 		if (!bSitPoseStarted)
 		{
@@ -2659,6 +2663,12 @@ bool AHuntixCharacter::PlayInteractionSpec(const FHuntixAnimSpec& Spec, AActor* 
 		SetInteractionLocked(false);
 		return false;
 	}
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[AnimTrace] action=%s anim=%s len=%.2f range=%.2f-%.2f rate=%.2f loop=%d hold=%d reverse=%d seated=%d"),
+		*CurrentInteractionAction, *Seq->GetName(), Seq->GetPlayLength(),
+		Spec.StartTime, Spec.EndTime, Spec.PlayRate,
+		Spec.bLoop ? 1 : 0, Spec.bHoldAtEnd ? 1 : 0,
+		Spec.bReverse ? 1 : 0, bSeated ? 1 : 0));
 	NotifyAnimationEvent(TEXT("start"));
 	return true;
 }
