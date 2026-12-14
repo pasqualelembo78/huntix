@@ -54,10 +54,12 @@
   poi l'area Mondo (intero mondo / una nazione). Autopilota non interattivo:
   `./aggiorna_mappa.sh italia | regione <slug> | citta <nome> | mondo | nazione <slug|nome>`.
   Tutte le operazioni sono idempotenti.
-- **`build-unreal.sh`** è il flusso di build attuale (default `--auto`,
-  `--app` per l'app integrata, `--install` per il device, `--shipping`,
-  `--no-build`, `--package`). `build-unreal.sh` non chiede dell'aggiornamento
-  mappa: per quello usare `aggiorna_mappa.sh` e `POST /api/tiles/cache/clear`.
+- **`build-unreal.sh`** è il flusso di build attuale (default interattivo:
+  solo **Shipping release** normale; chiede se aggiungere anche Development debug.
+  Con `--both` genera entrambi). Flag utili: `--app` per l'app integrata,
+  `--install` per il device, `--shipping`/`--development`, `--no-build`,
+  `--package`. `build-unreal.sh` non chiede dell'aggiornamento mappa: per quello
+  usare `aggiorna_mappa.sh` e `POST /api/tiles/cache/clear`.
   **Regola fissa: OGNI modifica Android/Unreal va applicata e consegnata per
   ENTRAMBI gli APK completi e integrati** (mai uno solo) da provare su device:
   `Huntix-app-release.apk` (Unreal **Shipping**, distribuzione/prestazioni) e
@@ -68,8 +70,8 @@
   `app/build/outputs/apk/release/` devono restare **solo questi due deliverable**.
   Qualsiasi altro APK (output grezzo `app-release.apk`, standalone del motore,
   `AFS_*`, basi non firmate, duplicati in `/root/huntix-builds/...`) va eliminato:
-  non è un deliverable. `build-unreal.sh` genera/aggiorna entrambi e ripulisce la
-  cartella release. Non basta la sola compilazione (`Build.sh Huntix Android
+  non è un deliverable. `build-unreal.sh --both` genera/aggiorna entrambi e
+  ripulisce la cartella release. Non basta la sola compilazione (`Build.sh Huntix Android
   Development` o `:app:compileDebugJavaWithJavac`) e non va consegnato il solo
   APK standalone del motore: serve sempre l'APK dell'app completa.
 - **"aggiorna nazione <slug>"** (anche "aggiorna il paese <slug>", es. germania,

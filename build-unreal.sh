@@ -11,7 +11,8 @@
 #   - stessa installazione finale su device con adb.
 #
 # Uso:
-#   ./build-unreal.sh                  # interattivo: build completa / solo APK / veloce
+#   ./build-unreal.sh                  # interattivo: default solo Shipping release
+#                                      # (chiede se aggiungere anche Development debug)
 #   ./build-unreal.sh --auto           # build completa senza prompt, nessuna installazione
 #   ./build-unreal.sh --install        # build completa + installazione su device
 #   ./build-unreal.sh --package        # solo stage+package (contenuti gia' cotti)
@@ -19,6 +20,7 @@
 #   ./build-unreal.sh --no-build       # cook incrementale + package (niente C++)
 #   ./build-unreal.sh --development    # clientconfig Development (default Shipping)
 #   ./build-unreal.sh --shipping       # clientconfig Shipping (default)
+#   ./build-unreal.sh --both           # genera entrambi i deliverable (Shipping + Development)
 #   ./build-unreal.sh --debug-sign     # lascia la firma debug di UAT
 #   ./build-unreal.sh --skip-backend   # non avvia/verifica il tile server
 #   ./build-unreal.sh --skip-install   # non installa anche con --auto/--install
@@ -86,13 +88,14 @@ for arg in "$@"; do
 done
 
 # Nessun argomento: menu interattivo (se tty) oppure build automatica (se non-tty).
-# In entrambi i casi produce i 2 APK finali integrati (deliverable di progetto).
+# Default: solo APK integrato Shipping release normale. Su richiesta si aggiunge
+# anche il Development (debug).
 if [ $# -eq 0 ] && [ "${HUNTIX_BOTH:-0}" != "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
-    BOTH=1
     APP_BUILD=1
+    BOTH=0
     if [ -t 0 ]; then
         echo "============================================================"
-        echo " Build APK Unreal (Huntix) - deliverable integrati"
+        echo " Build APK Unreal (Huntix) - deliverable integrato"
         echo "   1) build completa + installazione su device"
         echo "   2) build completa, solo APK            [default]"
         echo "   3) veloce: package (contenuti gia' cotti), solo APK"
@@ -114,11 +117,27 @@ if [ $# -eq 0 ] && [ "${HUNTIX_BOTH:-0}" != "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0
                 echo ">> Scelta: BUILD COMPLETA, solo APK."
                 ;;
         esac
+        printf "Compilare anche l'APK debug (Development)? [s = sì | invio = solo Shipping release] > "
+        DEBUG_RAW=""
+        read -r DEBUG_RAW || true
+        case "$(printf '%s' "$DEBUG_RAW" | tr '[:upper:]' '[:lower:]')" in
+            s|si|sì|y|yes|1)
+                BOTH=1
+                echo ">> Scelta: Shipping release + Development debug."
+                ;;
+            *)
+                BOTH=0
+                CONFIG="Shipping"
+                echo ">> Scelta: solo Shipping release (normale)."
+                ;;
+        esac
         BUILD_MODE_EXPLICIT=1
     else
         BUILD_MODE_EXPLICIT=1
         HUNTIX_INSTALL=0
-        echo ">> Nessun argomento (non interattivo): build automatica dei 2 APK integrati (Shipping + Development)."
+        BOTH=0
+        CONFIG="Shipping"
+        echo ">> Nessun argomento (non interattivo): build automatica del solo APK integrato Shipping release."
     fi
 fi
 

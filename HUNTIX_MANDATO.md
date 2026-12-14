@@ -457,10 +457,12 @@ tecnica** del gioco. Il mandato, il codice e la documentazione parlano solo di
 ### 15.3 Build e verifica
 
 - **Editor**: `Build.sh HuntixEditor Linux Development -project=unreal/Huntix.uproject`.
-- **Android completo**: `./build-unreal.sh` (`--auto`, `--app`, `--install`,
-  `--shipping`, `--no-build`, `--package`); produce l'APK standalone firmato e,
-  con `--app`, integra `libUnreal.so`/asset nell'app e lancia
-  `./gradlew :app:assembleRelease -PkeystorePropsFile=keystore.properties`
+- **Android completo**: `./build-unreal.sh` (default interattivo: solo
+  **Shipping release** normale; chiede se aggiungere anche Development debug.
+  Con `--both` genera entrambi). Flag utili: `--app`, `--install`,
+  `--shipping`/`--development`, `--no-build`, `--package`. Produce l'APK
+  standalone firmato e, con `--app`, integra `libUnreal.so`/asset nell'app e
+  lancia `./gradlew :app:assembleRelease -PkeystorePropsFile=keystore.properties`
   (i percorsi del keystore sono risolti rispetto alla radice del repo).
 - **Solo app Android**: `./gradlew :app:assembleRelease -PkeystorePropsFile=keystore.properties`.
 - **Deliverable APK (regola fissa)**: OGNI modifica Android/Unreal va
@@ -471,8 +473,8 @@ tecnica** del gioco. Il mandato, il codice e la documentazione parlano solo di
   cartella `app/build/outputs/apk/release/` devono restare **solo questi due**.
   Ogni altro APK (output grezzo `app-release.apk`, standalone del motore,
   `AFS_*`, basi non firmate, duplicati in `/root/huntix-builds/...`) non è un
-  deliverable e va eliminato. `build-unreal.sh` genera/aggiorna entrambi i
-  deliverable e ripulisce automaticamente la cartella release.
+  deliverable e va eliminato. `build-unreal.sh --app --both` genera/aggiorna
+  entrambi i deliverable e ripulisce automaticamente la cartella release.
 - **Verifica minima prima di dichiarare finito un lavoro**: editor Unreal
   compila; app Android compila; il tile server risponde
   (`/api/tiles/ping`, `/<chiave>/geo` con `ver` corrente); su dispositivo reale
