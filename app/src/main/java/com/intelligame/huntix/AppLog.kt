@@ -64,6 +64,14 @@ object AppLog {
     private const val MAX_LINE_CHARS = 1400
     /** Sessioni mostrate in "Log disco": corrente + archivi recenti. */
     private const val DISK_SESSIONS = 8
+    /** Filtro temporaneo per isolare il debug del movimento in Unreal. */
+    private const val FOCUSED_UNREAL_DIAGNOSTICS = true
+
+    private val focusedUnrealPrefixes = listOf(
+        "[MoveTrace]", "[Input]", "[Camera]", "[Character]", "[Floor]",
+        "[Module]", "[GameMode] BeginPlay", "[Joy] creazione joystick",
+        "[Joy] TOUCH_START", "[Joy] TOUCH_END", "[Touch] begin", "[Touch] end"
+    )
 
     private val entries = mutableListOf<Entry>()
     private val lock = Any()
@@ -219,6 +227,8 @@ object AppLog {
     private val logExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private fun log(level: Level, tag: String, msg: String) {
+        if (!shouldKeepLog(level, tag, msg)) return
+
         val ts = System.currentTimeMillis()
         // logcat accetta tag fino a ~23 char: le categorie derivate dai prefissi
         // Unity possono essere piu' lunghe e verrebbero troncate dal sistema.
@@ -246,6 +256,29 @@ object AppLog {
                 for (line in lines) writeLine(logFile, prefix + line + "\n")
                 rotateActiveIfNeeded(logFile)
             } catch (_: Exception) {}
+        }
+    }
+
+    private fun shouldKeepLog(level: Level, tag: String, msg: String): Boolean {
+        if (!FOCUSED_UNREAL_DIAGNOSTICS) return true
+        if (level == Level.E) return true
+
+        return when (tag) {
+            "AppLog" -> msg.startsWith("=== NEW SESSION ===") ||
+                    msg.startsWith("SESSIONE ID ") ||
+                    msg.startsWith("DISCO:") ||
+                    msg.startsWith("APP VERSION ")
+            "Risorse" -> msg.startsWith("avvio ")
+            "Unreal" -> focusedUnrealPrefixes.any { prefix -> msg.startsWith(prefix) } ||
+                    msg.startsWith("GameActivity inizializzata") ||
+                    msg.startsWith("libUnreal.so ") ||
+                    msg.startsWith("JNI contract ") ||
+                    msg.startsWith("JNI mancante:") ||
+                    msg.startsWith("JNI classe mancante:") ||
+                    msg.startsWith("Preflight JNI ") ||
+                    msg.startsWith("overlay caricamento citta'")
+            "UnrealBridge" -> level == Level.W
+            else -> false
         }
     }
 
