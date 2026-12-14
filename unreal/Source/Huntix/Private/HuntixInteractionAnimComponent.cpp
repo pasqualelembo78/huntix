@@ -80,15 +80,19 @@ namespace HuntixAnimCatalog
 			break;
 
 		case EHuntixInteractableKind::Drawer:
-		case EHuntixInteractableKind::Safe:
 			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Kitchen/PullOpenDrawer"), 0.f, 4.6f, 1.5f);
 			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Kitchen/PullOpenDrawer"), 0.f, 4.6f, 1.5f, false, false, true);
 			break;
 
 		case EHuntixInteractableKind::Wardrobe:
-			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Kitchen/PullOpenDrawer"), 0.f, 4.6f, 1.5f);
-			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Kitchen/PullOpenDrawer"), 0.f, 4.6f, 1.5f, false, false, true);
+			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Kitchen/OpenRefrigerator"), 0.f, 5.6f, 1.35f);
+			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Kitchen/OpenRefrigerator"), 0.f, 5.6f, 1.35f, false, false, true);
 			if (A == TEXT("change_clothes")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Household/PutOnJacket"), 0.f, 4.5f, 1.0f);
+			break;
+
+		case EHuntixInteractableKind::Safe:
+			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/PushOpenDoor"), 0.f, 3.7f, 1.4f);
+			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/PushOpenDoor"), 0.f, 3.7f, 1.4f, false, false, true);
 			break;
 
 		case EHuntixInteractableKind::Fridge:
@@ -155,7 +159,6 @@ namespace HuntixAnimCatalog
 			break;
 
 		case EHuntixInteractableKind::Mirror:
-			if (A == TEXT("mirror_look")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Emotes/WaveHello"), 0.f, 5.9f, 1.2f);
 			if (A == TEXT("comb_hair")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Hygiene/CombHair"), 0.6f, 9.5f, 1.5f);
 			if (A == TEXT("tie_shoes")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Hygiene/TieShoelaces"), 1.9f, 8.1f, 1.5f);
 			break;
@@ -169,7 +172,7 @@ namespace HuntixAnimCatalog
 		case EHuntixInteractableKind::TV:
 			if (A == TEXT("tv_watch"))
 			{
-				return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitIdle_Mixamo"), 0.f, -1.f, 1.0f,
+				return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitIdleSlouched"), 0.f, -1.f, 1.0f,
 					true, false, false, true);
 			}
 			if (A == TEXT("tv_on") || A == TEXT("tv_off") || A == TEXT("tv_channel") || A == TEXT("tv_volume"))

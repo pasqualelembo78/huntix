@@ -100,14 +100,10 @@ AHuntixCharacter::AHuntixCharacter()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Walk_mixamo_com.Walk_mixamo_com"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> RunObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Run_mixamo_com.Run_mixamo_com"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> JumpObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com.Jump_mixamo_com"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnLeftObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnLeft90_Mixamo.TurnLeft90_Mixamo"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnRightObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnRight90_Mixamo.TurnRight90_Mixamo"));
 	if (IdleObj.Succeeded()) IdleAnim = IdleObj.Object;
 	if (WalkObj.Succeeded()) WalkAnim = WalkObj.Object;
 	if (RunObj.Succeeded()) RunAnim = RunObj.Object;
 	if (JumpObj.Succeeded()) JumpAnim = JumpObj.Object;
-	if (TurnLeftObj.Succeeded()) TurnLeftAnim = TurnLeftObj.Object;
-	if (TurnRightObj.Succeeded()) TurnRightAnim = TurnRightObj.Object;
 }
 
 void AHuntixCharacter::BeginPlay()
@@ -267,9 +263,9 @@ void AHuntixCharacter::BeginPlay()
 
 void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
 {
-	// In terza persona lo yaw della visuale deve ruotare anche il Pawn
-	// (capsula + mesh), non soltanto la camera agganciata al Controller.
-	// Durante seduta/interazioni manteniamo invece l'orientamento dell'azione.
+	// In terza persona la capsula segue lo yaw del controller con la stessa
+	// interpolazione sia da fermo sia in movimento: lo snap in movimento e le
+	// clip turn in-place basate sul delta camera causavano rotazioni innaturali.
 	if (bThirdPerson)
 	{
 		if (IsSeatedOrSleeping() || bInteractionLocked)
@@ -278,15 +274,9 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 		}
 
 		FRotator BodyRotation = GetActorRotation();
-		const float Speed2D = GetVelocity().Size2D();
-		if (Speed2D < 10.f)
-		{
-			BodyRotation.Yaw = FMath::FInterpTo(BodyRotation.Yaw, NewControlRotation.Yaw, DeltaTime, 6.0f);
-		}
-		else
-		{
-			BodyRotation.Yaw = NewControlRotation.Yaw;
-		}
+		const float YawDelta = FMath::FindDeltaAngleDegrees(
+			BodyRotation.Yaw, NewControlRotation.Yaw);
+		BodyRotation.Yaw += FMath::FInterpTo(0.f, YawDelta, DeltaTime, 8.0f);
 		SetActorRotation(BodyRotation);
 		return;
 	}
@@ -404,7 +394,6 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		}
 		const float DYaw = FMath::FindDeltaAngleDegrees(LastCtrlYaw, Ctrl.Yaw);
 		const float DPitch = FMath::Abs(FMath::FindDeltaAngleDegrees(LastCtrlPitch, Ctrl.Pitch));
-		TurnAnimYawRate = (DeltaSeconds > 0.001f) ? (DYaw / DeltaSeconds) : 0.f;
 		if (!bLookInputThisFrame && (FMath::Abs(DYaw) > 0.5f || FMath::Abs(DPitch) > 0.5f))
 		{
 			FHuntixAndroidBridge::Diag(FString::Printf(
@@ -1251,42 +1240,14 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	}
 	else
 	{
-		const float YawRate = TurnAnimYawRate;
-		const bool bTurningRight = YawRate > 90.f;
-		const bool bTurningLeft = YawRate < -90.f;
-		// Isteresi: evita flip-flop tra left/right/idle che faceva ripartire la clip.
-		if (CurrentAnimState == 4)
-		{
-			if (YawRate > 25.f && TurnRightAnim) { Desired = 4; DesiredAnim = TurnRightAnim; }
-			else { Desired = 0; DesiredAnim = IdleAnim; }
-		}
-		else if (CurrentAnimState == 5)
-		{
-			if (YawRate < -25.f && TurnLeftAnim) { Desired = 5; DesiredAnim = TurnLeftAnim; }
-			else { Desired = 0; DesiredAnim = IdleAnim; }
-		}
-		else if (bTurningRight && TurnRightAnim)
-		{
-			Desired = 4;
-			DesiredAnim = TurnRightAnim;
-		}
-		else if (bTurningLeft && TurnLeftAnim)
-		{
-			Desired = 5;
-			DesiredAnim = TurnLeftAnim;
-		}
-		else
-		{
-			Desired = 0;
-			DesiredAnim = IdleAnim;
-		}
+		Desired = 0;
+		DesiredAnim = IdleAnim;
 	}
 
-	const bool bTurnState = (Desired == 4 || Desired == 5);
 	const bool bSameState = (Desired == CurrentAnimState);
-	if ((bSameState && !(bTurnState && !MeshComp->IsPlaying())) || !DesiredAnim) return;
+	if (bSameState || !DesiredAnim) return;
 	CurrentAnimState = Desired;
-	MeshComp->PlayAnimation(DesiredAnim, bTurnState ? false : true);
+	MeshComp->PlayAnimation(DesiredAnim, true);
 }
 
 void AHuntixCharacter::UpdateInteractionFocus()
@@ -2126,8 +2087,8 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	Fwd.Normalize();
 
 	const float SurfaceZ = SeatIA ? SeatIA->GetSurfaceSpot().Z : (SeatLoc.Z + 45.f);
-	// Ancora seduta: centro capsula tale che le anche (Hips) cadano sulla
-	// superficie del sedile con la posa seduta slouched retargettata.
+	// Ancora iniziale; a fine clip la posizione viene corretta usando le anche
+	// effettive della posa retargettata.
 	FVector Anchor = SeatLoc;
 	Anchor.Z = SurfaceZ + 39.f;
 
@@ -2136,6 +2097,7 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	// Ci si avvicina solo in XY/rotazione verso il centro seduta.
 	FVector StandPos = Anchor - Fwd * 22.f; // leggermente davanti al centro seduta
 	StandPos.Z = Anchor.Z;
+	SitExitZ = GetActorLocation().Z;
 
 	SeatActor = Seat;
 	if (SeatIA)
@@ -2317,12 +2279,13 @@ void AHuntixCharacter::StandUp()
 		SetInteractionLocked(true);
 		CurrentInteractionAction = TEXT("stand");
 
-		// Transizione capsula inversa: si allontana leggermente dal sedile (solo XY).
+		// Transizione fluida fuori dal sedile e ritorno alla quota da cui ci si
+		// era seduti, evitando che l'offset della posa resti anche in piedi.
 		{
 			const FVector SeatedPos = GetActorLocation();
 			const FVector Fwd = GetActorForwardVector();
 			FVector StandPos = SeatedPos + Fwd * 22.f;
-			StandPos.Z = SeatedPos.Z; // la clip gestisce l'abbassamento/risalita delle ossa
+			StandPos.Z = SitExitZ;
 			bSitTransitionActive = true;
 			bSitTransitionStandingUp = true;
 			SitTransitionStart = SeatedPos;
@@ -2354,8 +2317,7 @@ void AHuntixCharacter::StandUp()
 		UAnimSequence* Seq = HuntixAnimCatalog::LoadSequence(Spec.Path);
 		if (!Seq || !InteractionAnim)
 		{
-			// Nessuna clip: rialza subito la capsula.
-			SetActorLocation(GetActorLocation() + FVector(0,0,50.f), false, nullptr, ETeleportType::TeleportPhysics);
+			// Nessuna clip: rialza subito il personaggio alla quota di ingresso.
 			FinishStandUp();
 			return;
 		}
@@ -2384,6 +2346,12 @@ void AHuntixCharacter::StandUp()
 
 void AHuntixCharacter::FinishStandUp()
 {
+	if (bSeated)
+	{
+		FVector StandingLocation = GetActorLocation();
+		StandingLocation.Z = SitExitZ;
+		SetActorLocation(StandingLocation, false, nullptr, ETeleportType::TeleportPhysics);
+	}
 	bStandingUp = false;
 	bSeated = false;
 	bSleeping = false;
@@ -2435,6 +2403,40 @@ void AHuntixCharacter::HandleInteractionAnimFinished()
 	if (bSeatedDown)
 	{
 		bSeatedDown = false;
+		bSitTransitionActive = false;
+
+		// La posa retargettata puo' avere un offset root diverso tra asset.
+		// Allinea le anche alla superficie reale della seduta invece di fidarsi
+		// di una quota fissa che lasciava alcuni personaggi sospesi o a terra.
+		USkeletalMeshComponent* MeshComp = GetMesh();
+		const int32 HipsIndex = MeshComp ? MeshComp->GetBoneIndex(TEXT("Hips")) : INDEX_NONE;
+		if (HipsIndex != INDEX_NONE)
+		{
+			const FVector Hips = MeshComp->GetBoneLocation(TEXT("Hips"), EBoneSpaces::WorldSpace);
+			const AActor* Seat = SeatActor.Get();
+			const AHuntixInteractableActor* SeatIA = Cast<AHuntixInteractableActor>(Seat);
+			const float SurfaceZ = SeatIA
+				? SeatIA->GetSurfaceSpot().Z
+				: (Seat ? Seat->GetActorLocation().Z + 45.f : Hips.Z);
+			const float CorrectionZ = SurfaceZ + 3.f - Hips.Z;
+			if (FMath::IsFinite(CorrectionZ) && FMath::Abs(CorrectionZ) <= 120.f)
+			{
+				FVector AlignedLocation = GetActorLocation();
+				AlignedLocation.Z += CorrectionZ;
+				SetActorLocation(AlignedLocation, false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			else
+			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Sit] offset anche non valido: %.1f cm, allineamento saltato"),
+					CorrectionZ));
+			}
+		}
+		else
+		{
+			FHuntixAndroidBridge::Diag(
+				TEXT("[Sit] osso Hips assente, impossibile allineare la seduta"));
+		}
 
 		FHuntixAnimSpec Next;
 		if (bHasPendingSeatedSpec)
