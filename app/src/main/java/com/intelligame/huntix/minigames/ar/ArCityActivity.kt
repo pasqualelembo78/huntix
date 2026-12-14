@@ -21,6 +21,8 @@ import com.google.ar.core.TrackingState
 import com.intelligame.huntix.AppLog
 import com.intelligame.huntix.UiKit
 import com.google.android.filament.MaterialInstance
+import com.intelligame.huntix.PlayerCharacterAssets
+import com.intelligame.huntix.PlayerProfileManager
 import com.intelligame.huntix.bridge.CityTilePreloader
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.ar.node.AnchorNode
@@ -29,6 +31,7 @@ import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
 import io.github.sceneview.node.CubeNode
 import io.github.sceneview.node.CylinderNode
+import io.github.sceneview.node.ModelNode
 import io.github.sceneview.node.Node
 import io.github.sceneview.node.SphereNode
 import dev.romainguy.kotlin.math.Float3
@@ -81,6 +84,8 @@ class ArCityActivity : AppCompatActivity() {
     private var anchored = false
     private var worldRoot: Node? = null
     private var eggNode: Node? = null
+    private var playerCharacterRoot: Node? = null
+    private var playerModelNode: ModelNode? = null
     private var eggPulse: ValueAnimator? = null
 
     private var poiLat = 0.0
@@ -163,6 +168,13 @@ class ArCityActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         eggPulse?.cancel()
+        playerModelNode?.let { model ->
+            playerCharacterRoot?.removeChildNode(model)
+            model.destroy()
+        }
+        playerCharacterRoot?.destroy()
+        playerModelNode = null
+        playerCharacterRoot = null
         materials.clear()
         runCatching { arSceneView.destroy() }
         super.onDestroy()
@@ -467,10 +479,42 @@ class ArCityActivity : AppCompatActivity() {
     }
 
     private fun buildCharacter(root: Node) {
-        val ch = buildHumanoid(0xFF00BCD4.toInt(), 1.05f)
-        ch.position = Position(0.55f, 0f, 1.15f)
-        ch.rotation = Rotation(0f, -45f, 0f)
-        root.addChildNode(ch)
+        val characterRoot = Node(arSceneView.engine).apply {
+            position = Position(0.55f, 0f, 1.15f)
+            rotation = Rotation(0f, -45f, 0f)
+        }
+        val placeholder = buildHumanoid(0xFF00BCD4.toInt(), 1.05f)
+        characterRoot.addChildNode(placeholder)
+        root.addChildNode(characterRoot)
+        playerCharacterRoot = characterRoot
+
+        val characterId = PlayerCharacterAssets.selectedId(
+            this,
+            PlayerProfileManager.myProfile?.cityCharacterId
+        )
+        arSceneView.modelLoader.loadModelInstanceAsync(
+            fileLocation = PlayerCharacterAssets.modelPath(characterId),
+            onResult = { instance ->
+                if (instance == null) {
+                    AppLog.w(TAG, "Modello giocatore non caricato: ${PlayerCharacterAssets.modelPath(characterId)}")
+                } else if (!isFinishing && !isDestroyed) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || playerCharacterRoot !== characterRoot) {
+                            ModelNode(instance).destroy()
+                            return@runOnUiThread
+                        }
+                        val modelNode = ModelNode(instance).apply {
+                            val scale = PlayerCharacterAssets.cityScale(characterId)
+                            this.scale = Position(scale, scale, scale)
+                        }
+                        characterRoot.removeChildNode(placeholder)
+                        placeholder.destroy()
+                        characterRoot.addChildNode(modelNode)
+                        playerModelNode = modelNode
+                    }
+                }
+            }
+        )
     }
 
     private fun buildHumanoid(color: Int, scale: Float): Node {

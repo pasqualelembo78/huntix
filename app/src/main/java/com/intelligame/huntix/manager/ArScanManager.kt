@@ -12,7 +12,13 @@ import com.intelligame.huntix.model.GamePhase
 
 internal fun ArSceneManager.startRoomScan() {
     val session = binding.sceneView.session
-    if (session != null) activity.roomScanManager.startScan(session)
+    if (session == null) {
+        activity.uiHandler.postDelayed({
+            if (activity.isActive && activity.gamePhase == GamePhase.SCAN_ROOM) startRoomScan()
+        }, 250L)
+        return
+    }
+    activity.roomScanManager.startScan()
     lastKnownPlaneCount = 0
     binding.sceneView.planeRenderer.isEnabled = true
     activity.runOnUiThread {

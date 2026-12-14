@@ -136,7 +136,7 @@ class IndoorSetupActivity : AppCompatActivity() {
                     putExtra("auto_egg_count", autoEggCount)
                     putExtra("trap_egg_count", trapEggCount)
                     putExtra("penalty_secs", penaltySecs)
-                    putStringArrayListExtra("player_names", ArrayList(names))
+                    putStringArrayListExtra("players", ArrayList(names))
                 }
                 startActivity(intent)
             }

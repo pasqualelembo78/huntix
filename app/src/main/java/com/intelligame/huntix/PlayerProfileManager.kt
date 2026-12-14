@@ -267,20 +267,21 @@ object PlayerProfileManager {
     }
 
     /**
-     * Fase 6: salva il personaggio scelto per la città (skin Kenney).
-     * Firestore field "cityCharacterId" + cache locale per il bridge Unity.
+     * Saves the shared player character selection for Home, MiCittà and AR modes.
      */
-    fun updateCityCharacter(skinId: String, ctx: Context, onComplete: () -> Unit, onError: (String) -> Unit) {        val profile = _myProfile ?: run { onError("Profilo non caricato"); return }
-        profile.cityCharacterId = skinId
+    fun updateCityCharacter(skinId: String, ctx: Context, onComplete: () -> Unit, onError: (String) -> Unit) {
+        val profile = _myProfile ?: run { onError("Profilo non caricato"); return }
+        val selectedId = PlayerCharacterAssets.resolveId(skinId)
+        profile.cityCharacterId = selectedId
         // Local first: la City (BridgeActivity) legge questa preferenza,
         // quindi la scelta vale subito anche se il sync remoto fallisse.
         _myProfile = profile
         ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
-            .edit().putString("city_skin", skinId).apply()
+            .edit().putString("city_skin", selectedId).apply()
         // Sync Firestore best-effort: se le security rules non consentono
         // ancora il campo, non blocchiamo l'utente con un errore.
         db.collection(COL_PLAYERS).document(profile.playerId)
-            .update("cityCharacterId", skinId)
+            .update("cityCharacterId", selectedId)
             .addOnSuccessListener { onComplete() }
             .addOnFailureListener { e ->
                 android.util.Log.w("PlayerProfileMgr",
@@ -316,9 +317,21 @@ object PlayerProfileManager {
             // su Firestore (campo non ancora whitelisted nelle rules).
             val savedSkin = ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
                 .getString("city_skin", null)
-            if (!savedSkin.isNullOrBlank()) {
-                profile.cityCharacterId = savedSkin
-                _myProfile = profile
+                ?.takeIf { it.isNotBlank() }
+            val oldProfileCharacterId = profile.cityCharacterId
+            val selectedSkin = savedSkin?.let { PlayerCharacterAssets.resolveId(it) }
+                ?: if (oldProfileCharacterId == "humanMaleA") PlayerCharacterAssets.DEFAULT_ID
+                else PlayerCharacterAssets.resolveId(oldProfileCharacterId)
+            profile.cityCharacterId = selectedSkin
+            _myProfile = profile
+            ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
+                .edit().putString("city_skin", selectedSkin).apply()
+            if (savedSkin == null && selectedSkin != oldProfileCharacterId) {
+                db.collection(COL_PLAYERS).document(profile.playerId)
+                    .update("cityCharacterId", selectedSkin)
+                    .addOnFailureListener { e ->
+                        android.util.Log.w("PlayerProfileMgr", "Migrazione personaggio condiviso fallita: ${e.message}")
+                    }
             }
             val savedPet = ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE)
                 .getString("pet_skin", null)

@@ -46,8 +46,8 @@ internal fun EggPlacementManager.restoreEggsFromCloud(safeAnchorNode: AnchorNode
                              restoreEggsWithSafeAnchor(snap, safeAnchorNode.anchor)
                          }
                      }
-                    IndoorArSync.onApiKeyMissing = {
-                        android.util.Log.w("EggPlacement", "ARCore API Key mancante, usando fallback")
+                    IndoorArSync.onCloudAnchorUnavailable = {
+                        android.util.Log.w("EggPlacement", "Cloud Anchor non disponibile, usando fallback")
                         restoreEggsWithSafeAnchor(snap, safeAnchorNode.anchor)
                     }
                     return@getRoomSnapshot

@@ -19,6 +19,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
+internal fun orderPlayersForTurnMode(
+    players: List<String>,
+    turnMode: String,
+    random: Random = Random.Default
+): List<String> = if (turnMode == "random") players.shuffled(random) else players
+
 class IndoorGameViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(IndoorGameUiState())
@@ -93,13 +99,14 @@ class IndoorGameViewModel : ViewModel() {
         this.restoreSlotId = restoreSlotId
         _riddles.clear()
         _riddles.addAll(riddles)
+        val orderedPlayers = orderPlayersForTurnMode(players, turnMode)
 
         _uiState.update {
             it.copy(
-                activePlayers = players,
+                activePlayers = orderedPlayers,
                 riddles = _riddles.toList(),
                 riddleCount = _riddles.size,
-                currentPlayer = players.firstOrNull() ?: "Giocatore",
+                currentPlayer = orderedPlayers.firstOrNull() ?: "Giocatore",
                 gamePhase = if (arMode == "room_scan") GamePhase.SCAN_ROOM else GamePhase.SETUP_SAFE
             )
         }
@@ -120,7 +127,7 @@ class IndoorGameViewModel : ViewModel() {
         if (players.isEmpty()) return
         val owners = when (turnMode) {
             "alternating" -> (0 until totalEggs).map { players[it % players.size] }
-            else -> players.map { _ -> _uiState.value.currentPlayer }
+            else -> List(totalEggs) { _uiState.value.currentPlayer }
         }
         val now = currentTimeMs()
         _uiState.update {

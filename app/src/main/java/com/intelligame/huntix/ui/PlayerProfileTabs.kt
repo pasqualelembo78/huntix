@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.*
 import android.widget.*
 import com.intelligame.huntix.LocationBadge
+import com.intelligame.huntix.PlayerCharacterAssets
 import com.intelligame.huntix.PlayerProfileManager
 import com.intelligame.huntix.managers.MiniGameManager
 import com.intelligame.huntix.managers.SavedManager
@@ -78,19 +79,20 @@ internal fun PlayerProfileActivity.buildProfileTab(root: LinearLayout) {
         addView(rowText("🗺️ Tema mappa",    p?.equippedMapThemeId ?: "default",    "#A855F7", "#E1BEE7"))
     })
 
-    // ── Fase 6: personaggio della città (kit Kenney) ─────────────
+    // ── Personaggio condiviso ────────────────────────────────────
     val cityChars = listOf(
+        Triple("remy",            "🐀 Remy",       "Il personaggio principale di Huntix"),
         Triple("humanMaleA",     "🧍‍♂️ Uomo",      "Il personaggio standard di Huntix City"),
         Triple("humanFemaleA",   "🧍‍♀️ Donna",    "Il personaggio standard di Huntix City"),
         Triple("zombieMaleA",    "🧟‍♂️ Zombie M", "Versione zombie del personaggio"),
         Triple("zombieFemaleA",  "🧟‍♀️ Zombie F", "Versione zombie del personaggio")
     )
-    val currentCityChar = p?.cityCharacterId?.takeIf { it.isNotBlank() } ?: "humanMaleA"
+    val currentCityChar = PlayerCharacterAssets.selectedId(this, p?.cityCharacterId)
 
     root.addView(sectionCard("#001520", "#00BCD4") {
-        addView(tv("🧍 Personaggio Città", 15f, Color.parseColor("#4DD0E1"), Gravity.START, true)
+        addView(tv("🧍 Personaggio", 15f, Color.parseColor("#4DD0E1"), Gravity.START, true)
             .also { it.setPadding(0, 0, 0, dp(4)) })
-        addView(tv("Scegli il tuo personaggio per Mia Città: verrà usato in tutta la città.",
+        addView(tv("La scelta viene sincronizzata tra Home, MiCittà e modalità AR.",
             12f, Color.parseColor("#B2EBF2"), Gravity.START)
             .also { it.setPadding(0, 0, 0, dp(8)) })
 

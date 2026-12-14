@@ -55,8 +55,8 @@ data class PlayerProfile(
     var characterChangesCount:  Int     = 0,            // Numero cambi personaggio effettuati
     var fidatoCreatureId:        String  = "",            // ID creatura fidato (dalla schiusura uova)
 
-    // ── Fase 6: personaggio della città (kit Kenney Characters) ──
-    var cityCharacterId:         String  = "humanMaleA",  // Skin Kenney: humanMaleA/humanFemaleA/zombieMaleA/zombieFemaleA
+    // Personaggio condiviso tra Home, MiCittà e il resto dell'app.
+    var cityCharacterId:         String  = PlayerCharacterAssets.DEFAULT_ID,
 
     // Pet di compagnia per la città (kit Kenney cube-pets): id animale.
     // "none" (default) = nessun pet.
@@ -273,7 +273,7 @@ data class PlayerProfile(
                 playerCharacterId      = map["playerCharacterId"] as? String ?: "",
                 characterChangesCount  = (map["characterChangesCount"] as? Long)?.toInt() ?: 0,
                 fidatoCreatureId        = map["fidatoCreatureId"] as? String ?: "",
-                cityCharacterId         = map["cityCharacterId"] as? String ?: "humanMaleA",
+                cityCharacterId         = map["cityCharacterId"] as? String ?: PlayerCharacterAssets.DEFAULT_ID,
                 petCharacterId          = map["petCharacterId"] as? String ?: "none",
                 playerGender           = map["playerGender"] as? String ?: "",
                 genderChangesCount     = (map["genderChangesCount"] as? Number)?.toInt() ?: 0,

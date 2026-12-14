@@ -11,6 +11,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.filament.MaterialInstance
 import com.intelligame.huntix.AppLog
+import com.intelligame.huntix.PlayerCharacterAssets
+import com.intelligame.huntix.PlayerProfileManager
 import com.intelligame.huntix.R
 import com.intelligame.huntix.UiKit
 import com.intelligame.huntix.bridge.CityTilePreloader
@@ -22,6 +24,7 @@ import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
 import io.github.sceneview.node.CubeNode
 import io.github.sceneview.node.CylinderNode
+import io.github.sceneview.node.ModelNode
 import io.github.sceneview.node.Node
 import io.github.sceneview.node.SphereNode
 import java.util.HashMap
@@ -77,6 +80,7 @@ class VirtualArActivity : AppCompatActivity() {
     private var joystick: JoystickView? = null
 
     private var character: Node? = null
+    private var playerModelNode: ModelNode? = null
     private val materials = HashMap<Int, MaterialInstance>()
 
     private var poiLat = 0.0
@@ -352,10 +356,41 @@ class VirtualArActivity : AppCompatActivity() {
     }
 
     private fun createCharacter(root: Node) {
-        val ch = buildHumanoid(0xFF00BCD4.toInt(), 1.05f)
-        ch.position = Position(charX, 0f, charZ)
-        root.addChildNode(ch)
-        character = ch
+        val characterRoot = Node(sceneView.engine).apply {
+            position = Position(charX, 0f, charZ)
+        }
+        val placeholder = buildHumanoid(0xFF00BCD4.toInt(), 1.05f)
+        characterRoot.addChildNode(placeholder)
+        root.addChildNode(characterRoot)
+        character = characterRoot
+
+        val characterId = PlayerCharacterAssets.selectedId(
+            this,
+            PlayerProfileManager.myProfile?.cityCharacterId
+        )
+        sceneView.modelLoader.loadModelInstanceAsync(
+            fileLocation = PlayerCharacterAssets.modelPath(characterId),
+            onResult = { instance ->
+                if (instance == null) {
+                    AppLog.w(TAG, "Modello giocatore non caricato: ${PlayerCharacterAssets.modelPath(characterId)}")
+                } else if (!isFinishing && !isDestroyed) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || character !== characterRoot) {
+                            ModelNode(instance).destroy()
+                            return@runOnUiThread
+                        }
+                        val modelNode = ModelNode(instance).apply {
+                            val scale = PlayerCharacterAssets.cityScale(characterId)
+                            this.scale = Position(scale, scale, scale)
+                        }
+                        characterRoot.removeChildNode(placeholder)
+                        placeholder.destroy()
+                        characterRoot.addChildNode(modelNode)
+                        playerModelNode = modelNode
+                    }
+                }
+            }
+        )
     }
 
     private fun spawnNpcs(root: Node, model: VirtualArScene.Model?) {
@@ -534,6 +569,12 @@ class VirtualArActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        playerModelNode?.let { model ->
+            character?.removeChildNode(model)
+            model.destroy()
+        }
+        character?.destroy()
+        playerModelNode = null
         character = null
         joystick = null
         materials.clear()

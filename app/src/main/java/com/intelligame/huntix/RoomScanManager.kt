@@ -5,6 +5,14 @@ import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
 import com.intelligame.huntix.RoomMapRepository.SemanticPlane
 
+internal fun isRoomScanComplete(
+    planeCount: Int,
+    elapsedMs: Long,
+    requiredPlanes: Int,
+    minScanMs: Long,
+    maxScanMs: Long
+): Boolean = elapsedMs >= maxScanMs || (planeCount >= requiredPlanes && elapsedMs >= minScanMs)
+
 class RoomScanManager {
 
     var isScanning: Boolean = false
@@ -25,7 +33,7 @@ class RoomScanManager {
     private var cachedPlaneCount = 0
     private var lastSemanticUpdateMs = 0L
 
-    fun startScan(session: Session) {
+    fun startScan() {
         isScanning = true
         forcedComplete = false
         startTimeMs = System.currentTimeMillis()
@@ -91,7 +99,7 @@ class RoomScanManager {
         if (forcedComplete) return true
         val planes = getTrackedPlaneCount(session)
         val timeElapsed = System.currentTimeMillis() - startTimeMs
-        return planes >= requiredPlanes && timeElapsed >= minScanMs
+        return isRoomScanComplete(planes, timeElapsed, requiredPlanes, minScanMs, maxScanMs)
     }
 
     fun forceComplete() {

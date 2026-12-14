@@ -144,9 +144,9 @@ class SafeManager(internal val activity: MainActivity) {
                         IndoorSessionManager.updateSafeCloudAnchor(viewModel.indoorRoomCode, cloudId)
                         activity.runOnUiThread { Toast.makeText(activity, "Cassaforte sincronizzata!", android.widget.Toast.LENGTH_SHORT).show() }
                     }
-                    IndoorArSync.onApiKeyMissing = {
+                    IndoorArSync.onCloudAnchorUnavailable = {
                         activity.runOnUiThread {
-                            Toast.makeText(activity, "ARCore API Key mancante. Il guest dovra' piazzare la cassaforte manualmente.", android.widget.Toast.LENGTH_LONG).show()
+                            Toast.makeText(activity, "Sincronizzazione Cloud Anchor non disponibile. Il guest dovra' piazzare la cassaforte manualmente.", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
                     IndoorArSync.onHostingError = { idx, msg ->

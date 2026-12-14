@@ -52,11 +52,20 @@ class HomeActivity : BaseNavActivity() {
     private val RC_LOCATION = 101
     private lateinit var homeSearchPanel: PoiSearchPanel
     private var lastSyncMs = 0L
+    private var displayedCharacterId: String? = null
 
     override fun activeTab() = "Home"
 
     override fun onResume() {
         super.onResume()
+        val selectedCharacterId = PlayerCharacterAssets.selectedId(
+            this,
+            PlayerProfileManager.myProfile?.cityCharacterId
+        )
+        if (displayedCharacterId != null && displayedCharacterId != selectedCharacterId) {
+            recreate()
+            return
+        }
         try {
             val now = System.currentTimeMillis()
             if (now - lastSyncMs >= RESUME_SYNC_INTERVAL_MS) {
@@ -173,9 +182,11 @@ class HomeActivity : BaseNavActivity() {
             isClickable = true; isFocusable = true
             setOnClickListener { startActivity(Intent(this@HomeActivity, PlayerProfileActivity::class.java)) }
         }
-        // Avatar 3D Kenney character (model-viewer WebView, auto-rotate)
-        val skinId = profile?.cityCharacterId?.takeIf { it.isNotBlank() } ?: "humanMaleA"
-        val glbPath = "characters/kenney/kenney_${skinId}.glb"
+        // Same selected 3D character used by MiCittà.
+        val characterId = PlayerCharacterAssets.selectedId(this, profile?.cityCharacterId)
+        displayedCharacterId = characterId
+        val glbPath = PlayerCharacterAssets.modelPath(characterId)
+        val cameraDistance = PlayerCharacterAssets.previewCameraDistance(characterId)
         avatarCard.addView(WebView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LP_MW, dp(220)).apply { gravity = Gravity.CENTER }
             settings.apply {
@@ -199,7 +210,7 @@ model-viewer::part(default-progress-bar){display:none}
 #fb{display:none;position:absolute;top:0;left:0;width:100%;height:100%;flex-direction:column;align-items:center;justify-content:center;color:#A78BFA;font-family:sans-serif}
 </style>
 </head><body>
-<model-viewer src="$glbPath" alt="Character" auto-rotate camera-orbit="0deg 75deg 2.5m" min-camera-orbit="auto auto 1.5m" max-camera-orbit="auto auto 5m" field-of-view="30deg" autoplay shadow-intensity="1" exposure="1.2" environment-image="neutral" style="width:100%;height:100%;"></model-viewer>
+<model-viewer src="$glbPath" alt="Character" auto-rotate camera-orbit="0deg 75deg $cameraDistance" min-camera-orbit="auto auto 1.5m" max-camera-orbit="auto auto 6m" field-of-view="30deg" autoplay shadow-intensity="1" exposure="1.2" environment-image="neutral" style="width:100%;height:100%;"></model-viewer>
 <div id="ld"><div class="s"></div></div>
 <div id="fb"><span style="font-size:40px;">\u{1F464}</span><div style="margin-top:2px;font-size:13px;">Avatar offline</div></div>
 <script>

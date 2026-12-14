@@ -5,7 +5,6 @@ import android.os.Looper
 import com.google.ar.core.Anchor
 import com.google.ar.core.Anchor.CloudAnchorState
 import com.google.ar.core.Session
-import com.intelligame.huntix.BuildConfig
 import io.github.sceneview.ar.node.AnchorNode
 
 object IndoorArSync {
@@ -13,7 +12,7 @@ object IndoorArSync {
     var onSafeResolved: ((Anchor) -> Unit)? = null
     var onResolvingError: ((Int, String) -> Unit)? = null
     var onSafeHosted: ((String) -> Unit)? = null
-    var onApiKeyMissing: (() -> Unit)? = null
+    var onCloudAnchorUnavailable: (() -> Unit)? = null
     var onHostingError: ((Int, String) -> Unit)? = null
     var onEggHosted: ((Int, String) -> Unit)? = null
     var onEggResolved: ((Int, Anchor) -> Unit)? = null
@@ -30,18 +29,18 @@ object IndoorArSync {
 
     fun clearCallbacks() {
         onSafeResolved = null; onResolvingError = null; onSafeHosted = null
-        onApiKeyMissing = null; onHostingError = null; onEggHosted = null; onEggResolved = null
+        onCloudAnchorUnavailable = null; onHostingError = null; onEggHosted = null; onEggResolved = null
     }
     fun reset() {
         clearCallbacks(); hasPendingOperations = false
         hostedSafe = null; resolvingSafe = null; hostedEgg = null; resolvingEgg = null
+        pendingHosts.clear(); hostingEgg = false
         handler.removeCallbacksAndMessages(null)
     }
 
     // ── Safe ──────────────────────────────────────────────────────
 
     fun hostSafeAnchor(session: Session, anchor: Anchor) {
-        if (BuildConfig.ARCORE_API_KEY.isBlank()) { onApiKeyMissing?.invoke(); return }
         hasPendingOperations = true
         val hosted = runCatching { session.hostCloudAnchorWithTtl(anchor, ROOM_ANCHOR_TTL_DAYS) }.getOrElse { e ->
             hasPendingOperations = false
@@ -62,7 +61,7 @@ object IndoorArSync {
             }
             CloudAnchorState.ERROR_NOT_AUTHORIZED, CloudAnchorState.ERROR_RESOURCE_EXHAUSTED -> {
                 hasPendingOperations = false
-                onApiKeyMissing?.invoke()
+                onCloudAnchorUnavailable?.invoke()
                 hostedSafe = null
             }
             CloudAnchorState.NONE -> handler.postDelayed({ pollHostSafe() }, 250)
@@ -79,7 +78,6 @@ object IndoorArSync {
     }
 
     fun resolveSafeAnchor(session: Session, anchorId: String) {
-        if (BuildConfig.ARCORE_API_KEY.isBlank()) { onApiKeyMissing?.invoke(); return }
         hasPendingOperations = true
         val resolved = runCatching { session.resolveCloudAnchor(anchorId) }.getOrElse { e ->
             hasPendingOperations = false
@@ -100,7 +98,7 @@ object IndoorArSync {
             }
             CloudAnchorState.ERROR_NOT_AUTHORIZED, CloudAnchorState.ERROR_RESOURCE_EXHAUSTED -> {
                 hasPendingOperations = false
-                onApiKeyMissing?.invoke()
+                onCloudAnchorUnavailable?.invoke()
                 resolvingSafe = null
             }
             CloudAnchorState.NONE -> handler.postDelayed({ pollResolveSafe() }, 250)
@@ -118,18 +116,17 @@ object IndoorArSync {
 
     // ── Eggs ─────────────────────────────────────────────────────
 
-    private val pendingHosts = mutableListOf<Triple<Int, Anchor, () -> Unit>>()
+    private val pendingHosts = mutableListOf<Pair<Int, Anchor>>()
     private var hostingEgg = false
 
     fun hostEggAnchor(session: Session, anchor: Anchor, idx: Int, colorIdx: Int, shape: String, isTrap: Boolean) {
-        if (BuildConfig.ARCORE_API_KEY.isBlank()) { onApiKeyMissing?.invoke(); return }
         hasPendingOperations = true
         val hosted = runCatching { session.hostCloudAnchorWithTtl(anchor, ROOM_ANCHOR_TTL_DAYS) }.getOrElse { e ->
             hasPendingOperations = false
             onHostingError?.invoke(idx, e.message ?: "host egg failed")
             return
         }
-        pendingHosts.add(Triple(idx, hosted, { onEggHosted?.invoke(idx, hosted.cloudAnchorId) }))
+        pendingHosts.add(idx to hosted)
         if (!hostingEgg) pollNextHost()
     }
 
@@ -144,20 +141,24 @@ object IndoorArSync {
                 pollNextHost()
             }
             CloudAnchorState.ERROR_NOT_AUTHORIZED, CloudAnchorState.ERROR_RESOURCE_EXHAUSTED -> {
-                hasPendingOperations = false; hostingEgg = false
-                onApiKeyMissing?.invoke(); pendingHosts.removeAt(0)
+                pendingHosts.removeAt(0)
+                onCloudAnchorUnavailable?.invoke()
+                pollNextHost()
             }
             CloudAnchorState.NONE -> handler.postDelayed({ pollNextHost() }, 250)
             else -> {
-                if (st.name.startsWith("ERROR")) { hasPendingOperations = false; hostingEgg = false; onHostingError?.invoke(idx, st.name) }
-                else handler.postDelayed({ pollNextHost() }, 250)
-                pendingHosts.removeAt(0)
+                if (st.name.startsWith("ERROR")) {
+                    pendingHosts.removeAt(0)
+                    onHostingError?.invoke(idx, st.name)
+                    pollNextHost()
+                } else {
+                    handler.postDelayed({ pollNextHost() }, 250)
+                }
             }
         }
     }
 
     fun resolveEggAnchor(session: Session, cloudId: String, idx: Int) {
-        if (BuildConfig.ARCORE_API_KEY.isBlank()) { onApiKeyMissing?.invoke(); return }
         hasPendingOperations = true
         val resolved = runCatching { session.resolveCloudAnchor(cloudId) }.getOrElse { e ->
             hasPendingOperations = false
@@ -178,7 +179,7 @@ object IndoorArSync {
             }
             CloudAnchorState.ERROR_NOT_AUTHORIZED, CloudAnchorState.ERROR_RESOURCE_EXHAUSTED -> {
                 hasPendingOperations = false
-                onApiKeyMissing?.invoke()
+                onCloudAnchorUnavailable?.invoke()
                 resolvingEgg = null
             }
             CloudAnchorState.NONE -> handler.postDelayed({ pollResolveEgg() }, 250)

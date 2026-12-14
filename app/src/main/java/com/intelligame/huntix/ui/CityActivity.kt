@@ -20,6 +20,8 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.filament.Skybox
 import com.google.android.filament.IndirectLight
 import com.intelligame.huntix.AppLog
+import com.intelligame.huntix.PlayerCharacterAssets
+import com.intelligame.huntix.PlayerProfileManager
 import com.intelligame.huntix.R
 import com.intelligame.huntix.SentryDebugManager
 import com.intelligame.huntix.UiKit
@@ -48,6 +50,7 @@ import io.github.sceneview.node.CameraNode
 import io.github.sceneview.collision.Box
 import io.github.sceneview.collision.Vector3
 import io.github.sceneview.node.CubeNode
+import io.github.sceneview.node.ModelNode
 import io.github.sceneview.node.Node
 import io.github.sceneview.node.SphereNode
 import io.sentry.Sentry
@@ -75,6 +78,8 @@ class CityActivity : AppCompatActivity() {
     private var playerArmL: CubeNode? = null
     private var playerArmR: CubeNode? = null
     private var playerRoot: Node? = null
+    private var playerModelNode: ModelNode? = null
+    private var currentPlayerCharacterId: String? = null
     private var playerX = 0f
     private var playerZ = 0f
     private var cameraAngle = CAM_ANGLE_DEFAULT
@@ -620,6 +625,13 @@ override fun onResume() {
          super.onResume()
          AppLog.d(TAG, "onResume, destroyed=$destroyed")
          lastFrameNs = 0L
+         val selectedCharacterId = PlayerCharacterAssets.selectedId(
+             this,
+             PlayerProfileManager.myProfile?.cityCharacterId
+         )
+         if (playerRoot != null && selectedCharacterId != currentPlayerCharacterId) {
+             placePlayer()
+         }
          Choreographer.getInstance().postFrameCallback(frameCb)
          if (osmDownloadFailed && !osmLoading && !osmLoaded) {
              AppLog.d(TAG, "onResume: retrying OSM download after previous failure")
@@ -1449,6 +1461,7 @@ override fun onPause() {
     }
 
     private fun clearCityNodes() {
+        clearPlayerVisual()
         // Remove all child nodes except camera and light
         val toRemove = sceneView.childNodes.filter {
             it != cameraNode && it.javaClass.simpleName != "LightNode"
@@ -1459,7 +1472,23 @@ override fun onPause() {
         buildingAABBs.clear()
         windowMaterials.clear()
         roadCenters.clear()
+    }
+
+    private fun clearPlayerVisual() {
+        playerModelNode?.let { model ->
+            playerRoot?.removeChildNode(model)
+            model.destroy()
+        }
+        playerModelNode = null
+        playerRoot?.let(sceneView::removeChildNode)
         playerRoot = null
+        playerBody = null
+        playerHead = null
+        playerLegL = null
+        playerLegR = null
+        playerArmL = null
+        playerArmR = null
+        currentPlayerCharacterId = null
     }
 
     private var rebuildJob: kotlinx.coroutines.Job? = null
@@ -1531,7 +1560,6 @@ override fun onPause() {
                         }
                         buildingAABBs.clear()
                         windowMaterials.clear()
-                        playerRoot = null
                         AppLog.d(TAG, "Old nodes cleared after Phase 1 (deferred, removed ${oldNodes.size} nodes)")
                         // Re-place player and sync camera after clearing
                         try { placePlayer() } catch (e: Exception) { AppLog.e(TAG, "placePlayer after deferred clear failed", e) }
@@ -1884,7 +1912,13 @@ override fun onPause() {
 
     private fun placePlayer() {
         AppLog.d(TAG, "placePlayer: creating player node at (0, 0, 0)")
+        clearPlayerVisual()
         val root = Node(engine).apply { position = Position(0f, 0f, 0f) }
+        val fallbackNodes = mutableListOf<Node>()
+        fun addFallback(node: Node) {
+            fallbackNodes += node
+            root.addChildNode(node)
+        }
 
         val skinMat = ml.createColorInstance(color = avatarConfig.skinColor)
         val shirtMat = ml.createColorInstance(color = avatarConfig.shirtColor)
@@ -1896,52 +1930,82 @@ override fun onPause() {
         playerBody = CubeNode(engine, Size(0.35f, 0.4f, 0.2f), materialInstance = shirtMat).apply {
             position = Position(0f, 0.55f, 0f)
         }
-        root.addChildNode(playerBody!!)
+        addFallback(playerBody!!)
 
         // Testa
         playerHead = SphereNode(engine, 0.17f, materialInstance = skinMat).apply {
             position = Position(0f, 0.95f, 0f)
         }
-        root.addChildNode(playerHead!!)
+        addFallback(playerHead!!)
 
         // Capelli (sopra la testa)
         val hairNode = CubeNode(engine, Size(0.32f, 0.08f, 0.22f), materialInstance = hairMat).apply {
             position = Position(0f, 1.12f, 0f)
         }
-        root.addChildNode(hairNode)
+        addFallback(hairNode)
 
         // Braccia
         playerArmL = CubeNode(engine, Size(0.1f, 0.35f, 0.1f), materialInstance = skinMat).apply {
             position = Position(-0.28f, 0.52f, 0f)
         }
-        root.addChildNode(playerArmL!!)
+        addFallback(playerArmL!!)
         playerArmR = CubeNode(engine, Size(0.1f, 0.35f, 0.1f), materialInstance = skinMat).apply {
             position = Position(0.28f, 0.52f, 0f)
         }
-        root.addChildNode(playerArmR!!)
+        addFallback(playerArmR!!)
 
         // Gambe
         playerLegL = CubeNode(engine, Size(0.12f, 0.35f, 0.12f), materialInstance = pantsMat).apply {
             position = Position(-0.1f, 0.18f, 0f)
         }
-        root.addChildNode(playerLegL!!)
+        addFallback(playerLegL!!)
         playerLegR = CubeNode(engine, Size(0.12f, 0.35f, 0.12f), materialInstance = pantsMat).apply {
             position = Position(0.1f, 0.18f, 0f)
         }
-        root.addChildNode(playerLegR!!)
+        addFallback(playerLegR!!)
 
         // Scarpe
         val shoeL = CubeNode(engine, Size(0.14f, 0.06f, 0.18f), materialInstance = shoeMat).apply {
             position = Position(-0.1f, 0.0f, 0.02f)
         }
-        root.addChildNode(shoeL)
+        addFallback(shoeL)
         val shoeR = CubeNode(engine, Size(0.14f, 0.06f, 0.18f), materialInstance = shoeMat).apply {
             position = Position(0.1f, 0.0f, 0.02f)
         }
-        root.addChildNode(shoeR)
+        addFallback(shoeR)
 
         playerRoot = root
         sceneView.addChildNode(root)
+        val characterId = PlayerCharacterAssets.selectedId(
+            this,
+            PlayerProfileManager.myProfile?.cityCharacterId
+        )
+        currentPlayerCharacterId = characterId
+        sceneView.modelLoader.loadModelInstanceAsync(
+            fileLocation = PlayerCharacterAssets.modelPath(characterId),
+            onResult = { instance ->
+                if (instance == null) {
+                    AppLog.e(TAG, "Failed to load player model: ${PlayerCharacterAssets.modelPath(characterId)}")
+                } else if (!destroyed) {
+                    runOnUiThread {
+                        if (destroyed || playerRoot !== root) {
+                            ModelNode(instance).destroy()
+                            return@runOnUiThread
+                        }
+                        val modelNode = ModelNode(instance).apply {
+                            val scale = PlayerCharacterAssets.cityScale(characterId)
+                            this.scale = Position(scale, scale, scale)
+                        }
+                        fallbackNodes.forEach { node ->
+                            root.removeChildNode(node)
+                            node.destroy()
+                        }
+                        root.addChildNode(modelNode)
+                        playerModelNode = modelNode
+                    }
+                }
+            }
+        )
     }
 
     private fun findNearestNpc(): NpcData? {
@@ -2157,6 +2221,11 @@ override fun onPause() {
         rebuildJob?.cancel()
         rebuildJob = null
         currentSkybox = null
+        try {
+            clearPlayerVisual()
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Player model cleanup failed", e)
+        }
         
         // Explicitly destroy Filament engine to free handle arena
         try {

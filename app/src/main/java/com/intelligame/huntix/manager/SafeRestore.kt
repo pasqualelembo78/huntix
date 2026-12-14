@@ -55,8 +55,8 @@ internal fun SafeManager.attemptAutoSafeRestore() {
                              }
                          }
                      }
-                     IndoorArSync.onApiKeyMissing = {
-                         android.util.Log.w("SafeManager", "ARCore API Key mancante - piazzamento manuale")
+                     IndoorArSync.onCloudAnchorUnavailable = {
+                         android.util.Log.w("SafeManager", "Cloud Anchor non disponibile - piazzamento manuale")
                          activity.runOnUiThread {
                              binding.tvInstruction.text = "Piazza la cassaforte NELLO STESSO PUNTO dell'host"
                              showSafeTypePicker()
