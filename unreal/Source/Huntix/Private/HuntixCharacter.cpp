@@ -437,32 +437,19 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			const FRotator CamRot = Camera->GetComponentRotation();
 			const float CamDYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(CamRot.Yaw, Ctrl.Yaw));
 			const float CamDPitch = FMath::Abs(FMath::FindDeltaAngleDegrees(CamRot.Pitch, Ctrl.Pitch));
-			if (CamDYaw > 5.f || CamDPitch > 5.f)
-			{
-				// Correggi solo senza input di sguardo nello stesso frame:
-				// durante touch/joystick-look il control rotation cambia subito,
-				// mentre lo SpringArm puo' aggiornarsi con ordine diverso; forzare
-				// qui causava log/snap ripetuti (falso disallineamento) in camminata.
-				// La causa originale (capsula che trascina il boom con
-				// bOrientRotationToMovement) e' disattivata in 3a persona.
-				if (!bLookInputFrame)
-				{
-					if (CameraBoom != nullptr)
-					{
-						CameraBoom->SetWorldRotation(Ctrl);
-					}
-					Camera->SetWorldRotation(Ctrl);
-				}
-			}
 			const double NowS = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : 0.0;
-			if (!bLookInputFrame && (CamDYaw > 5.f || CamDPitch > 5.f) && (NowS - CameraDesyncLogTime) > 1.0)
+			if ((CamDYaw > 5.f || CamDPitch > 5.f) && (NowS - CameraDesyncLogTime) > 1.0)
 			{
 				CameraDesyncLogTime = NowS;
 				FHuntixAndroidBridge::Diag(FString::Printf(
-					TEXT("[Camera] CAMERA-DISALLINEATO dyaw=%.1f dpitch=%.1f cam=%.1f,%.1f ctrl=%.1f,%.1f"),
+					TEXT("[Camera] CAMERA-DISALLINEATO dyaw=%.1f dpitch=%.1f cam=%.1f,%.1f ctrl=%.1f,%.1f look=%d"),
 					CamDYaw, CamDPitch, CamRot.Pitch, CamRot.Yaw,
-					Ctrl.Pitch, Ctrl.Yaw));
+					Ctrl.Pitch, Ctrl.Yaw, bLookInputFrame ? 1 : 0));
 			}
+			// Niente correzione forzata: lo SpringArm segue gia' il control rotation
+			// (bUsePawnControlRotation=true, orient-to-movement disattivato in 3a persona).
+			// La vecchia correzione forzava snap-back visibili ("torna indietro") quando
+			// c'era disallineamento transitorio da ordine tick/input.
 		}
 	}
 
