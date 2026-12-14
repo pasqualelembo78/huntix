@@ -450,6 +450,46 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	// Campione sincronizzato dei quattro valori per diagnosticare cambi di
+	// direzione senza modificare input, velocita' o rotazione del personaggio.
+	MoveTraceCooldown -= DeltaSeconds;
+	if (bThirdPerson && MoveTraceCooldown <= 0.f)
+	{
+		const FVector Velocity = Move ? Move->Velocity : FVector::ZeroVector;
+		const float Speed2D = FVector(Velocity.X, Velocity.Y, 0.f).Size();
+		const bool bHasInput = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
+			|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
+		if (bHasInput || Speed2D > 10.f)
+		{
+			MoveTraceCooldown = 0.15f;
+			const FRotator ControlRotation = GetController()
+				? GetController()->GetControlRotation() : GetActorRotation();
+			const FRotator ControlYaw(0.f, ControlRotation.Yaw, 0.f);
+			FVector InputDirection =
+				FRotationMatrix(ControlYaw).GetUnitAxis(EAxis::X) * LastMoveForward
+				+ FRotationMatrix(ControlYaw).GetUnitAxis(EAxis::Y) * LastMoveRight;
+			const float InputMagnitude = InputDirection.Size();
+			const float InputYaw = InputMagnitude > 0.05f
+				? InputDirection.Rotation().Yaw : GetActorRotation().Yaw;
+			const float VelocityYaw = Speed2D > 1.f
+				? Velocity.Rotation().Yaw : GetActorRotation().Yaw;
+			const float Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[MoveTrace] t=%.2f input=(fwd=%.2f,right=%.2f) inputYaw=%.1f "
+					"vel=(%.1f,%.1f) speed=%.1f velYaw=%.1f actorYaw=%.1f ctrlYaw=%.1f "
+					"inputVelDelta=%.1f velActorDelta=%.1f"),
+				Time, LastMoveForward, LastMoveRight, InputYaw,
+				Velocity.X, Velocity.Y, Speed2D, VelocityYaw,
+				GetActorRotation().Yaw, ControlRotation.Yaw,
+				FMath::FindDeltaAngleDegrees(InputYaw, VelocityYaw),
+				FMath::FindDeltaAngleDegrees(VelocityYaw, GetActorRotation().Yaw)));
+		}
+		else
+		{
+			MoveTraceCooldown = 0.f;
+		}
+	}
+
 	// Diagnostica periodica: input -> acceleration -> velocity -> posizione.
 	MoveDiagCooldown -= DeltaSeconds;
 	if (MoveDiagCooldown <= 0.f)

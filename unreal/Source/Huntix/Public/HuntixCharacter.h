@@ -315,6 +315,7 @@ private:
 	float VerticalVelocity = 0.f;
 	float GroundLogCooldown = 5.f;
 	float MoveDiagCooldown = 2.f;
+	float MoveTraceCooldown = 0.f;
 	float LastMoveForward = 0.f;
 	float LastMoveRight = 0.f;
 	float LastLoggedMoveForward = 0.f;
