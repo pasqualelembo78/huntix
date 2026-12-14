@@ -269,7 +269,9 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 {
 	// In marcia il corpo segue la direzione effettiva di spostamento, evitando
 	// che la camera ruoti prima del pawn e faccia apparire la locomozione al
-	// contrario. Da fermo segue invece lo yaw della camera.
+	// contrario. Quando riparte da fermo usa subito l'input reale: passare
+	// dalla velocita' residua al controllo quando la velocita' supera 10 cm/s
+	// faceva scattare il pawn di 90 gradi o invertire la locomozione.
 	if (bThirdPerson)
 	{
 		if (IsSeatedOrSleeping() || bInteractionLocked)
@@ -279,9 +281,28 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 
 		FRotator BodyRotation = GetActorRotation();
 		const FVector Velocity2D = FVector(GetVelocity().X, GetVelocity().Y, 0.f);
-		const float TargetYaw = Velocity2D.SizeSquared() > FMath::Square(10.f)
-			? Velocity2D.Rotation().Yaw
-			: NewControlRotation.Yaw;
+		const float MoveInputMagnitude =
+			FMath::Sqrt(FMath::Square(LastMoveForward) + FMath::Square(LastMoveRight));
+		float TargetYaw = NewControlRotation.Yaw;
+
+		if (MoveInputMagnitude > 0.05f)
+		{
+			const FRotator ControlYaw(0.f, NewControlRotation.Yaw, 0.f);
+			FVector InputDirection =
+				FRotationMatrix(ControlYaw).GetUnitAxis(EAxis::X) * LastMoveForward
+				+ FRotationMatrix(ControlYaw).GetUnitAxis(EAxis::Y) * LastMoveRight;
+			if (!InputDirection.IsNearlyZero())
+			{
+				TargetYaw = InputDirection.Rotation().Yaw;
+			}
+		}
+		else if (Velocity2D.SizeSquared() > FMath::Square(1.f))
+		{
+			// Dopo il rilascio del joystick continua a seguire l'inerzia residua,
+			// ma senza il salto causato dalla soglia dei 10 cm/s.
+			TargetYaw = Velocity2D.Rotation().Yaw;
+		}
+
 		BodyRotation.Yaw = FMath::FixedTurn(
 			BodyRotation.Yaw, TargetYaw, 540.f * FMath::Max(0.f, DeltaTime));
 		SetActorRotation(BodyRotation);
@@ -2158,14 +2179,13 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	Fwd.Normalize();
 
 	const float SurfaceZ = SeatIA ? SeatIA->GetSurfaceSpot().Z : (SeatLoc.Z + 45.f);
-	// Ancora iniziale; a fine clip la posizione viene corretta usando le anche
-	// effettive della posa retargettata.
+	// Ancora finale sopra la superficie reale della sedia. A fine clip la quota
+	// viene comunque verificata usando le anche della posa retargettata.
 	FVector Anchor = SeatLoc;
 	Anchor.Z = SurfaceZ + 39.f;
 
-	// Partenza: stessa quota dell'ancora seduta; la posa statica non anima
-	// l'abbassamento, quindi la capsula viene portata direttamente all'ancora.
-	// Ci si avvicina solo in XY/rotazione verso il centro seduta.
+	// Partenza fluida davanti al centro della seduta. Si evita sia il teletrasporto
+	// immediato sia una transizione lunga che lascia il corpo sospeso o per terra.
 	FVector StandPos = Anchor - Fwd * 22.f; // leggermente davanti al centro seduta
 	StandPos.Z = Anchor.Z;
 	SitExitZ = GetActorLocation().Z;
@@ -2194,7 +2214,7 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	SitTransitionStart = StandPos;
 	SitTransitionEnd = Anchor;
 	SitTransitionElapsed = 0.f;
-	SitTransitionDuration = 2.2f; // default, aggiornata dalla durata clip
+	SitTransitionDuration = 0.65f;
 
 	if (Needs) Needs->ModifyNeed(TEXT("energy"), 1.f);
 
@@ -2212,7 +2232,7 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 		const float REnd = Spec.EndTime < 0.f ? FMath::Max(0.f, ClipLen - 0.001f)
 			: FMath::Clamp(Spec.EndTime, 0.f, FMath::Max(0.f, ClipLen - 0.001f));
 		const float Rate = FMath::Max(0.05f, FMath::Abs(Spec.PlayRate));
-		SitTransitionDuration = FMath::Max(0.1f, (REnd - RStart) / Rate);
+		SitTransitionDuration = FMath::Clamp((REnd - RStart) / Rate, 0.45f, 0.90f);
 
 		bool bSitPoseStarted = false;
 		if (InteractionAnim)
