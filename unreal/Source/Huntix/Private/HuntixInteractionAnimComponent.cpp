@@ -103,12 +103,9 @@ namespace HuntixAnimCatalog
 			break;
 
 		case EHuntixInteractableKind::Seat:
-			// SitDownChair retargettata produce una posa articolare deformata
-			// su Remy (ginocchia invertite/braccia aperte). Usiamo la posa seduta
-			// slouched gia' presente e gia' usata per l'interazione TV.
-			// Il primo tratto viene trattenuto come posa stabile; niente blend
-			// inventati o riproduzione inversa della clip difettosa.
-			if (A == TEXT("sit")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitIdleSlouched"), 0.f, 0.05f, 1.0f,
+			// Posa seduta Mixamo (senza skin) importata sullo scheletro Remy.
+			// Riprodotta e tenuta in hold: evita la vecchia clip retargettata deformata.
+			if (A == TEXT("sit")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitIdle_Mixamo"), 0.f, -1.f, 1.0f,
 				false, true, false, true);
 			break;
 
@@ -172,7 +169,7 @@ namespace HuntixAnimCatalog
 		case EHuntixInteractableKind::TV:
 			if (A == TEXT("tv_watch"))
 			{
-				return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitIdleSlouched"), 0.f, -1.f, 1.0f,
+				return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitIdle_Mixamo"), 0.f, -1.f, 1.0f,
 					true, false, false, true);
 			}
 			if (A == TEXT("tv_on") || A == TEXT("tv_off") || A == TEXT("tv_channel") || A == TEXT("tv_volume"))

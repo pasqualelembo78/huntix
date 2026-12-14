@@ -248,6 +248,12 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> JumpAnim;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> TurnLeftAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> TurnRightAnim;
+
 private:
 	void ApplyCameraMode();
 	/** Diagnostica camera: control rotation, rotazione boom/camera, braccio. */
@@ -290,6 +296,7 @@ private:
 
 	bool bThirdPerson = false;
 	uint8 CurrentAnimState = 255;
+	float TurnAnimYawRate = 0.f;
 	bool bLoggedMoveInput = false;
 	bool bMovementAuditLogged = false;
 	bool bGrounded = false;

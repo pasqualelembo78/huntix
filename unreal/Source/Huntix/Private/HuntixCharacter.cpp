@@ -100,10 +100,14 @@ AHuntixCharacter::AHuntixCharacter()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Walk_mixamo_com.Walk_mixamo_com"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> RunObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Run_mixamo_com.Run_mixamo_com"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> JumpObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com.Jump_mixamo_com"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnLeftObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnLeft90_Mixamo.TurnLeft90_Mixamo"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnRightObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnRight90_Mixamo.TurnRight90_Mixamo"));
 	if (IdleObj.Succeeded()) IdleAnim = IdleObj.Object;
 	if (WalkObj.Succeeded()) WalkAnim = WalkObj.Object;
 	if (RunObj.Succeeded()) RunAnim = RunObj.Object;
 	if (JumpObj.Succeeded()) JumpAnim = JumpObj.Object;
+	if (TurnLeftObj.Succeeded()) TurnLeftAnim = TurnLeftObj.Object;
+	if (TurnRightObj.Succeeded()) TurnRightAnim = TurnRightObj.Object;
 }
 
 void AHuntixCharacter::BeginPlay()
@@ -274,7 +278,15 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 		}
 
 		FRotator BodyRotation = GetActorRotation();
-		BodyRotation.Yaw = NewControlRotation.Yaw;
+		const float Speed2D = GetVelocity().Size2D();
+		if (Speed2D < 10.f)
+		{
+			BodyRotation.Yaw = FMath::FInterpTo(BodyRotation.Yaw, NewControlRotation.Yaw, DeltaTime, 6.0f);
+		}
+		else
+		{
+			BodyRotation.Yaw = NewControlRotation.Yaw;
+		}
 		SetActorRotation(BodyRotation);
 		return;
 	}
@@ -392,6 +404,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		}
 		const float DYaw = FMath::FindDeltaAngleDegrees(LastCtrlYaw, Ctrl.Yaw);
 		const float DPitch = FMath::Abs(FMath::FindDeltaAngleDegrees(LastCtrlPitch, Ctrl.Pitch));
+		TurnAnimYawRate = (DeltaSeconds > 0.001f) ? (DYaw / DeltaSeconds) : 0.f;
 		if (!bLookInputThisFrame && (FMath::Abs(DYaw) > 0.5f || FMath::Abs(DPitch) > 0.5f))
 		{
 			FHuntixAndroidBridge::Diag(FString::Printf(
@@ -1251,13 +1264,27 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	}
 	else
 	{
-		Desired = 0;
-		DesiredAnim = IdleAnim;
+		const float YawRate = TurnAnimYawRate;
+		if (YawRate > 45.f && TurnRightAnim)
+		{
+			Desired = 4;
+			DesiredAnim = TurnRightAnim;
+		}
+		else if (YawRate < -45.f && TurnLeftAnim)
+		{
+			Desired = 5;
+			DesiredAnim = TurnLeftAnim;
+		}
+		else
+		{
+			Desired = 0;
+			DesiredAnim = IdleAnim;
+		}
 	}
 
 	if (Desired == CurrentAnimState || !DesiredAnim) return;
 	CurrentAnimState = Desired;
-	MeshComp->PlayAnimation(DesiredAnim, true);
+	MeshComp->PlayAnimation(DesiredAnim, Desired == 4 || Desired == 5 ? false : true);
 }
 
 void AHuntixCharacter::UpdateInteractionFocus()
