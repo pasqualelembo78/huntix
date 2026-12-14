@@ -100,10 +100,14 @@ AHuntixCharacter::AHuntixCharacter()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Walk_mixamo_com.Walk_mixamo_com"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> RunObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Run_mixamo_com.Run_mixamo_com"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> JumpObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com.Jump_mixamo_com"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnLeftObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnLeft90_Mixamo.TurnLeft90_Mixamo"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnRightObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnRight90_Mixamo.TurnRight90_Mixamo"));
 	if (IdleObj.Succeeded()) IdleAnim = IdleObj.Object;
 	if (WalkObj.Succeeded()) WalkAnim = WalkObj.Object;
 	if (RunObj.Succeeded()) RunAnim = RunObj.Object;
 	if (JumpObj.Succeeded()) JumpAnim = JumpObj.Object;
+	if (TurnLeftObj.Succeeded()) TurnLeftAnim = TurnLeftObj.Object;
+	if (TurnRightObj.Succeeded()) TurnRightAnim = TurnRightObj.Object;
 }
 
 void AHuntixCharacter::BeginPlay()
@@ -263,9 +267,9 @@ void AHuntixCharacter::BeginPlay()
 
 void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
 {
-	// In terza persona la capsula segue lo yaw del controller con la stessa
-	// interpolazione sia da fermo sia in movimento: lo snap in movimento e le
-	// clip turn in-place basate sul delta camera causavano rotazioni innaturali.
+	// In marcia il corpo segue la direzione effettiva di spostamento, evitando
+	// che la camera ruoti prima del pawn e faccia apparire la locomozione al
+	// contrario. Da fermo segue invece lo yaw della camera.
 	if (bThirdPerson)
 	{
 		if (IsSeatedOrSleeping() || bInteractionLocked)
@@ -274,9 +278,12 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 		}
 
 		FRotator BodyRotation = GetActorRotation();
-		const float YawDelta = FMath::FindDeltaAngleDegrees(
-			BodyRotation.Yaw, NewControlRotation.Yaw);
-		BodyRotation.Yaw += FMath::FInterpTo(0.f, YawDelta, DeltaTime, 8.0f);
+		const FVector Velocity2D = FVector(GetVelocity().X, GetVelocity().Y, 0.f);
+		const float TargetYaw = Velocity2D.SizeSquared() > FMath::Square(10.f)
+			? Velocity2D.Rotation().Yaw
+			: NewControlRotation.Yaw;
+		BodyRotation.Yaw = FMath::FixedTurn(
+			BodyRotation.Yaw, TargetYaw, 540.f * FMath::Max(0.f, DeltaTime));
 		SetActorRotation(BodyRotation);
 		return;
 	}
@@ -394,6 +401,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		}
 		const float DYaw = FMath::FindDeltaAngleDegrees(LastCtrlYaw, Ctrl.Yaw);
 		const float DPitch = FMath::Abs(FMath::FindDeltaAngleDegrees(LastCtrlPitch, Ctrl.Pitch));
+		TurnAnimYawRate = (DeltaSeconds > 0.001f) ? (DYaw / DeltaSeconds) : 0.f;
 		if (!bLookInputThisFrame && (FMath::Abs(DYaw) > 0.5f || FMath::Abs(DPitch) > 0.5f))
 		{
 			FHuntixAndroidBridge::Diag(FString::Printf(
@@ -1240,14 +1248,37 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	}
 	else
 	{
-		Desired = 0;
-		DesiredAnim = IdleAnim;
+		const bool bTurningRight = TurnAnimYawRate > 60.f;
+		const bool bTurningLeft = TurnAnimYawRate < -60.f;
+		if (CurrentAnimState == 4 || CurrentAnimState == 5)
+		{
+			// Una svolta è un gesto one-shot: non interromperlo quando il mouse
+			// si ferma o quando il delta scende sotto la soglia.
+			if (MeshComp->IsPlaying()) return;
+			CurrentAnimState = 255;
+		}
+		if (bTurningRight && TurnRightAnim)
+		{
+			Desired = 4;
+			DesiredAnim = TurnRightAnim;
+		}
+		else if (bTurningLeft && TurnLeftAnim)
+		{
+			Desired = 5;
+			DesiredAnim = TurnLeftAnim;
+		}
+		else
+		{
+			Desired = 0;
+			DesiredAnim = IdleAnim;
+		}
 	}
 
+	const bool bTurnState = Desired == 4 || Desired == 5;
 	const bool bSameState = (Desired == CurrentAnimState);
-	if (bSameState || !DesiredAnim) return;
+	if ((bSameState && !(bTurnState && !MeshComp->IsPlaying())) || !DesiredAnim) return;
 	CurrentAnimState = Desired;
-	MeshComp->PlayAnimation(DesiredAnim, true);
+	MeshComp->PlayAnimation(DesiredAnim, !bTurnState);
 }
 
 void AHuntixCharacter::UpdateInteractionFocus()
