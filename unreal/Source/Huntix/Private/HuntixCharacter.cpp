@@ -1265,12 +1265,25 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	else
 	{
 		const float YawRate = TurnAnimYawRate;
-		if (YawRate > 45.f && TurnRightAnim)
+		const bool bTurningRight = YawRate > 90.f;
+		const bool bTurningLeft = YawRate < -90.f;
+		// Isteresi: evita flip-flop tra left/right/idle che faceva ripartire la clip.
+		if (CurrentAnimState == 4)
+		{
+			if (YawRate > 25.f && TurnRightAnim) { Desired = 4; DesiredAnim = TurnRightAnim; }
+			else { Desired = 0; DesiredAnim = IdleAnim; }
+		}
+		else if (CurrentAnimState == 5)
+		{
+			if (YawRate < -25.f && TurnLeftAnim) { Desired = 5; DesiredAnim = TurnLeftAnim; }
+			else { Desired = 0; DesiredAnim = IdleAnim; }
+		}
+		else if (bTurningRight && TurnRightAnim)
 		{
 			Desired = 4;
 			DesiredAnim = TurnRightAnim;
 		}
-		else if (YawRate < -45.f && TurnLeftAnim)
+		else if (bTurningLeft && TurnLeftAnim)
 		{
 			Desired = 5;
 			DesiredAnim = TurnLeftAnim;
@@ -1282,9 +1295,11 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 		}
 	}
 
-	if (Desired == CurrentAnimState || !DesiredAnim) return;
+	const bool bTurnState = (Desired == 4 || Desired == 5);
+	const bool bSameState = (Desired == CurrentAnimState);
+	if ((bSameState && !(bTurnState && !MeshComp->IsPlaying())) || !DesiredAnim) return;
 	CurrentAnimState = Desired;
-	MeshComp->PlayAnimation(DesiredAnim, Desired == 4 || Desired == 5 ? false : true);
+	MeshComp->PlayAnimation(DesiredAnim, bTurnState ? false : true);
 }
 
 void AHuntixCharacter::UpdateInteractionFocus()
