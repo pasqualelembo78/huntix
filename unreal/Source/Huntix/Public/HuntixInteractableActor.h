@@ -8,6 +8,7 @@
 class UStaticMeshComponent;
 class USceneComponent;
 class UPointLightComponent;
+class UBoxComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 
@@ -136,6 +137,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> BodyMesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Hinge;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> MovingMesh;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> WindowCollision;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> LampLight;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyMID;

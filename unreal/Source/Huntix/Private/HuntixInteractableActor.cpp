@@ -6,6 +6,7 @@
 #include "HuntixInteractionAnimComponent.h"
 #include "HuntixInteractionSubsystem.h"
 #include "Animation/AnimSequence.h"
+#include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
@@ -68,6 +69,16 @@ AHuntixInteractableActor::AHuntixInteractableActor()
 	MovingMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	MovingMesh->SetGenerateOverlapEvents(false);
 	MovingMesh->SetCanEverAffectNavigation(false);
+
+	WindowCollision = CreateDefaultSubobject<UBoxComponent>(TEXT("WindowCollision"));
+	WindowCollision->SetupAttachment(Root);
+	WindowCollision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WindowCollision->SetCollisionResponseToAllChannels(ECR_Ignore);
+	WindowCollision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	WindowCollision->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	WindowCollision->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
+	WindowCollision->SetGenerateOverlapEvents(false);
+	WindowCollision->SetCanEverAffectNavigation(false);
 
 	LampLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("LampLight"));
 	LampLight->SetupAttachment(Root);
@@ -308,6 +319,19 @@ void AHuntixInteractableActor::ConfigureVisual(UStaticMesh* InBodyMesh, const FV
 		{
 			BodyMID = MID;
 		}
+		if (Kind == EHuntixInteractableKind::Window && WindowCollision)
+		{
+			const FBox Bounds = InBodyMesh->GetBoundingBox();
+			const FVector MeshScale = BodyMesh->GetRelativeScale3D();
+			const FVector AbsScale(
+				FMath::Abs(MeshScale.X), FMath::Abs(MeshScale.Y), FMath::Abs(MeshScale.Z));
+			WindowCollision->SetRelativeLocation(Bounds.GetCenter() * MeshScale);
+			WindowCollision->SetBoxExtent(Bounds.GetExtent() * AbsScale);
+			WindowCollision->SetCollisionObjectType(ECC_WorldDynamic);
+			WindowCollision->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+			WindowCollision->SetCollisionResponseToChannel(
+				ECC_Pawn, bOpen ? ECR_Ignore : ECR_Block);
+		}
 	}
 	else
 	{
@@ -350,6 +374,7 @@ void AHuntixInteractableActor::ConfigureVisual(UStaticMesh* InBodyMesh, const FV
 		const ECollisionResponse Response = bOpen ? ECR_Ignore : ECR_Block;
 		if (BodyMesh) BodyMesh->SetCollisionResponseToChannel(ECC_Pawn, Response);
 		if (MovingMesh) MovingMesh->SetCollisionResponseToChannel(ECC_Pawn, Response);
+		if (WindowCollision) WindowCollision->SetCollisionResponseToChannel(ECC_Pawn, Response);
 	}
 
 	if (bCreateLight)
@@ -394,6 +419,18 @@ UMaterialInstanceDynamic* AHuntixInteractableActor::MakeTint(UObject* Outer, USt
 
 void AHuntixInteractableActor::ApplyOpenAnimation()
 {
+	if (Kind == EHuntixInteractableKind::Window)
+	{
+		// The generated window mesh contains the whole wall section, not a
+		// separate sash. Hide that section once open; WindowCollision supplies
+		// the closed-state blocker and remains traceable for interaction.
+		if (BodyMesh)
+		{
+			BodyMesh->SetVisibility(OpenAlpha < 0.5f);
+		}
+		return;
+	}
+
 	if (SlideDistance > 0.f)
 	{
 		Hinge->SetRelativeLocation(SlideAxis.GetSafeNormal() * SlideDistance * OpenAlpha);
@@ -442,6 +479,7 @@ void AHuntixInteractableActor::SetOpen(bool bNewOpen)
 		const ECollisionResponse Response = bOpen ? ECR_Ignore : ECR_Block;
 		if (BodyMesh) BodyMesh->SetCollisionResponseToChannel(ECC_Pawn, Response);
 		if (MovingMesh) MovingMesh->SetCollisionResponseToChannel(ECC_Pawn, Response);
+		if (WindowCollision) WindowCollision->SetCollisionResponseToChannel(ECC_Pawn, Response);
 	}
 }
 

@@ -69,7 +69,7 @@ object AppLog {
 
     private val focusedUnrealPrefixes = listOf(
         "[MoveTrace]", "[Input]", "[Camera]", "[Character]", "[Floor]",
-        "[AnimTrace]",
+        "[AnimTrace]", "[InteractTrace]", "[SitTrace]",
         "[Module]", "[GameMode] BeginPlay", "[Joy] creazione joystick",
         "[Joy] TOUCH_START", "[Joy] TOUCH_END", "[Touch] begin", "[Touch] end"
     )

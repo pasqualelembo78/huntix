@@ -675,6 +675,10 @@ AHuntixInteractableActor* AHuntixStarterHouse::SpawnFurnitureActor(EHuntixHouseK
 	const bool bStructural = Id.StartsWith(TEXT("h_muro_")) || Id.StartsWith(TEXT("h_finestra_"))
 		|| Actor->Kind == EHuntixInteractableKind::Window || Actor->Kind == EHuntixInteractableKind::Door;
 	Actor->bAdjustable = !bStructural;
+	if (Actor->Kind == EHuntixInteractableKind::Window)
+	{
+		Actor->bBlockPawnWhenClosed = true;
+	}
 	if (Actor->Kind == EHuntixInteractableKind::Seat)
 	{
 		// Lo sgabello del bancone e' piu' alto di una sedia normale.
@@ -1353,9 +1357,14 @@ void AHuntixStarterHouse::BuildWallLine(bool bAlongX, float Fixed, float From, f
 		const bool bWindow = bWindows && Head < 240.f;
 		if (bWindow)
 		{
-			if (WinMesh != nullptr) WinXf.Add(Xf((A + B) * 0.5f, B - A, VL_H, 0.f));
-			// Finestra: collisione piena, non e' un passaggio.
-			AddWallBox(A, B, BaseZ, BaseZ + VL_H);
+			if (WinMesh != nullptr)
+			{
+				WinXf.Add(Xf((A + B) * 0.5f, B - A, VL_H, 0.f));
+			}
+			else
+			{
+				AddWallBox(A, B, BaseZ, BaseZ + VL_H);
+			}
 		}
 		else
 		{

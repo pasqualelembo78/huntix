@@ -358,7 +358,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			? FMath::Clamp(SitTransitionElapsed / SitTransitionDuration, 0.f, 1.f) : 1.f;
 		const float Smooth = Alpha * Alpha * (3.f - 2.f * Alpha); // smoothstep
 		SetActorLocation(FMath::Lerp(SitTransitionStart, SitTransitionEnd, Smooth),
-			false, nullptr, ETeleportType::TeleportPhysics);
+			true, nullptr, ETeleportType::None);
 		if (Alpha >= 1.f)
 		{
 			bSitTransitionActive = false;
@@ -2184,11 +2184,10 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	FVector Anchor = SeatLoc;
 	Anchor.Z = SurfaceZ + 39.f;
 
-	// Partenza fluida davanti al centro della seduta. Si evita sia il teletrasporto
-	// immediato sia una transizione lunga che lascia il corpo sospeso o per terra.
-	FVector StandPos = Anchor - Fwd * 22.f; // leggermente davanti al centro seduta
-	StandPos.Z = Anchor.Z;
-	SitExitZ = GetActorLocation().Z;
+	// La capsula parte dalla posizione reale del player e viene portata alla
+	// superficie della seduta con sweep: niente teletrasporto sul bordo sedia.
+	const FVector SitStart = GetActorLocation();
+	SitExitZ = SitStart.Z;
 
 	SeatActor = Seat;
 	if (SeatIA)
@@ -2202,7 +2201,6 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	bLieDownHold = false;
 	VerticalVelocity = 0.f;
 	bGrounded = true;
-	SetActorLocation(StandPos, false, nullptr, ETeleportType::TeleportPhysics);
 	SetActorRotation(Fwd.Rotation());
 	SetInteractionLocked(true);
 	ApplyCameraMode();
@@ -2211,10 +2209,14 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	// Breve allineamento finale alla seduta; la clip difettosa non viene piu' usata.
 	bSitTransitionActive = true;
 	bSitTransitionStandingUp = false;
-	SitTransitionStart = StandPos;
+	SitTransitionStart = SitStart;
 	SitTransitionEnd = Anchor;
 	SitTransitionElapsed = 0.f;
 	SitTransitionDuration = 0.65f;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[SitTrace] seat=%s start=%.0f,%.0f,%.0f target=%.0f,%.0f,%.0f surfaceZ=%.0f"),
+		SeatIA ? *SeatIA->InteractableId : *Seat->GetName(),
+		SitStart.X, SitStart.Y, SitStart.Z, Anchor.X, Anchor.Y, Anchor.Z, SurfaceZ));
 
 	if (Needs) Needs->ModifyNeed(TEXT("energy"), 1.f);
 
@@ -2669,6 +2671,14 @@ bool AHuntixCharacter::PlayInteractionSpec(const FHuntixAnimSpec& Spec, AActor* 
 		Spec.StartTime, Spec.EndTime, Spec.PlayRate,
 		Spec.bLoop ? 1 : 0, Spec.bHoldAtEnd ? 1 : 0,
 		Spec.bReverse ? 1 : 0, bSeated ? 1 : 0));
+	if (const AHuntixInteractableActor* IA = Cast<AHuntixInteractableActor>(Target))
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[InteractTrace] action=%s id=%s kind=%d open=%d actor=%.0f,%.0f,%.0f"),
+			*CurrentInteractionAction, *IA->InteractableId, static_cast<int32>(IA->Kind),
+			IA->bOpen ? 1 : 0, IA->GetActorLocation().X, IA->GetActorLocation().Y,
+			IA->GetActorLocation().Z));
+	}
 	NotifyAnimationEvent(TEXT("start"));
 	return true;
 }
