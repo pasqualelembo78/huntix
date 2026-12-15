@@ -2224,7 +2224,7 @@ override fun onPause() {
         try {
             clearPlayerVisual()
         } catch (e: Exception) {
-            AppLog.w(TAG, "Player model cleanup failed", e)
+            AppLog.e(TAG, "Player model cleanup failed", e)
         }
         
         // Explicitly destroy Filament engine to free handle arena
