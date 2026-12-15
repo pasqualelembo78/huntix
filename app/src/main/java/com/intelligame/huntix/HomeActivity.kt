@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.*
@@ -53,6 +54,8 @@ class HomeActivity : BaseNavActivity() {
     private lateinit var homeSearchPanel: PoiSearchPanel
     private var lastSyncMs = 0L
     private var displayedCharacterId: String? = null
+    private var homeEggIcon: TextView? = null
+    private var homeEggDetails: TextView? = null
 
     override fun activeTab() = "Home"
 
@@ -66,6 +69,7 @@ class HomeActivity : BaseNavActivity() {
             recreate()
             return
         }
+        updateHomeEggShowcase()
         try {
             val now = System.currentTimeMillis()
             if (now - lastSyncMs >= RESUME_SYNC_INTERVAL_MS) {
@@ -191,14 +195,19 @@ class HomeActivity : BaseNavActivity() {
             layoutParams = LinearLayout.LayoutParams(LP_MW, dp(220)).apply { gravity = Gravity.CENTER }
             settings.apply {
                 javaScriptEnabled = true; domStorageEnabled = true
-                allowFileAccess = true; allowContentAccess = true
-                allowFileAccessFromFileURLs = true
-                allowUniversalAccessFromFileURLs = true
+                allowFileAccess = false
+                allowContentAccess = false
             }
             setBackgroundColor(Color.TRANSPARENT)
-            webChromeClient = WebChromeClient()
+            AvatarAssetWebView.configure(this, this@HomeActivity)
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    AppLog.w("HomeAvatar", consoleMessage.message())
+                    return true
+                }
+            }
             loadDataWithBaseURL(
-                "file:///android_asset/",
+                AvatarAssetWebView.BASE_URL,
                 """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <script type="module" src="model-viewer/model-viewer.min.js"></script>
 <style>*{margin:0;padding:0}body{background:transparent;overflow:hidden}
@@ -283,6 +292,7 @@ try {
             layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW).also { it.topMargin = dp(2) }
         })
         root.addView(avatarCard)
+        root.addView(createHomeEggShowcase())
 
         // ═══ 3. LIVE EVENT BANNER ═══
         var bannersShown = 0
@@ -537,12 +547,128 @@ try {
         })
 
         setContentView(scroll)
+        updateHomeEggShowcase()
 
         try {
             if (VipManager.claimDailyVipBonus(this)) {
                 Toast.makeText(this, "\u2B50 VIP Bonus: +200 MVC!", Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) { Sentry.captureException(e) }
+    }
+
+    private fun createHomeEggShowcase(): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#241447"), Color.parseColor("#17102B"))
+            ).apply {
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.parseColor("#A78BFA55"))
+            }
+            layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW).also {
+                it.bottomMargin = dp(12)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showHomeEggPicker() }
+        }
+        val eggIcon = TextView(this).apply {
+            text = "🥚"
+            textSize = 30f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(44), LP_WW)
+        }
+        homeEggIcon = eggIcon
+        card.addView(eggIcon)
+
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LP_WW, 1f).apply {
+                marginStart = dp(10)
+            }
+        }
+        details.addView(TextView(this).apply {
+            text = "UOVO IN MOSTRA"
+            textSize = 10f
+            setTextColor(Color.parseColor("#A78BFA"))
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        val eggDetails = TextView(this).apply {
+            text = "Caricamento inventario…"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            maxLines = 2
+        }
+        homeEggDetails = eggDetails
+        details.addView(eggDetails)
+        card.addView(details)
+
+        card.addView(TextView(this).apply {
+            text = "CAMBIA"
+            textSize = 10f
+            setTextColor(Color.parseColor("#D8B4FE"))
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(8), dp(8), 0, dp(8))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showHomeEggPicker() }
+        })
+        return card
+    }
+
+    private fun updateHomeEggShowcase() {
+        val details = homeEggDetails ?: return
+        val eggs = EggInventoryManager.getInventory(this)
+        val prefs = getSharedPreferences(HOME_EGG_PREFS, MODE_PRIVATE)
+        val savedId = prefs.getString(HOME_EGG_ID, null)
+        val selected = eggs.firstOrNull { it.istanzaId == savedId } ?: eggs.firstOrNull()
+        if (selected == null) {
+            prefs.edit().remove(HOME_EGG_ID).apply()
+            homeEggIcon?.text = "🥚"
+            details.text = "Nessun uovo in inventario · catturane uno"
+            return
+        }
+        if (selected.istanzaId != savedId) {
+            prefs.edit().putString(HOME_EGG_ID, selected.istanzaId).apply()
+        }
+        homeEggIcon?.text = "🥚"
+        val name = selected.fantasyName.ifBlank { selected.rarity.displayName }
+        details.text = "$name · ${selected.rarity.displayName} · Forza ${selected.power}"
+    }
+
+    private fun showHomeEggPicker() {
+        val eggs = EggInventoryManager.getInventory(this)
+        if (eggs.isEmpty()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Nessun uovo da mostrare")
+                .setMessage("Cattura un uovo per esporlo nella Home.")
+                .setPositiveButton("Apri inventario") { _, _ ->
+                    startActivity(Intent(this, EggCollectionActivity::class.java))
+                }
+                .setNegativeButton("Chiudi", null)
+                .show()
+            return
+        }
+        val labels = eggs.map { egg ->
+            "🥚 ${egg.fantasyName.ifBlank { egg.rarity.displayName }} · ${egg.rarity.displayName}"
+        }.toTypedArray()
+        val selectedId = getSharedPreferences(HOME_EGG_PREFS, MODE_PRIVATE)
+            .getString(HOME_EGG_ID, null)
+        val checkedIndex = eggs.indexOfFirst { it.istanzaId == selectedId }.coerceAtLeast(0)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Scegli l'uovo da mostrare")
+            .setSingleChoiceItems(labels, checkedIndex) { dialog, index ->
+                eggs.getOrNull(index)?.let { selected ->
+                    getSharedPreferences(HOME_EGG_PREFS, MODE_PRIVATE)
+                        .edit().putString(HOME_EGG_ID, selected.istanzaId).apply()
+                    updateHomeEggShowcase()
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton("Annulla", null)
+            .show()
     }
 
     // ─── Game Tile (2x2 grid) ────────────────────────────────────
@@ -952,5 +1078,7 @@ try {
         private const val LP_MW = LinearLayout.LayoutParams.MATCH_PARENT
         private const val LP_WW = LinearLayout.LayoutParams.WRAP_CONTENT
         private const val RESUME_SYNC_INTERVAL_MS = 60_000L
+        private const val HOME_EGG_PREFS = "home_egg_showcase"
+        private const val HOME_EGG_ID = "selected_egg_instance_id"
     }
 }

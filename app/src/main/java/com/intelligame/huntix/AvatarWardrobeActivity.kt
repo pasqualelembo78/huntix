@@ -31,14 +31,14 @@ class AvatarWardrobeActivity : BaseNavActivity() {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                allowFileAccess = true
-                allowContentAccess = true
-                allowFileAccessFromFileURLs = true
+                allowFileAccess = false
+                allowContentAccess = false
             }
             setBackgroundColor(Color.TRANSPARENT)
             webChromeClient = WebChromeClient()
+            AvatarAssetWebView.configure(this, this@AvatarWardrobeActivity)
             loadDataWithBaseURL(
-                "file:///android_asset/",
+                AvatarAssetWebView.BASE_URL,
                 """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="module" src="model-viewer/model-viewer.min.js"></script>
 <style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}

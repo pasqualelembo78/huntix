@@ -1336,10 +1336,31 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	}
 
 	const bool bTurnState = Desired == 4 || Desired == 5;
+	float DesiredPlayRate = 1.f;
+	if (Desired == 1)
+	{
+		const float WalkReferenceSpeed = FMath::Max(1.f, FMath::Min(Move->MaxWalkSpeed, 190.f));
+		DesiredPlayRate = FMath::Clamp(Speed2D / WalkReferenceSpeed, 0.5f, 1.25f);
+	}
+	else if (Desired == 2)
+	{
+		const float RunReferenceSpeed = FMath::Max(250.f, Move->MaxFlySpeed);
+		DesiredPlayRate = FMath::Clamp(Speed2D / RunReferenceSpeed, 0.5f, 1.25f);
+	}
+
 	const bool bSameState = (Desired == CurrentAnimState);
-	if ((bSameState && !(bTurnState && !MeshComp->IsPlaying())) || !DesiredAnim) return;
+	if (!DesiredAnim) return;
+	if (bSameState && !(bTurnState && !MeshComp->IsPlaying()))
+	{
+		if (Desired == 1 || Desired == 2)
+		{
+			MeshComp->SetPlayRate(DesiredPlayRate);
+		}
+		return;
+	}
 	CurrentAnimState = Desired;
 	MeshComp->PlayAnimation(DesiredAnim, !bTurnState);
+	MeshComp->SetPlayRate(DesiredPlayRate);
 }
 
 void AHuntixCharacter::UpdateInteractionFocus()

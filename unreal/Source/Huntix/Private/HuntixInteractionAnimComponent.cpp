@@ -334,13 +334,11 @@ bool UHuntixInteractionAnimComponent::PlayRange(UAnimSequence* Sequence, float S
 	Mesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 	if (bLooping)
 	{
-		// Loop solo su clip intere (idle seduto, digitazione, mangiare).
-		RangeStart = 0.f;
-		RangeEnd = ClipLength - 0.001f;
-		Mesh->PlayAnimation(Sequence, true);
-		Mesh->SetPlayRate(PlayRate);
-		Mesh->SetPosition(0.f);
-		Duration = RangeEnd / PlayRate;
+		// I loop ritagliati devono ignorare le code statiche delle clip.
+		Mesh->PlayAnimation(Sequence, false);
+		Mesh->SetPlayRate(bReverse ? -PlayRate : PlayRate);
+		Mesh->SetPosition(bReverse ? RangeEnd : RangeStart);
+		Duration = (RangeEnd - RangeStart) / PlayRate;
 	}
 	else
 	{
@@ -432,10 +430,22 @@ void UHuntixInteractionAnimComponent::TickComponent(float DeltaTime, ELevelTick 
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	if (!bActive || !Mesh || bLooping) return;
+	if (!bActive || !Mesh || !CurrentSequence) return;
 
-	// La durata e' calcolata sull'intervallo ritagliato, non sulla clip intera.
 	Elapsed += DeltaTime * PlayRate;
+	if (bLooping)
+	{
+		if (Elapsed < Duration) return;
+		Elapsed = FMath::Fmod(Elapsed, Duration);
+		const float Position = bReverse
+			? RangeEnd - Elapsed * PlayRate
+			: RangeStart + Elapsed * PlayRate;
+		Mesh->PlayAnimation(CurrentSequence, false);
+		Mesh->SetPlayRate(bReverse ? -PlayRate : PlayRate);
+		ApplyPose(Position);
+		return;
+	}
+
 	if (Elapsed >= Duration)
 	{
 		Finish();
