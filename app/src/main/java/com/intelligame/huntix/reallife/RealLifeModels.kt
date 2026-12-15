@@ -100,7 +100,9 @@ data class Needs(
     @SerializedName("sleep") val sleep: Double = 0.0,
     @SerializedName("hygiene") val hygiene: Double = 0.0,
     @SerializedName("social") val social: Double = 0.0,
-    @SerializedName("fun") val funLevel: Double = 0.0
+    @SerializedName("fun") val funLevel: Double = 0.0,
+    @SerializedName("thirst") val thirst: Double = 60.0,
+    @SerializedName("is_new") val isNew: Boolean = false
 )
 
 // ── Fase B: skill ───────────────────────────────────────────
@@ -115,7 +117,10 @@ data class Skill(
 )
 data class SkillsResponse(
     @SerializedName("user_id") val userId: String = "",
-    @SerializedName("skills") val skills: List<Skill> = emptyList()
+    @SerializedName("skills") val skills: List<Skill> = emptyList(),
+    @SerializedName("work_skills") val workSkills: Map<String, Int> = emptyMap(),
+    @SerializedName("building_requirements")
+    val buildingRequirements: Map<String, BuildingSkillReq> = emptyMap()
 )
 
 // ── Fase B: mappa 2D ────────────────────────────────────────
@@ -156,6 +161,7 @@ data class OrderResponse(
     @SerializedName("status") val status: String = "",
     @SerializedName("order_id") val orderId: Int = 0,
     @SerializedName("cost") val cost: Int = 0,
+    @SerializedName("wait_seconds") val waitSeconds: Int = 120,
     @SerializedName("balance_after") val balanceAfter: Int = 0,
     @SerializedName("error") val error: String? = null,
     @SerializedName("balance") val balance: Int = 0,
@@ -173,7 +179,8 @@ data class OrderItem(
     @SerializedName("status") val status: String = "",
     @SerializedName("total_gain") val totalGain: Map<String, Int> = emptyMap(),
     @SerializedName("created_at") val createdAt: String? = null,
-    @SerializedName("wait_seconds") val waitSeconds: Int = 120
+    @SerializedName("wait_seconds") val waitSeconds: Int = 120,
+    @SerializedName("remaining_seconds") val remainingSeconds: Int = 0
 )
 
 data class OrderCompleteResponse(
@@ -200,7 +207,9 @@ data class WorkResponse(
 )
 
 data class UserSkillsResponse(
-    @SerializedName("skills") val skills: Map<String, Int> = emptyMap(),
+    @SerializedName("user_id") val userId: String = "",
+    @SerializedName("skills") val skills: List<Skill> = emptyList(),
+    @SerializedName("work_skills") val workSkills: Map<String, Int> = emptyMap(),
     @SerializedName("building_requirements") val buildingRequirements: Map<String, BuildingSkillReq> = emptyMap()
 )
 

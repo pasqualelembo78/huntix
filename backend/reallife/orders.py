@@ -2,8 +2,8 @@
 reallife/orders.py — Gestione ordini ai personaggi dei locali.
 
 Un utente può ordinare prodotti/servizi da un locale. Il personaggio
-assegnato al locale "prende" l'ordine e lo completa. I gain vengono
-applicati ai bisogni Sims del personaggio del locale.
+assegnato al locale "prende" l'ordine. Al completamento i gain vengono
+applicati ai bisogni del giocatore.
 """
 import json
 import logging
@@ -24,7 +24,7 @@ ORDER_EFFECTS = {
 }
 
 # Importa costi e funzione calcolo paga da skills.py
-from reallife.skills import ORDER_COSTS, calculate_work_reward, add_skill_xp, BUILDING_SKILLS
+from reallife.skills import ORDER_COSTS, calculate_work_reward, BUILDING_SKILLS
 
 # Tempo di attesa simulato (secondi) per completare un ordine
 ORDER_WAIT_SECONDS = 120
@@ -114,12 +114,32 @@ def add_balance(user_id, amount):
 def work(user_id, building_type="RESTAURANT"):
     """Guadagna MVC lavorando. Ritorna dict con dettagli."""
     result = calculate_work_reward(user_id, building_type)
-    add_balance(user_id, result["reward"])
-    
-    # Aggiungi XP alla skill
     skill_info = BUILDING_SKILLS.get(building_type, {"skill": "quotidiano"})
-    add_skill_xp(user_id, skill_info["skill"], result["reward"])
-    
+    from reallife.store import (
+        SKILL_CATALOG,
+        add_skill_xp_in_transaction,
+    )
+    tag = SKILL_CATALOG[skill_info["skill"]]["tag"]
+
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO user_balances (user_id, balance) VALUES (%s, 100) "
+            "ON CONFLICT (user_id) DO NOTHING",
+            (user_id,),
+        )
+        cur.execute(
+            "UPDATE user_balances SET balance=balance+%s WHERE user_id=%s "
+            "RETURNING balance",
+            (result["reward"], user_id),
+        )
+        result["balance_after"] = cur.fetchone()["balance"]
+        add_skill_xp_in_transaction(cur, user_id, [tag], amount=20)
+        conn.commit()
+    finally:
+        put_conn(conn)
+
     return result
 
 
@@ -131,16 +151,27 @@ def create_order(user_id, venue_id, character_id, items, building_type):
     gains = ORDER_EFFECTS.get(bt, {"fun": 5})
     cost = ORDER_COSTS.get(bt, 25)
 
-    balance = get_user_balance(user_id)
-    if balance < cost:
-        return {"error": "insufficient_funds", "balance": balance, "cost": cost}
-
-    if not deduct_balance(user_id, cost):
-        return {"error": "insufficient_funds", "balance": balance, "cost": cost}
-
     conn = get_conn()
     try:
         cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO user_balances (user_id, balance) VALUES (%s, 100) "
+            "ON CONFLICT (user_id) DO NOTHING",
+            (user_id,),
+        )
+        cur.execute(
+            "SELECT balance FROM user_balances WHERE user_id=%s FOR UPDATE",
+            (user_id,),
+        )
+        balance = cur.fetchone()["balance"]
+        if balance < cost:
+            conn.rollback()
+            return {"error": "insufficient_funds", "balance": balance, "cost": cost}
+
+        cur.execute(
+            "UPDATE user_balances SET balance=balance-%s WHERE user_id=%s",
+            (cost, user_id),
+        )
         cur.execute(
             "INSERT INTO venue_orders "
             "(venue_id, character_id, user_id, items, total_gain, cost) "
@@ -149,7 +180,10 @@ def create_order(user_id, venue_id, character_id, items, building_type):
         )
         order_id = cur.fetchone()[0]
         conn.commit()
-        return {"order_id": order_id, "cost": cost, "balance_after": balance - cost}
+        return {
+            "order_id": order_id, "cost": cost, "balance_after": balance - cost,
+            "wait_seconds": ORDER_WAIT_SECONDS,
+        }
     finally:
         put_conn(conn)
 
@@ -174,6 +208,7 @@ def get_pending_orders(user_id, venue_id=None):
                 (user_id,),
             )
         rows = cur.fetchall()
+        now = datetime.now()
         return [{
             "id": r["id"],
             "venue_id": r["venue_id"],
@@ -183,6 +218,7 @@ def get_pending_orders(user_id, venue_id=None):
             "total_gain": json.loads(r["total_gain"]),
             "created_at": r["created_at"].isoformat() if r["created_at"] else None,
             "wait_seconds": ORDER_WAIT_SECONDS,
+            "remaining_seconds": order_remaining_seconds(r["created_at"], now),
         } for r in rows]
     finally:
         put_conn(conn)
@@ -194,33 +230,51 @@ def complete_order(order_id, user_id):
     try:
         cur = conn.cursor()
         cur.execute(
-            "SELECT venue_id, character_id, total_gain FROM venue_orders "
-            "WHERE id=%s AND user_id=%s AND status IN ('pending', 'confirmed')",
+            "SELECT character_id, total_gain, created_at FROM venue_orders "
+            "WHERE id=%s AND user_id=%s AND status IN ('pending', 'confirmed') FOR UPDATE",
             (order_id, user_id),
         )
         row = cur.fetchone()
         if not row:
             return None
 
+        remaining = order_remaining_seconds(row["created_at"])
+        if remaining > 0:
+            conn.rollback()
+            return {"error": "order_not_ready", "remaining_seconds": remaining}
+
         gains = json.loads(row["total_gain"])
-        character_id = row["character_id"]
-
-        # Applica i gain ai bisogni Sims del personaggio del locale
-        from reallife.store import recharge_needs
-        try:
-            needs = recharge_needs(user_id, character_id, "order")
-        except Exception as e:
-            logger.warning(f"recharge_needs failed for order {order_id}: {e}")
-            needs = None
-
-        cur.execute(
-            "UPDATE venue_orders SET status='completed', completed_at=%s WHERE id=%s",
-            (datetime.now(), order_id),
+        from reallife.store import (
+            PLAYER_CHARACTER_ID,
+            apply_needs_gain_in_transaction,
         )
+        needs = apply_needs_gain_in_transaction(
+            cur, user_id, PLAYER_CHARACTER_ID, gains
+        )
+        cur.execute(
+            "UPDATE venue_orders SET status='completed', completed_at=%s "
+            "WHERE id=%s AND user_id=%s AND status IN ('pending', 'confirmed')",
+            (datetime.now(), order_id, user_id),
+        )
+        if cur.rowcount != 1:
+            conn.rollback()
+            return None
         conn.commit()
         return {"gains": gains, "needs": needs}
     finally:
         put_conn(conn)
+
+
+def order_remaining_seconds(created_at, now=None):
+    """Seconds until an order is ready; zero means it can be completed."""
+    if now is None:
+        now = datetime.now(created_at.tzinfo)
+    elif created_at.tzinfo is not None and now.tzinfo is None:
+        now = now.replace(tzinfo=created_at.tzinfo)
+    elif created_at.tzinfo is None and now.tzinfo is not None:
+        now = now.replace(tzinfo=None)
+    elapsed = (now - created_at).total_seconds()
+    return max(0, int(ORDER_WAIT_SECONDS - elapsed + 0.999))
 
 
 def get_order_status(order_id, user_id):

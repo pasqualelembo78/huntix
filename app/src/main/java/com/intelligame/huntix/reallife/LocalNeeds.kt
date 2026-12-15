@@ -2,6 +2,9 @@ package com.intelligame.huntix.reallife
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 
 /**
  * LocalNeeds — gestione locale dei bisogni Sims (per-device, senza backend).
@@ -11,6 +14,7 @@ import android.content.SharedPreferences
  */
 object LocalNeeds {
     private const val PREFS = "rl_needs"
+    private const val PENDING_ACTIONS = "pending_server_actions"
     private const val K_HUNGER = "hunger"
     private const val K_SLEEP = "sleep"
     private const val K_HYGIENE = "hygiene"
@@ -45,12 +49,54 @@ object LocalNeeds {
     }
 
     /** Applica un'azione: aggiungi gain al need specificato, clamp a [0, 100] */
-    fun applyAction(ctx: Context, needKey: String, gain: Float): Map<String, Float> {
+    fun applyAction(
+        ctx: Context,
+        needKey: String,
+        gain: Float,
+        actionId: String = UUID.randomUUID().toString()
+    ): Map<String, Float> {
         val needs = load(ctx)
         val current = needs[needKey] ?: 60f
         needs[needKey] = (current + gain).coerceIn(0f, 100f)
         save(ctx, needs)
+        enqueueAction(ctx, actionId, needKey, gain)
         return needs
+    }
+
+    data class PendingAction(val id: String, val needKey: String, val gain: Float)
+
+    fun pendingActions(ctx: Context): List<PendingAction> {
+        val raw = prefs(ctx).getString(PENDING_ACTIONS, "[]") ?: "[]"
+        val actions = JSONArray(raw)
+        return (0 until actions.length()).mapNotNull { index ->
+            val action = actions.optJSONObject(index) ?: return@mapNotNull null
+            val id = action.optString("id")
+            val key = action.optString("need_key")
+            if (id.isBlank() || key.isBlank()) return@mapNotNull null
+            PendingAction(id, key, action.optDouble("gain").toFloat())
+        }
+    }
+
+    fun removePendingAction(ctx: Context, actionId: String) {
+        val remaining = JSONArray()
+        pendingActions(ctx)
+            .filterNot { it.id == actionId }
+            .forEach { action ->
+                remaining.put(JSONObject()
+                    .put("id", action.id)
+                    .put("need_key", action.needKey)
+                    .put("gain", action.gain.toDouble()))
+            }
+        prefs(ctx).edit().putString(PENDING_ACTIONS, remaining.toString()).apply()
+    }
+
+    private fun enqueueAction(ctx: Context, actionId: String, needKey: String, gain: Float) {
+        val actions = JSONArray(prefs(ctx).getString(PENDING_ACTIONS, "[]") ?: "[]")
+        actions.put(JSONObject()
+            .put("id", actionId)
+            .put("need_key", needKey)
+            .put("gain", gain.toDouble()))
+        prefs(ctx).edit().putString(PENDING_ACTIONS, actions.toString()).apply()
     }
 
     /** Sync da server Needs -> local */
@@ -60,7 +106,7 @@ object LocalNeeds {
             "sleep" to serverNeeds.sleep.toFloat(),
             "hygiene" to serverNeeds.hygiene.toFloat(),
             "fun" to serverNeeds.funLevel.toFloat(),
-            "thirst" to 60f // server non ha thirst, mantieni locale
+            "thirst" to serverNeeds.thirst.toFloat()
         ))
     }
 }

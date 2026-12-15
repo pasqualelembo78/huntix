@@ -84,33 +84,28 @@ def add_skill_xp(user_id, skill_id, amount):
 
 def calculate_work_reward(user_id, building_type):
     """Calcola la paga considerando energia, umore e capacità."""
-    from reallife.store import get_needs
-    skills = get_user_skills(user_id)
+    from reallife.store import PLAYER_CHARACTER_ID, get_needs, get_skill_progress
 
     skill_info = BUILDING_SKILLS.get(building_type, {"skill": "quotidiano", "min_level": 1, "work_reward": 15})
     skill_name = skill_info["skill"]
     base_reward = skill_info["work_reward"]
     min_level = skill_info["min_level"]
 
-    user_level = skills.get(skill_name, 0)
+    progress = get_skill_progress(user_id, skill_name)
+    user_level = progress["level"]
+    skill_points = min(100, user_level * 100 + progress["xp"])
     is_trainee = user_level < min_level
 
-    # Bonus capacità (fino al 100%)
-    skill_bonus = min(1.0, user_level / 100.0) if user_level > 0 else 0.1
+    # Il progresso skill va da 0 a 100 punti; ogni livello vale 100 XP.
+    skill_bonus = max(0.1, skill_points / 100.0)
 
     # Penalty energia (usa "sleep" come energia)
-    try:
-        needs = get_needs(user_id, building_type)
-        energy = needs.get("sleep", 50)
-    except Exception:
-        energy = 50
+    needs = get_needs(user_id, PLAYER_CHARACTER_ID)
+    energy = needs["sleep"]
     energy_penalty = max(0.3, energy / 100.0)
 
     # Penalty umore (usa "fun" come proxy umore)
-    try:
-        mood = needs.get("fun", 50)
-    except Exception:
-        mood = 50
+    mood = needs["fun"]
     mood_penalty = max(0.5, mood / 100.0)
 
     multiplier = skill_bonus * energy_penalty * mood_penalty

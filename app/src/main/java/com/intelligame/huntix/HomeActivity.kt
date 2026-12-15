@@ -212,7 +212,7 @@ model-viewer::part(default-progress-bar){display:none}
 </head><body>
 <model-viewer src="$glbPath" alt="Character" camera-controls auto-rotate camera-orbit="0deg 75deg $cameraDistance" min-camera-orbit="auto auto 1.5m" max-camera-orbit="auto auto 6m" field-of-view="30deg" autoplay shadow-intensity="1" exposure="1.2" environment-image="neutral" style="width:100%;height:100%;"></model-viewer>
 <div id="ld"><div class="s"></div></div>
-<div id="fb"><span style="font-size:40px;">\u{1F464}</span><div style="margin-top:2px;font-size:13px;">Avatar offline</div></div>
+<div id="fb"><span style="font-size:40px;">&#x1F464;</span><div style="margin-top:2px;font-size:13px;">Avatar offline</div></div>
 <script>
 try {
   var loaded = false, retries = 0, maxRetries = 2;

@@ -27,6 +27,7 @@ import com.intelligame.huntix.reallife.WorkResponse
 import com.intelligame.huntix.reallife.SkillsResponse
 import com.intelligame.huntix.reallife.UserSkillsResponse
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -70,6 +71,7 @@ class BuildingInteriorActivity : AppCompatActivity() {
     private var chatExpanded = false
     private val messages = mutableListOf<Pair<Boolean, String>>()
     private var chatBusy = false
+    private val completingOrderIds = mutableSetOf<Int>()
     private lateinit var chatContainer: LinearLayout
     private lateinit var chatMessagesContainer: LinearLayout
     private lateinit var chatScrollView: ScrollView
@@ -354,10 +356,12 @@ class BuildingInteriorActivity : AppCompatActivity() {
         root.addView(chatContainer)
 
         setContentView(root)
+        loadPlayerNeeds()
 
         // Fetch venue character
         if (venueId.isNotBlank()) {
             loadVenueCharacter()
+            loadPendingOrders()
         }
     }
 
@@ -376,6 +380,21 @@ class BuildingInteriorActivity : AppCompatActivity() {
             val name = char?.name ?: building.name
             val avatar = char?.avatar ?: "\uD83D\uDC64"
             updateChatHeader("\uD83D\uDC4B  $avatar $name")
+        }
+
+        private fun loadPendingOrders() {
+            lifecycleScope.launch {
+                val orders = withContext(Dispatchers.IO) {
+                    RealLifeClient.getOrders(this@BuildingInteriorActivity, venueId)
+                }
+                orders.onSuccess { pending ->
+                    pending.forEach { order ->
+                        showOrderNotification(order.id, order.items, order.remainingSeconds)
+                    }
+                }.onFailure {
+                    AppLog.w("Life", "Ordini pendenti non disponibili: ${it.message}")
+                }
+            }
         }
     }
 
@@ -463,6 +482,7 @@ class BuildingInteriorActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 RealLifeClient.createOrder(
+                    context = this@BuildingInteriorActivity,
                     venueId = venueId,
                     venueName = intent.getStringExtra(EXTRA_POI_NAME) ?: building.name,
                     buildingType = buildingTypeStr,
@@ -479,7 +499,7 @@ class BuildingInteriorActivity : AppCompatActivity() {
                 } else {
                     val name = resp.characterName.ifBlank { "il commesso" }
                     addChatMessage(false, "👋 $name: Ordine preso! Costo: ${resp.cost} MVC. ${items.joinToString(", ")} pronto tra 2 minuti.")
-                    showOrderNotification(resp.orderId, items)
+                    showOrderNotification(resp.orderId, items, resp.waitSeconds)
                 }
             }.onFailure {
                 addChatMessage(false, "⚠️ Errore ordine: ${it.message}")
@@ -487,7 +507,8 @@ class BuildingInteriorActivity : AppCompatActivity() {
         }
     }
 
-    private fun showOrderNotification(orderId: Int, items: List<String>) {
+    private fun showOrderNotification(orderId: Int, items: List<String>, waitSeconds: Int) {
+        val readyAt = System.currentTimeMillis() + waitSeconds * 1_000L
         val notification = TextView(this).apply {
             text = "📥  Ordine #$orderId in preparazione: ${items.joinToString(", ")}"
             textSize = 11f
@@ -506,20 +527,42 @@ class BuildingInteriorActivity : AppCompatActivity() {
             ).apply { bottomMargin = UiKit.dp(this@BuildingInteriorActivity, 4) }
             isClickable = true
             setOnClickListener {
+                val remaining = ((readyAt - System.currentTimeMillis() + 999) / 1_000).toInt()
+                if (remaining > 0) {
+                    Toast.makeText(
+                        this@BuildingInteriorActivity,
+                        "Ordine pronto tra $remaining secondi",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@setOnClickListener
+                }
                 lifecycleScope.launch {
-                    val orders = withContext(Dispatchers.IO) {
-                        RealLifeClient.getOrders(venueId).getOrNull()
+                    val result = withContext(Dispatchers.IO) {
+                        RealLifeClient.getOrders(this@BuildingInteriorActivity, venueId)
                     }
-                    orders?.let { list ->
+                    result.onSuccess { list ->
                         val order = list.find { it.id == orderId }
                         if (order != null && order.status != "completed") {
                             completeOrder(order)
+                        } else {
+                            addChatMessage(false, "Ordine non più disponibile.")
                         }
+                    }.onFailure {
+                        addChatMessage(false, "⚠️ Errore lettura ordine: ${it.message}")
                     }
                 }
             }
         }
         chatMessagesContainer.addView(notification, 0)
+        lifecycleScope.launch {
+            delay(waitSeconds * 1_000L)
+            if (isFinishing || isDestroyed) return@launch
+            val order = withContext(Dispatchers.IO) {
+                RealLifeClient.getOrders(this@BuildingInteriorActivity, venueId)
+                    .getOrNull()?.find { it.id == orderId }
+            }
+            if (order != null) completeOrder(order)
+        }
     }
 
     private fun addWorkButton() {
@@ -528,7 +571,10 @@ class BuildingInteriorActivity : AppCompatActivity() {
             workBtnRef?.isEnabled = false
             lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    RealLifeClient.work(buildingType = buildingTypeStr)
+                    RealLifeClient.work(
+                        context = this@BuildingInteriorActivity,
+                        buildingType = buildingTypeStr
+                    )
                 }
                 workBtnRef?.isEnabled = true
                 result.onSuccess { resp ->
@@ -547,15 +593,29 @@ class BuildingInteriorActivity : AppCompatActivity() {
     }
 
     private fun completeOrder(order: OrderItem) {
+        if (!completingOrderIds.add(order.id)) return
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                RealLifeClient.completeOrder(order.orderId, order.characterId)
-            }
-            result.onSuccess { resp ->
-                val gainStr = resp.gains.entries.joinToString(", ") { "${it.key}: +${it.value}" }
-                addChatMessage(false, "\uD83C\uDF69 Ordine #${order.orderId} completato! $gainStr")
-            }.onFailure {
-                addChatMessage(false, "\u26A0\uFE0F Errore completamento: ${it.message}")
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    RealLifeClient.completeOrder(
+                        this@BuildingInteriorActivity,
+                        order.id,
+                        order.characterId
+                    )
+                }
+                result.onSuccess { resp ->
+                    resp.needs?.let {
+                        LocalNeeds.syncFromServer(this@BuildingInteriorActivity, it)
+                        needs = LocalNeeds.load(this@BuildingInteriorActivity)
+                        refreshNeedsUI()
+                    }
+                    val gainStr = resp.gains.entries.joinToString(", ") { "${it.key}: +${it.value}" }
+                    addChatMessage(false, "\uD83C\uDF69 Ordine #${order.id} completato! $gainStr")
+                }.onFailure {
+                    addChatMessage(false, "\u26A0\uFE0F Errore completamento: ${it.message}")
+                }
+            } finally {
+                completingOrderIds.remove(order.id)
             }
         }
     }
@@ -593,14 +653,92 @@ class BuildingInteriorActivity : AppCompatActivity() {
         super.onResume()
         needs = LocalNeeds.load(this).toMutableMap()
         refreshNeedsUI()
+        loadPlayerNeeds()
+    }
+
+    private fun loadPlayerNeeds() {
+        lifecycleScope.launch {
+            val initial = withContext(Dispatchers.IO) {
+                RealLifeClient.getNeeds(this@BuildingInteriorActivity, "player")
+            }
+            val failure = initial.exceptionOrNull()
+            if (failure != null) {
+                AppLog.w("Life", "Bisogni online non disponibili: ${failure.message}")
+                return@launch
+            }
+
+            var serverNeeds = initial.getOrThrow()
+            if (serverNeeds.isNew) {
+                val local = LocalNeeds.load(this@BuildingInteriorActivity)
+                val serverValues = mapOf(
+                    "hunger" to serverNeeds.hunger,
+                    "sleep" to serverNeeds.sleep,
+                    "hygiene" to serverNeeds.hygiene,
+                    "fun" to serverNeeds.funLevel,
+                    "thirst" to serverNeeds.thirst
+                )
+                serverValues.forEach { (key, value) ->
+                    val delta = local.getValue(key) - value.toFloat()
+                    if (delta != 0f) {
+                        LocalNeeds.applyAction(this@BuildingInteriorActivity, key, delta)
+                    }
+                }
+            }
+            for (action in LocalNeeds.pendingActions(this@BuildingInteriorActivity)) {
+                val synced = withContext(Dispatchers.IO) {
+                    RealLifeClient.applyNeedAction(
+                        this@BuildingInteriorActivity,
+                        action.id,
+                        action.needKey,
+                        action.gain
+                    )
+                }
+                val error = synced.exceptionOrNull()
+                if (error != null) {
+                    AppLog.w("Life", "Sync azione locale rimandata: ${error.message}")
+                    return@launch
+                }
+                serverNeeds = synced.getOrThrow()
+                LocalNeeds.removePendingAction(this@BuildingInteriorActivity, action.id)
+            }
+
+            LocalNeeds.syncFromServer(this@BuildingInteriorActivity, serverNeeds)
+            needs = LocalNeeds.load(this@BuildingInteriorActivity)
+            refreshNeedsUI()
+        }
     }
 
     private fun performAction(action: com.intelligame.huntix.reallife.BuildingAction) {
-        needs = LocalNeeds.applyAction(this, action.needKey, action.gain).mapValues { it.value.coerceAtMost(100f) }.toMutableMap()
-        refreshNeedsUI()
         val (label, _) = needsLabels[action.needKey] ?: return
-        Toast.makeText(this, "${action.emoji} ${action.label}: +${action.gain.toInt()} $label",
-            Toast.LENGTH_SHORT).show()
+        val actionId = java.util.UUID.randomUUID().toString()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                RealLifeClient.applyNeedAction(
+                    this@BuildingInteriorActivity, actionId, action.needKey, action.gain
+                )
+            }
+            result.onSuccess {
+                LocalNeeds.syncFromServer(this@BuildingInteriorActivity, it)
+                needs = LocalNeeds.load(this@BuildingInteriorActivity)
+                refreshNeedsUI()
+                Toast.makeText(
+                    this@BuildingInteriorActivity,
+                    "${action.emoji} ${action.label}: +${action.gain.toInt()} $label",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                needs = LocalNeeds.applyAction(
+                    this@BuildingInteriorActivity, action.needKey, action.gain, actionId
+                ).toMutableMap()
+                refreshNeedsUI()
+                Toast.makeText(
+                    this@BuildingInteriorActivity,
+                    "${action.emoji} ${action.label}: aggiornato offline",
+                    Toast.LENGTH_SHORT
+                ).show()
+                AppLog.w("Life", "Azione bisogno salvata solo localmente: ${it.message}")
+            }
+        }
     }
 
     private fun refreshNeedsUI() {

@@ -42,6 +42,51 @@ object RealLifeClient {
         return@withContext localLogin(context)
     }
 
+    /** Esegue una richiesta autenticata, rinnova il token e riprova una sola volta su 401. */
+    private suspend fun authenticatedBody(context: Context, request: Request): Result<String> =
+        withContext(Dispatchers.IO) {
+            if (!ensureTokens(context)) {
+                return@withContext Result.failure(Exception("Autenticazione Life non riuscita"))
+            }
+            try {
+                fun execute(token: String): Pair<Int, String?> {
+                    val authenticated = request.newBuilder()
+                        .header("Authorization", "Bearer $token")
+                        .build()
+                    client.newCall(authenticated).execute().use { response ->
+                        return response.code to response.body?.string()
+                    }
+                }
+
+                var (code, raw) = execute(RealLifeAuth.getAccessToken(context))
+                if (code == 401) {
+                    val renewed = reauth(context) || localLogin(context)
+                    if (!renewed) {
+                        return@withContext Result.failure(
+                            Exception("Sessione Life scaduta: autenticazione non riuscita")
+                        )
+                    }
+                    val retry = execute(RealLifeAuth.getAccessToken(context))
+                    code = retry.first
+                    raw = retry.second
+                }
+                if (code !in 200..299) {
+                    return@withContext Result.failure(
+                        Exception(parseError(raw) ?: "HTTP $code")
+                    )
+                }
+                Result.success(raw.orEmpty())
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    private suspend fun <T> authenticatedJson(
+        context: Context,
+        request: Request,
+        parse: (String) -> T
+    ): Result<T> = authenticatedBody(context, request).mapCatching(parse)
+
     /** Rinnova i token usando il persistent_token. Ritorna true se ok. */
     private suspend fun reauth(context: Context): Boolean = withContext(Dispatchers.IO) {
         val ptk = RealLifeAuth.getPersistentToken(context)
@@ -59,7 +104,7 @@ object RealLifeClient {
                 RealLifeAuth.saveTokens(context, ar.accessToken, ar.refreshToken, ar.persistentToken)
                 true
             }
-        }.getOrDefault(false)
+        }.onFailure { Log.w(TAG, "reauth non riuscito", it) }.getOrDefault(false)
     }
 
     /** Login/anonimo: crea l'utente al primo avvio tramite local-login. */
@@ -140,6 +185,7 @@ object RealLifeClient {
 
     /** Crea un ordine per un locale. */
     suspend fun createOrder(
+        context: Context,
         venueId: String,
         venueName: String = "",
         buildingType: String = "RESTAURANT",
@@ -149,85 +195,64 @@ object RealLifeClient {
         userId: String? = null
     ): Result<OrderResponse> = withContext(Dispatchers.IO) {
         val body = OrderRequest(venueId, venueName, buildingType, lat, lng, items, userId)
-        val bodyStr = gson.toJson(body)
         val req = Request.Builder()
             .url("${RealLifeConfig.BASE_URL}/reallife/order")
-            .post(bodyStr.toRequestBody(JSON))
+            .post(gson.toJson(body).toRequestBody(JSON))
             .build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
-                Result.success(gson.fromJson(resp.body!!.string(), OrderResponse::class.java))
-            }
-        }.getOrElse { Result.failure(it) }
+        authenticatedJson(context, req) { gson.fromJson(it, OrderResponse::class.java) }
     }
 
     /** Ottiene gli ordini pendenti. */
-    suspend fun getOrders(venueId: String? = null): Result<List<OrderItem>> = withContext(Dispatchers.IO) {
+    suspend fun getOrders(context: Context, venueId: String? = null): Result<List<OrderItem>> = withContext(Dispatchers.IO) {
         val url = buildString {
             append("${RealLifeConfig.BASE_URL}/reallife/orders")
             if (!venueId.isNullOrBlank()) append("?venue_id=").append(java.net.URLEncoder.encode(venueId, "UTF-8"))
         }
         val req = Request.Builder().url(url).get().build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
-                val arr = gson.fromJson(resp.body!!.string(), Array<OrderItem>::class.java)
-                Result.success(arr?.toList() ?: emptyList())
-            }
-        }.getOrElse { Result.failure(it) }
+        authenticatedJson(context, req) {
+            gson.fromJson(it, Array<OrderItem>::class.java)?.toList() ?: emptyList()
+        }
     }
 
     /** Completa un ordine e applica i gain. */
-    suspend fun completeOrder(orderId: Int, characterId: String = "", userId: String? = null): Result<OrderCompleteResponse> = withContext(Dispatchers.IO) {
+    suspend fun completeOrder(
+        context: Context,
+        orderId: Int,
+        characterId: String = "",
+        userId: String? = null
+    ): Result<OrderCompleteResponse> = withContext(Dispatchers.IO) {
         val body = gson.toJson(mapOf("order_id" to orderId, "character_id" to characterId, "user_id" to userId))
         val req = Request.Builder()
             .url("${RealLifeConfig.BASE_URL}/reallife/order/complete")
             .post(body.toRequestBody(JSON))
             .build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
-                Result.success(gson.fromJson(resp.body!!.string(), OrderCompleteResponse::class.java))
-            }
-        }.getOrElse { Result.failure(it) }
+        authenticatedJson(context, req) { gson.fromJson(it, OrderCompleteResponse::class.java) }
     }
 
     /** Restituisce il saldo MVC. */
-    suspend fun getBalance(): Result<BalanceResponse> = withContext(Dispatchers.IO) {
+    suspend fun getBalance(context: Context): Result<BalanceResponse> = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("${RealLifeConfig.BASE_URL}/reallife/balance").get().build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
-                Result.success(gson.fromJson(resp.body!!.string(), BalanceResponse::class.java))
-            }
-        }.getOrElse { Result.failure(it) }
+        authenticatedJson(context, req) { gson.fromJson(it, BalanceResponse::class.java) }
     }
 
     /** Guadagna MVC lavorando. */
-    suspend fun work(userId: String? = null, buildingType: String = "RESTAURANT"): Result<WorkResponse> = withContext(Dispatchers.IO) {
+    suspend fun work(
+        context: Context,
+        userId: String? = null,
+        buildingType: String = "RESTAURANT"
+    ): Result<WorkResponse> = withContext(Dispatchers.IO) {
         val body = gson.toJson(mapOf("user_id" to userId, "building_type" to buildingType))
         val req = Request.Builder()
             .url("${RealLifeConfig.BASE_URL}/reallife/work")
             .post(body.toRequestBody(JSON))
             .build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
-                Result.success(gson.fromJson(resp.body!!.string(), WorkResponse::class.java))
-            }
-        }.getOrElse { Result.failure(it) }
+        authenticatedJson(context, req) { gson.fromJson(it, WorkResponse::class.java) }
     }
 
     /** Restituisce le capacità dell'utente. */
-    suspend fun getUserSkills(): Result<UserSkillsResponse> = withContext(Dispatchers.IO) {
+    suspend fun getUserSkills(context: Context): Result<UserSkillsResponse> = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("${RealLifeConfig.BASE_URL}/reallife/skills").get().build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
-                Result.success(gson.fromJson(resp.body!!.string(), UserSkillsResponse::class.java))
-            }
-        }.getOrElse { Result.failure(it) }
+        authenticatedJson(context, req) { gson.fromJson(it, UserSkillsResponse::class.java) }
     }
 
     // ── Chat ─────────────────────────────────────────────────────
@@ -243,55 +268,36 @@ object RealLifeClient {
         username: String,
         venueId: String? = null
     ): Result<ChatResponse> = withContext(Dispatchers.IO) {
-        if (!ensureTokens(context)) {
-            return@withContext Result.failure(Exception("Auth fallita: impossibile ottenere token"))
-        }
         val payload = ChatRequest(character = characterId, text = text, username = username, venueId = venueId)
-        val bodyStr = gson.toJson(payload)
-
-        suspend fun doCall(token: String): Pair<Int, String?> {
-            val req = Request.Builder()
-                .url("${RealLifeConfig.BASE_URL}/chat")
-                .addHeader("Authorization", "Bearer $token")
-                .post(bodyStr.toRequestBody(JSON))
-                .build()
-            client.newCall(req).execute().use { resp ->
-                val txt = resp.body?.string()
-                return resp.code to txt
+        val req = Request.Builder()
+            .url("${RealLifeConfig.BASE_URL}/chat")
+            .post(gson.toJson(payload).toRequestBody(JSON))
+            .build()
+        authenticatedJson(context, req) { raw ->
+            gson.fromJson(raw, ChatResponse::class.java) ?: ChatResponse()
+        }.mapCatching { response ->
+            if (response.response.isBlank() && response.error != null) {
+                throw IllegalStateException(response.error)
             }
+            response
         }
-
-        var token = RealLifeAuth.getAccessToken(context)
-        var (code, raw) = doCall(token)
-
-        if (code == 401) {
-            // Token scaduto/non valido: rinnova e riprova una volta.
-            if (reauth(context)) {
-                token = RealLifeAuth.getAccessToken(context)
-                val r = doCall(token)
-                code = r.first
-                raw = r.second
-            }
-        }
-
-        if (code != 200) {
-            val msg = parseError(raw)
-            return@withContext Result.failure(Exception(msg ?: "HTTP $code"))
-        }
-        runCatching {
-            val cr = gson.fromJson(raw, ChatResponse::class.java)
-            if (cr?.response.isNullOrBlank() && cr?.error != null) {
-                return@withContext Result.failure(Exception(cr.error))
-            }
-            Result.success(cr ?: ChatResponse())
-        }.getOrElse { Result.failure(it) }
     }
 
     private fun parseError(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         return runCatching {
             val m = gson.fromJson(raw, Map::class.java)
-            (m["message"] ?: m["error"] ?: m["detail"])?.toString()
+            val detail = m["detail"]
+            if (detail is Map<*, *>) {
+                if (detail["code"] == "order_not_ready") {
+                    val seconds = (detail["remaining_seconds"] as? Number)?.toInt()
+                    return@runCatching "Ordine non ancora pronto" +
+                        (seconds?.let { ": attendi $it secondi" } ?: "")
+                }
+                (detail["message"] ?: detail["code"])?.toString()
+            } else {
+                (m["message"] ?: m["error"] ?: detail)?.toString()
+            }
         }.getOrNull()
     }
 
@@ -309,27 +315,16 @@ object RealLifeClient {
     }
 
     /** Bisogni Sims del personaggio per l'utente corrente. */
-    suspend fun getNeeds(characterId: String, userId: String): Result<Needs> = withContext(Dispatchers.IO) {
-        val url = "${RealLifeConfig.BASE_URL}/reallife/needs?character_id=$characterId&user_id=$userId"
+    suspend fun getNeeds(context: Context, characterId: String): Result<Needs> = withContext(Dispatchers.IO) {
+        val url = "${RealLifeConfig.BASE_URL}/reallife/needs?character_id=${java.net.URLEncoder.encode(characterId, "UTF-8")}"
         val req = Request.Builder().url(url).get().build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
-                Result.success(gson.fromJson(resp.body!!.string(), Needs::class.java))
-            }
-        }.getOrElse { Result.failure(it) }
+        authenticatedJson(context, req) { gson.fromJson(it, Needs::class.java) }
     }
 
     /** Skill dell'utente + catalogo. */
-    suspend fun getSkills(userId: String): Result<SkillsResponse> = withContext(Dispatchers.IO) {
-        val url = "${RealLifeConfig.BASE_URL}/reallife/skills?user_id=$userId"
-        val req = Request.Builder().url(url).get().build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
-                Result.success(gson.fromJson(resp.body!!.string(), SkillsResponse::class.java))
-            }
-        }.getOrElse { Result.failure(it) }
+    suspend fun getSkills(context: Context): Result<SkillsResponse> = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("${RealLifeConfig.BASE_URL}/reallife/skills").get().build()
+        authenticatedJson(context, req) { gson.fromJson(it, SkillsResponse::class.java) }
     }
 
     /** Mappa 2D della città con le posizioni degli NPC. */
@@ -345,13 +340,12 @@ object RealLifeClient {
 
     /** Dopo una chat: ricarica bisogni + XP skill. */
     suspend fun interact(
+        context: Context,
         characterId: String,
-        userId: String,
         characterTags: List<String>
     ): Result<InteractResponse> = withContext(Dispatchers.IO) {
         val body = gson.toJson(mapOf(
             "character_id" to characterId,
-            "user_id" to userId,
             "character_tags" to characterTags,
             "interaction" to "chat"
         ))
@@ -359,11 +353,22 @@ object RealLifeClient {
             .url("${RealLifeConfig.BASE_URL}/reallife/interact")
             .post(body.toRequestBody(JSON))
             .build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
-                Result.success(gson.fromJson(resp.body!!.string(), InteractResponse::class.java))
-            }
-        }.getOrElse { Result.failure(it) }
+        authenticatedJson(context, req) { gson.fromJson(it, InteractResponse::class.java) }
+    }
+
+    suspend fun applyNeedAction(
+        context: Context,
+        actionId: String,
+        needKey: String,
+        gain: Float
+    ): Result<Needs> = withContext(Dispatchers.IO) {
+        val body = gson.toJson(
+            mapOf("action_id" to actionId, "need_key" to needKey, "gain" to gain)
+        )
+        val req = Request.Builder()
+            .url("${RealLifeConfig.BASE_URL}/reallife/needs/action")
+            .post(body.toRequestBody(JSON))
+            .build()
+        authenticatedJson(context, req) { gson.fromJson(it, Needs::class.java) }
     }
 }

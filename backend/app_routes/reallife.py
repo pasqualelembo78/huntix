@@ -7,19 +7,20 @@ app_routes/reallife.py — Endpoint Fase B (Real Life) di Huntix.
   GET  /reallife/skills           -> skill dell'utente + catalogo
   GET  /reallife/map              -> posizioni NPC sulla mappa 2D
 
-Auth: jwt_optional. Se il token manca si usa `user_id` passato nel body/query
-(il client Real Life usa un'identità anonima per-device).
+Gli endpoint con dati di un utente richiedono JWT; l'identità viene sempre
+ricavata dal token, mai dal `user_id` inviato dal client.
 """
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Request, Query, Body, Depends, HTTPException
+from fastapi import APIRouter, Request, Query, Depends, HTTPException
 from pydantic import BaseModel
 
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 from reallife.store import (
+    apply_player_need_action,
     get_world_state, get_needs, recharge_needs, get_skills, add_skill_xp, get_map_state,
 )
 from auth_fastapi import jwt_optional, jwt_required, AuthUser
@@ -50,11 +51,33 @@ async def api_world(user: AuthUser = Depends(jwt_optional)):
 @router.get("/reallife/needs")
 async def api_needs(
     character_id: str = Query(...),
-    user_id: Optional[str] = Query(None),
-    user: AuthUser = Depends(jwt_optional),
+    user: AuthUser = Depends(jwt_required),
 ):
     uid = _user_id(user)
     return get_needs(uid, character_id)
+
+
+class NeedActionRequest(BaseModel):
+    action_id: str
+    need_key: str
+    gain: float
+
+
+@router.post("/reallife/needs/action")
+async def api_apply_need_action(
+    body: NeedActionRequest,
+    user: AuthUser = Depends(jwt_required),
+):
+    uid = _user_id(user)
+    if body.need_key not in {"hunger", "sleep", "hygiene", "social", "fun", "thirst"}:
+        raise HTTPException(422, "bisogno non valido")
+    if not -100 <= body.gain <= 100:
+        raise HTTPException(422, "gain fuori intervallo")
+    if not body.action_id.strip() or len(body.action_id) > 64:
+        raise HTTPException(422, "action_id non valido")
+    return apply_player_need_action(
+        uid, body.action_id, body.need_key, body.gain
+    )
 
 
 @router.post("/reallife/interact")
@@ -62,7 +85,7 @@ async def api_needs(
 async def api_interact(
     request: Request,
     body: InteractRequest,
-    user: AuthUser = Depends(jwt_optional),
+    user: AuthUser = Depends(jwt_required),
 ):
     uid = _user_id(user)
     needs = recharge_needs(uid, body.character_id, body.interaction)
@@ -73,11 +96,15 @@ async def api_interact(
 
 @router.get("/reallife/skills")
 async def api_skills(
-    user_id: Optional[str] = Query(None),
-    user: AuthUser = Depends(jwt_optional),
+    user: AuthUser = Depends(jwt_required),
 ):
     uid = _user_id(user)
-    return get_skills(uid)
+    from reallife.skills import BUILDING_SKILLS, get_user_skills
+    return {
+        **get_skills(uid),
+        "work_skills": get_user_skills(uid),
+        "building_requirements": BUILDING_SKILLS,
+    }
 
 
 @router.get("/reallife/map")
@@ -141,7 +168,7 @@ class OrderCompleteRequest(BaseModel):
 
 
 @router.post("/reallife/order")
-async def api_create_order(body: OrderRequest, user: AuthUser = Depends(jwt_optional)):
+async def api_create_order(body: OrderRequest, user: AuthUser = Depends(jwt_required)):
     """Crea un ordine per un locale."""
     from reallife.orders import create_order, get_user_balance
     from reallife.venue_assignment import get_venue_character
@@ -163,6 +190,7 @@ async def api_create_order(body: OrderRequest, user: AuthUser = Depends(jwt_opti
         "order_id": result["order_id"],
         "cost": result["cost"],
         "balance_after": result["balance_after"],
+        "wait_seconds": result["wait_seconds"],
         "character_id": char["id"],
         "character_name": char.get("name", "Sconosciuto"),
         "character_avatar": char.get("avatar", ""),
@@ -172,7 +200,7 @@ async def api_create_order(body: OrderRequest, user: AuthUser = Depends(jwt_opti
 @router.get("/reallife/orders")
 async def api_get_orders(
     venue_id: Optional[str] = Query(None),
-    user: AuthUser = Depends(jwt_optional),
+    user: AuthUser = Depends(jwt_required),
 ):
     """Ottiene gli ordini pendenti."""
     from reallife.orders import get_pending_orders
@@ -181,34 +209,30 @@ async def api_get_orders(
 
 
 @router.post("/reallife/order/complete")
-async def api_complete_order(body: OrderCompleteRequest, user: AuthUser = Depends(jwt_optional)):
+async def api_complete_order(body: OrderCompleteRequest, user: AuthUser = Depends(jwt_required)):
     """Completa un ordine e applica i gain."""
     from reallife.orders import complete_order
     uid = _user_id(user)
     result = complete_order(body.order_id, uid)
     if not result:
         raise HTTPException(404, "Ordine non trovato o già completato")
+    if result.get("error") == "order_not_ready":
+        raise HTTPException(
+            409,
+            detail={
+                "code": "order_not_ready",
+                "remaining_seconds": result["remaining_seconds"],
+            },
+        )
     return {"status": "ok", **result}
 
 
 @router.get("/reallife/balance")
-async def api_balance(user: AuthUser = Depends(jwt_optional)):
+async def api_balance(user: AuthUser = Depends(jwt_required)):
     """Restituisce il saldo MVC dell'utente."""
     from reallife.orders import get_user_balance
     uid = _user_id(user)
     return {"balance": get_user_balance(uid)}
-
-
-@router.get("/reallife/skills")
-async def api_user_skills(user: AuthUser = Depends(jwt_optional)):
-    """Restituisce le capacità dell'utente."""
-    from reallife.skills import get_user_skills, BUILDING_SKILLS
-    uid = _user_id(user)
-    skills = get_user_skills(uid)
-    return {
-        "skills": skills,
-        "building_requirements": BUILDING_SKILLS,
-    }
 
 
 class WorkRequest(BaseModel):
@@ -217,7 +241,7 @@ class WorkRequest(BaseModel):
 
 
 @router.post("/reallife/work")
-async def api_work(body: WorkRequest, user: AuthUser = Depends(jwt_optional)):
+async def api_work(body: WorkRequest, user: AuthUser = Depends(jwt_required)):
     """Guadagna MVC lavorando. La paga dipende da energia, umore e capacità."""
     from reallife.orders import work, get_user_balance
     uid = _user_id(user)

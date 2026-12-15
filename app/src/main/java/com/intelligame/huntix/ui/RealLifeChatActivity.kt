@@ -158,9 +158,13 @@ class RealLifeChatActivity : AppCompatActivity() {
     private fun loadNeedsAndSkills() {
         if (userId.isBlank()) return
         lifecycleScope.launch {
-            val needs = withContext(Dispatchers.IO) { RealLifeClient.getNeeds(charId, userId) }.getOrNull()
+            val needs = withContext(Dispatchers.IO) {
+                RealLifeClient.getNeeds(this@RealLifeChatActivity, charId)
+            }.getOrNull()
             needs?.let { renderNeeds(it) }
-            val skills = withContext(Dispatchers.IO) { RealLifeClient.getSkills(userId) }.getOrNull()
+            val skills = withContext(Dispatchers.IO) {
+                RealLifeClient.getSkills(this@RealLifeChatActivity)
+            }.getOrNull()
             skills?.let { renderSkills(it.skills) }
         }
     }
@@ -171,7 +175,8 @@ class RealLifeChatActivity : AppCompatActivity() {
             "😴 Sonno" to needs.sleep.toFloat(),
             "🚿 Igiene" to needs.hygiene.toFloat(),
             "💬 Socialità" to needs.social.toFloat(),
-            "🎉 Divertimento" to needs.funLevel.toFloat()
+            "🎉 Divertimento" to needs.funLevel.toFloat(),
+            "🥤 Sete" to needs.thirst.toFloat()
         )
         val colors = listOf("#FF8A3D", "#4FA3FF", "#3DE0E0", "#3DFF8A", "#B96BFF")
         runOnUiThread {
@@ -275,7 +280,7 @@ class RealLifeChatActivity : AppCompatActivity() {
                 // Fase B: ricarica bisogni + XP skill dopo la chat
                 if (userId.isNotBlank()) {
                     val inter = withContext(Dispatchers.IO) {
-                        RealLifeClient.interact(charId, userId, charTags)
+                        RealLifeClient.interact(this@RealLifeChatActivity, charId, charTags)
                     }.getOrNull()
                     onInteractDone(inter)
                 }
