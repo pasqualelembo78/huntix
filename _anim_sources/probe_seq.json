@@ -1,0 +1,219 @@
+{
+ "/Game/Animations/Retargeted/Computer/TypeOnKeyboard": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Locomotion/ClimbStairsUp": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Locomotion/ClimbStairsDown": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Bed/LieDownOnBed": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Bed/GetUpFromFloor": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Bed/GetUpFromBed": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Objects/PutDownObjectTable": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Objects/CarryBoxTwoHands": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Objects/PickUpObjectFloor": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Objects/PickUpObjectTable": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Objects/CarryGroceryBags": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Phone/TakePhotoWithPhone": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Phone/CheckPhoneStanding": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Sitting/StandUpFromChair": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Sitting/SitIdleUpright": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Sitting/SitIdleSlouched": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Sitting/SitDownChair": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Hygiene/BrushTeeth": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Hygiene/CombHair": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Hygiene/TieShoelaces": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Doors/KnockOnDoor": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Doors/PushOpenDoor": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Kitchen/EatWithFork": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Kitchen/WashHands": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Kitchen/OpenRefrigerator": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Kitchen/DrinkFromCup": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Kitchen/PullOpenDrawer": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Emotes/StretchMorning": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Emotes/YawnAndStretch": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Emotes/WaveHello": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ },
+ "/Game/Animations/Retargeted/Emotes/SweepFloor": {
+  "bEnableRootMotion": "False",
+  "bForceRootLock": "False",
+  "bUseNormalizedRootMotionScale": "True",
+  "root_motion_root_lock": "<RootMotionRootLock.REF_POSE: 0>",
+  "enable_root_motion": "False"
+ }
+}

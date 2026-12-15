@@ -1,0 +1,51 @@
+X.get_bone_pose_for_time(animation_sequence_base, bone_name, time, extract_root_motion) -> Transform
+Get Bone Pose for Time
+
+Args:
+    animation_sequence_base (AnimSequenceBase): 
+    bone_name (Name): 
+    time (float): 
+    extract_root_motion (bool): 
+
+Returns:
+    Transform: 
+
+    pose (Transform):
+----
+X.get_bone_poses_for_time(animation_sequence_base, bone_names, time, extract_root_motion, preview_mesh=None) -> Array[Transform]
+Get Bone Poses for Time
+
+Args:
+    animation_sequence_base (AnimSequenceBase): 
+    bone_names (Array[Name]): 
+    time (float): 
+    extract_root_motion (bool): 
+    preview_mesh (SkeletalMesh): 
+
+Returns:
+    Array[Transform]: 
+
+    poses (Array[Transform]):
+----
+x.get_anim_pose_at_frame(frame_index, evaluation_options) -> AnimPose
+Evaluates an Animation Sequence Base to generate a valid Anim Pose instance
+
+Args:
+    frame_index (int32): Exact frame at which the pose should be evaluated
+    evaluation_options (AnimPoseEvaluationOptions): Options determining the way the pose should be evaluated
+
+Returns:
+    AnimPose: 
+
+    pose (AnimPose): Anim Pose to hold the evaluated data
+----
+X.get_animation_track_names(animation_sequence_base) -> Array[Name]
+Retrieves the Names of the individual ATracks for the given Animation Sequence
+
+Args:
+    animation_sequence_base (AnimSequenceBase): 
+
+Returns:
+    Array[Name]: 
+
+    track_names (Array[Name]):

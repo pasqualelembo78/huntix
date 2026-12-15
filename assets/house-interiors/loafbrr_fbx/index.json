@@ -1,0 +1,173 @@
+[
+ {
+  "name": "Wall_1m",
+  "sizeMeters": [
+   1.0,
+   3.0,
+   0.2
+  ],
+  "bytes": 17968
+ },
+ {
+  "name": "Wall_2m",
+  "sizeMeters": [
+   2.0,
+   3.0,
+   0.2
+  ],
+  "bytes": 19216
+ },
+ {
+  "name": "Wall_2m_Window_A",
+  "sizeMeters": [
+   2.0,
+   3.0,
+   0.2
+  ],
+  "bytes": 32336
+ },
+ {
+  "name": "Wall_2m_Door_A",
+  "sizeMeters": [
+   2.0,
+   3.0,
+   0.2
+  ],
+  "bytes": 22352
+ },
+ {
+  "name": "Wall_Corner_A",
+  "sizeMeters": [
+   0.1,
+   3.0,
+   0.1
+  ],
+  "bytes": 17984
+ },
+ {
+  "name": "Wall_Trim_2m",
+  "sizeMeters": [
+   2.0,
+   0.75,
+   0.0
+  ],
+  "bytes": 17360
+ },
+ {
+  "name": "Wall_Bottom_2m",
+  "sizeMeters": [
+   2.0,
+   0.2,
+   0.1
+  ],
+  "bytes": 17984
+ },
+ {
+  "name": "Wall_Pillar_A",
+  "sizeMeters": [
+   0.25,
+   3.0,
+   0.25
+  ],
+  "bytes": 21728
+ },
+ {
+  "name": "Floor_1x1",
+  "sizeMeters": [
+   1.0,
+   0.2,
+   1.0
+  ],
+  "bytes": 17360
+ },
+ {
+  "name": "Floor_2x1",
+  "sizeMeters": [
+   1.0,
+   0.2,
+   2.0
+  ],
+  "bytes": 17984
+ },
+ {
+  "name": "Floor_2x2",
+  "sizeMeters": [
+   2.0,
+   0.2,
+   2.0
+  ],
+  "bytes": 19232
+ },
+ {
+  "name": "FloorCeiling_1x1",
+  "sizeMeters": [
+   1.0,
+   2.8,
+   1.0
+  ],
+  "bytes": 17360
+ },
+ {
+  "name": "FloorCeiling_2x1",
+  "sizeMeters": [
+   1.0,
+   2.8,
+   2.0
+  ],
+  "bytes": 17984
+ },
+ {
+  "name": "FloorCeiling_2x2",
+  "sizeMeters": [
+   2.0,
+   2.8,
+   2.0
+  ],
+  "bytes": 19232
+ },
+ {
+  "name": "Floor_Edge_2m",
+  "sizeMeters": [
+   2.0,
+   0.2,
+   0.1
+  ],
+  "bytes": 18608
+ },
+ {
+  "name": "Stairs_A_2x2",
+  "sizeMeters": [
+   2.0,
+   2.0,
+   2.0
+  ],
+  "bytes": 40448
+ },
+ {
+  "name": "Stair_Rail_2m",
+  "sizeMeters": [
+   1.871,
+   0.85,
+   0.044
+  ],
+  "bytes": 24224
+ },
+ {
+  "name": "Door_A_Frame",
+  "sizeMeters": [
+   1.957,
+   2.122,
+   0.248
+  ],
+  "bytes": 31392
+ },
+ {
+  "name": "Door_A_Door",
+  "sizeMeters": [
+   1.212,
+   2.085,
+   0.096
+  ],
+  "bytes": 27968
+ }
+]

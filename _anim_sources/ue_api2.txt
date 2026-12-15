@@ -1,0 +1,57 @@
+set_bone_track_keys:
+x.set_bone_track_keys(bone_name, positional_keys, rotational_keys, scaling_keys, should_transact=True) -> bool
+Removes an existing bone animation track with the provided name. Broadcasts a EAnimDataModelNotifyType::TrackChanged notify if successful.
+The provided number of keys provided is expected to match for each component, and be non-zero.
+
+Args:
+    bone_name (Name): Bone name of the track for which the keys should be set
+    positional_keys (Array[Vector]): Array of keys for the translation component
+    rotational_keys (Array[Quat]): Array of keys for the rotation component
+    scaling_keys (Array[Vector]): Array of keys for the scale component
+    should_transact (bool): Whether or not any undo-redo changes should be generated
+
+Returns:
+    bool: Whether or not the keys were successfully set
+----
+set_transform_curve_keys:
+x.set_transform_curve_keys(curve_id, transform_values, time_keys, should_transact=True) -> bool
+Replace the keys for the transform curve with provided identifier. Broadcasts a EAnimDataModelNotifyType::CurveChanged notify if successful.
+
+Args:
+    curve_id (AnimationCurveIdentifier): Identifier for the transform curve for which the keys are to be set
+    transform_values (Array[Transform]): Transform Values with which the existing values are to be replaced
+    time_keys (Array[float]): Time Keys with which the existing keys are to be replaced
+    should_transact (bool): Whether or not any undo-redo changes should be generated
+
+Returns:
+    bool: Whether or not the transform curve keys were successfully set
+----
+add_bone_track:
+x.add_bone_track(bone_name, should_transact=True) -> int32
+Add Bone Track
+deprecated: AddBoneTrack returning index is deprecated use AddBoneCurve returning bool instead.
+
+Args:
+    bone_name (Name): 
+    should_transact (bool): 
+
+Returns:
+    int32:
+----
+open_bracket:
+x.open_bracket(title, should_transact=True) -> None
+Opens an interaction bracket, used for combining a set of controller actions. Broadcasts a EAnimDataModelNotifyType::BracketOpened notify,
+this can be used by any Views or dependent systems to halt any unnecessary or invalid operations until the (last) bracket is closed.
+
+Args:
+    title (Text): Description of the bracket, e.g. "Generating Curve Data"
+    should_transact (bool): Whether or not any undo-redo changes should be generated
+----
+controller of seq:
+
+----
+<class 'AnimationDataController'>
+----
+get_model_interface: <class 'AnimationDataModel'>
+----
+seq.controller? True

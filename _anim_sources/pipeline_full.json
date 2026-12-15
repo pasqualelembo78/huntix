@@ -1,0 +1,202 @@
+{
+ "clips": {
+  "SitDownChair": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/SitDownChair.SitDownChair"
+   ],
+   "loaded": true
+  },
+  "SitIdleUpright": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/SitIdleUpright.SitIdleUpright"
+   ],
+   "loaded": true
+  },
+  "SitIdleSlouched": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/SitIdleSlouched.SitIdleSlouched"
+   ],
+   "loaded": true
+  },
+  "StandUpFromChair": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/StandUpFromChair.StandUpFromChair"
+   ],
+   "loaded": true
+  },
+  "LieDownOnBed": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/LieDownOnBed.LieDownOnBed"
+   ],
+   "loaded": true
+  },
+  "GetUpFromBed": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/GetUpFromBed.GetUpFromBed"
+   ],
+   "loaded": true
+  },
+  "GetUpFromFloor": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/GetUpFromFloor.GetUpFromFloor"
+   ],
+   "loaded": true
+  },
+  "OpenRefrigerator": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/OpenRefrigerator.OpenRefrigerator"
+   ],
+   "loaded": true
+  },
+  "PullOpenDrawer": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/PullOpenDrawer.PullOpenDrawer"
+   ],
+   "loaded": true
+  },
+  "PushOpenDoor": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/PushOpenDoor.PushOpenDoor"
+   ],
+   "loaded": true
+  },
+  "KnockOnDoor": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/KnockOnDoor.KnockOnDoor"
+   ],
+   "loaded": true
+  },
+  "EatWithFork": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/EatWithFork.EatWithFork"
+   ],
+   "loaded": true
+  },
+  "DrinkFromCup": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/DrinkFromCup.DrinkFromCup"
+   ],
+   "loaded": true
+  },
+  "WashHands": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/WashHands.WashHands"
+   ],
+   "loaded": true
+  },
+  "TypeOnKeyboard": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/TypeOnKeyboard.TypeOnKeyboard"
+   ],
+   "loaded": true
+  },
+  "CheckPhoneStanding": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/CheckPhoneStanding.CheckPhoneStanding"
+   ],
+   "loaded": true
+  },
+  "TakePhotoWithPhone": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/TakePhotoWithPhone.TakePhotoWithPhone"
+   ],
+   "loaded": true
+  },
+  "BrushTeeth": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/BrushTeeth.BrushTeeth"
+   ],
+   "loaded": true
+  },
+  "CombHair": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/CombHair.CombHair"
+   ],
+   "loaded": true
+  },
+  "TieShoelaces": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/TieShoelaces.TieShoelaces"
+   ],
+   "loaded": true
+  },
+  "PickUpObjectFloor": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/PickUpObjectFloor.PickUpObjectFloor"
+   ],
+   "loaded": true
+  },
+  "PickUpObjectTable": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/PickUpObjectTable.PickUpObjectTable"
+   ],
+   "loaded": true
+  },
+  "PutDownObjectTable": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/PutDownObjectTable.PutDownObjectTable"
+   ],
+   "loaded": true
+  },
+  "CarryBoxTwoHands": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/CarryBoxTwoHands.CarryBoxTwoHands"
+   ],
+   "loaded": true
+  },
+  "CarryGroceryBags": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/CarryGroceryBags.CarryGroceryBags"
+   ],
+   "loaded": true
+  },
+  "WaveHello": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/WaveHello.WaveHello"
+   ],
+   "loaded": true
+  },
+  "YawnAndStretch": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/YawnAndStretch.YawnAndStretch"
+   ],
+   "loaded": true
+  },
+  "StretchMorning": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/StretchMorning.StretchMorning"
+   ],
+   "loaded": true
+  },
+  "SweepFloor": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/SweepFloor.SweepFloor"
+   ],
+   "loaded": true
+  },
+  "ClimbStairsUp": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/ClimbStairsUp.ClimbStairsUp"
+   ],
+   "loaded": true
+  },
+  "ClimbStairsDown": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/ClimbStairsDown.ClimbStairsDown"
+   ],
+   "loaded": true
+  }
+ },
+ "moves": {},
+ "mesh": "/Game/Animations/_Source/Motifect/Source/MotifectBody.MotifectBody",
+ "skel": "/Game/Animations/_Source/Motifect/Source/MotifectBody_Skeleton.MotifectBody_Skeleton",
+ "skel_save": true,
+ "mesh_save": true,
+ "skel_exists": true,
+ "skel_file": true,
+ "loaded_count": 31,
+ "src_mesh_set": true,
+ "tgt_mesh_set": true,
+ "retargeter_ready": true,
+ "fatal": "Traceback (most recent call last):\n  File \"/mnt/huntix/_anim_sources/pipeline_full.py\", line 170, in <module>\n    res = unreal.IKRetargetBatchOperation.duplicate_and_retarget(\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nTypeError: IKRetargetBatchOperation: Failed to convert parameter 'assets_to_retarget' when calling function 'IKRetargetBatchOperation.DuplicateAndRetarget' on 'Default__IKRetargetBatchOperation'\n  TypeError: NativizeProperty: Cannot nativize 'list' as 'AssetsToRetarget' (ArrayProperty)\n    TypeError: NativizeProperty: Cannot nativize 'AnimSequence' as 'TransientPythonProperty' (StructProperty)\n      TypeError: NativizeStructInstance: Cannot nativize 'AnimSequence' as 'AssetData'\n"
+}

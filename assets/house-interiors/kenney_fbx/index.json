@@ -1,0 +1,1262 @@
+[
+ {
+  "name": "bathroomCabinet",
+  "sizeMeters": [
+   0.23,
+   0.39,
+   0.13
+  ],
+  "bytes": 46928
+ },
+ {
+  "name": "bathroomCabinetDrawer",
+  "sizeMeters": [
+   0.43,
+   0.472,
+   0.32
+  ],
+  "bytes": 200432
+ },
+ {
+  "name": "bathroomMirror",
+  "sizeMeters": [
+   0.301,
+   0.435,
+   0.144
+  ],
+  "bytes": 59936
+ },
+ {
+  "name": "bathroomSink",
+  "sizeMeters": [
+   0.34,
+   0.56,
+   0.29
+  ],
+  "bytes": 145296
+ },
+ {
+  "name": "bathroomSinkSquare",
+  "sizeMeters": [
+   0.43,
+   0.58,
+   0.3
+  ],
+  "bytes": 121584
+ },
+ {
+  "name": "bathtub",
+  "sizeMeters": [
+   1.19,
+   0.42,
+   0.56
+  ],
+  "bytes": 264416
+ },
+ {
+  "name": "bear",
+  "sizeMeters": [
+   0.39,
+   0.45,
+   0.247
+  ],
+  "bytes": 85888
+ },
+ {
+  "name": "bedBunk",
+  "sizeMeters": [
+   0.571,
+   0.85,
+   1.095
+  ],
+  "bytes": 217136
+ },
+ {
+  "name": "bedDouble",
+  "sizeMeters": [
+   0.956,
+   0.375,
+   1.125
+  ],
+  "bytes": 114496
+ },
+ {
+  "name": "bedSingle",
+  "sizeMeters": [
+   0.571,
+   0.375,
+   1.125
+  ],
+  "bytes": 102192
+ },
+ {
+  "name": "bench",
+  "sizeMeters": [
+   0.4,
+   0.47,
+   0.2
+  ],
+  "bytes": 76624
+ },
+ {
+  "name": "benchCushion",
+  "sizeMeters": [
+   0.4,
+   0.46,
+   0.2
+  ],
+  "bytes": 98352
+ },
+ {
+  "name": "benchCushionLow",
+  "sizeMeters": [
+   0.42,
+   0.2,
+   0.22
+  ],
+  "bytes": 83104
+ },
+ {
+  "name": "bookcaseClosed",
+  "sizeMeters": [
+   0.4,
+   0.85,
+   0.25
+  ],
+  "bytes": 145952
+ },
+ {
+  "name": "bookcaseClosedDoors",
+  "sizeMeters": [
+   0.4,
+   0.85,
+   0.25
+  ],
+  "bytes": 123728
+ },
+ {
+  "name": "bookcaseClosedWide",
+  "sizeMeters": [
+   0.8,
+   0.79,
+   0.25
+  ],
+  "bytes": 146800
+ },
+ {
+  "name": "bookcaseOpen",
+  "sizeMeters": [
+   0.4,
+   0.88,
+   0.25
+  ],
+  "bytes": 127568
+ },
+ {
+  "name": "bookcaseOpenLow",
+  "sizeMeters": [
+   0.4,
+   0.4,
+   0.25
+  ],
+  "bytes": 80848
+ },
+ {
+  "name": "books",
+  "sizeMeters": [
+   0.15,
+   0.104,
+   0.095
+  ],
+  "bytes": 62640
+ },
+ {
+  "name": "cabinetBed",
+  "sizeMeters": [
+   0.266,
+   0.233,
+   0.215
+  ],
+  "bytes": 44944
+ },
+ {
+  "name": "cabinetBedDrawer",
+  "sizeMeters": [
+   0.266,
+   0.263,
+   0.217
+  ],
+  "bytes": 93568
+ },
+ {
+  "name": "cabinetBedDrawerTable",
+  "sizeMeters": [
+   0.266,
+   0.263,
+   0.217
+  ],
+  "bytes": 77136
+ },
+ {
+  "name": "cabinetTelevision",
+  "sizeMeters": [
+   0.8,
+   0.31,
+   0.25
+  ],
+  "bytes": 70848
+ },
+ {
+  "name": "cabinetTelevisionDoors",
+  "sizeMeters": [
+   0.8,
+   0.31,
+   0.26
+  ],
+  "bytes": 93968
+ },
+ {
+  "name": "cardboardBoxClosed",
+  "sizeMeters": [
+   0.212,
+   0.281,
+   0.213
+  ],
+  "bytes": 47904
+ },
+ {
+  "name": "cardboardBoxOpen",
+  "sizeMeters": [
+   0.372,
+   0.281,
+   0.213
+  ],
+  "bytes": 47968
+ },
+ {
+  "name": "ceilingFan",
+  "sizeMeters": [
+   0.455,
+   0.134,
+   0.525
+  ],
+  "bytes": 113920
+ },
+ {
+  "name": "chair",
+  "sizeMeters": [
+   0.2,
+   0.47,
+   0.2
+  ],
+  "bytes": 76448
+ },
+ {
+  "name": "chairCushion",
+  "sizeMeters": [
+   0.2,
+   0.46,
+   0.2
+  ],
+  "bytes": 98384
+ },
+ {
+  "name": "chairDesk",
+  "sizeMeters": [
+   0.335,
+   0.608,
+   0.314
+  ],
+  "bytes": 147088
+ },
+ {
+  "name": "chairModernCushion",
+  "sizeMeters": [
+   0.2,
+   0.46,
+   0.2
+  ],
+  "bytes": 60080
+ },
+ {
+  "name": "chairModernFrameCushion",
+  "sizeMeters": [
+   0.2,
+   0.46,
+   0.2
+  ],
+  "bytes": 132848
+ },
+ {
+  "name": "chairRounded",
+  "sizeMeters": [
+   0.2,
+   0.455,
+   0.2
+  ],
+  "bytes": 115472
+ },
+ {
+  "name": "coatRack",
+  "sizeMeters": [
+   0.448,
+   0.28,
+   0.134
+  ],
+  "bytes": 76816
+ },
+ {
+  "name": "coatRackStanding",
+  "sizeMeters": [
+   0.273,
+   0.77,
+   0.273
+  ],
+  "bytes": 82480
+ },
+ {
+  "name": "computerKeyboard",
+  "sizeMeters": [
+   0.282,
+   0.028,
+   0.118
+  ],
+  "bytes": 38576
+ },
+ {
+  "name": "computerMouse",
+  "sizeMeters": [
+   0.05,
+   0.024,
+   0.085
+  ],
+  "bytes": 42352
+ },
+ {
+  "name": "computerScreen",
+  "sizeMeters": [
+   0.393,
+   0.294,
+   0.104
+  ],
+  "bytes": 54240
+ },
+ {
+  "name": "desk",
+  "sizeMeters": [
+   0.734,
+   0.384,
+   0.392
+  ],
+  "bytes": 86336
+ },
+ {
+  "name": "deskCorner",
+  "sizeMeters": [
+   0.974,
+   0.384,
+   0.974
+  ],
+  "bytes": 104512
+ },
+ {
+  "name": "doorway",
+  "sizeMeters": [
+   0.486,
+   1.01,
+   0.113
+  ],
+  "bytes": 64480
+ },
+ {
+  "name": "doorwayFront",
+  "sizeMeters": [
+   0.486,
+   1.01,
+   0.113
+  ],
+  "bytes": 62672
+ },
+ {
+  "name": "doorwayOpen",
+  "sizeMeters": [
+   0.486,
+   1.01,
+   0.089
+  ],
+  "bytes": 27168
+ },
+ {
+  "name": "dryer",
+  "sizeMeters": [
+   0.39,
+   0.47,
+   0.38
+  ],
+  "bytes": 117952
+ },
+ {
+  "name": "floorCorner",
+  "sizeMeters": [
+   0.55,
+   0.05,
+   0.55
+  ],
+  "bytes": 22832
+ },
+ {
+  "name": "floorCornerRound",
+  "sizeMeters": [
+   0.55,
+   0.05,
+   0.55
+  ],
+  "bytes": 38640
+ },
+ {
+  "name": "floorFull",
+  "sizeMeters": [
+   1.0,
+   0.05,
+   1.0
+  ],
+  "bytes": 21264
+ },
+ {
+  "name": "floorHalf",
+  "sizeMeters": [
+   0.5,
+   0.05,
+   1.0
+  ],
+  "bytes": 21328
+ },
+ {
+  "name": "hoodLarge",
+  "sizeMeters": [
+   0.43,
+   0.37,
+   0.285
+  ],
+  "bytes": 40000
+ },
+ {
+  "name": "hoodModern",
+  "sizeMeters": [
+   0.43,
+   0.4,
+   0.285
+  ],
+  "bytes": 37072
+ },
+ {
+  "name": "kitchenBar",
+  "sizeMeters": [
+   0.43,
+   0.42,
+   0.21
+  ],
+  "bytes": 60928
+ },
+ {
+  "name": "kitchenBarEnd",
+  "sizeMeters": [
+   0.102,
+   0.42,
+   0.21
+  ],
+  "bytes": 84464
+ },
+ {
+  "name": "kitchenBlender",
+  "sizeMeters": [
+   0.136,
+   0.228,
+   0.109
+  ],
+  "bytes": 85248
+ },
+ {
+  "name": "kitchenCabinet",
+  "sizeMeters": [
+   0.43,
+   0.45,
+   0.45
+  ],
+  "bytes": 70944
+ },
+ {
+  "name": "kitchenCabinetCornerInner",
+  "sizeMeters": [
+   0.46,
+   0.45,
+   0.46
+  ],
+  "bytes": 46912
+ },
+ {
+  "name": "kitchenCabinetCornerRound",
+  "sizeMeters": [
+   0.45,
+   0.45,
+   0.45
+  ],
+  "bytes": 100032
+ },
+ {
+  "name": "kitchenCabinetDrawer",
+  "sizeMeters": [
+   0.43,
+   0.45,
+   0.45
+  ],
+  "bytes": 91136
+ },
+ {
+  "name": "kitchenCabinetUpper",
+  "sizeMeters": [
+   0.43,
+   0.39,
+   0.22
+  ],
+  "bytes": 49760
+ },
+ {
+  "name": "kitchenCabinetUpperCorner",
+  "sizeMeters": [
+   0.215,
+   0.39,
+   0.21
+  ],
+  "bytes": 89072
+ },
+ {
+  "name": "kitchenCabinetUpperDouble",
+  "sizeMeters": [
+   0.43,
+   0.39,
+   0.22
+  ],
+  "bytes": 105088
+ },
+ {
+  "name": "kitchenCabinetUpperLow",
+  "sizeMeters": [
+   0.43,
+   0.195,
+   0.22
+  ],
+  "bytes": 44128
+ },
+ {
+  "name": "kitchenCoffeeMachine",
+  "sizeMeters": [
+   0.19,
+   0.177,
+   0.24
+  ],
+  "bytes": 82000
+ },
+ {
+  "name": "kitchenFridge",
+  "sizeMeters": [
+   0.43,
+   0.92,
+   0.292
+  ],
+  "bytes": 101072
+ },
+ {
+  "name": "kitchenFridgeBuiltIn",
+  "sizeMeters": [
+   0.43,
+   0.869,
+   0.45
+  ],
+  "bytes": 119952
+ },
+ {
+  "name": "kitchenFridgeLarge",
+  "sizeMeters": [
+   0.52,
+   0.92,
+   0.406
+  ],
+  "bytes": 137232
+ },
+ {
+  "name": "kitchenFridgeSmall",
+  "sizeMeters": [
+   0.43,
+   0.6,
+   0.292
+  ],
+  "bytes": 73184
+ },
+ {
+  "name": "kitchenMicrowave",
+  "sizeMeters": [
+   0.29,
+   0.18,
+   0.23
+  ],
+  "bytes": 89952
+ },
+ {
+  "name": "kitchenSink",
+  "sizeMeters": [
+   0.43,
+   0.49,
+   0.45
+  ],
+  "bytes": 166304
+ },
+ {
+  "name": "kitchenStove",
+  "sizeMeters": [
+   0.43,
+   0.45,
+   0.45
+  ],
+  "bytes": 344576
+ },
+ {
+  "name": "kitchenStoveElectric",
+  "sizeMeters": [
+   0.43,
+   0.45,
+   0.45
+  ],
+  "bytes": 176672
+ },
+ {
+  "name": "lampRoundFloor",
+  "sizeMeters": [
+   0.152,
+   0.86,
+   0.176
+  ],
+  "bytes": 55696
+ },
+ {
+  "name": "lampRoundTable",
+  "sizeMeters": [
+   0.152,
+   0.314,
+   0.176
+  ],
+  "bytes": 55696
+ },
+ {
+  "name": "lampSquareCeiling",
+  "sizeMeters": [
+   0.12,
+   0.23,
+   0.12
+  ],
+  "bytes": 48240
+ },
+ {
+  "name": "lampSquareFloor",
+  "sizeMeters": [
+   0.12,
+   0.86,
+   0.12
+  ],
+  "bytes": 48912
+ },
+ {
+  "name": "lampSquareTable",
+  "sizeMeters": [
+   0.12,
+   0.29,
+   0.12
+  ],
+  "bytes": 48912
+ },
+ {
+  "name": "lampWall",
+  "sizeMeters": [
+   0.227,
+   0.093,
+   0.15
+  ],
+  "bytes": 41920
+ },
+ {
+  "name": "laptop",
+  "sizeMeters": [
+   0.264,
+   0.162,
+   0.24
+  ],
+  "bytes": 58256
+ },
+ {
+  "name": "loungeChair",
+  "sizeMeters": [
+   0.49,
+   0.46,
+   0.41
+  ],
+  "bytes": 74864
+ },
+ {
+  "name": "loungeChairRelax",
+  "sizeMeters": [
+   0.49,
+   0.63,
+   0.675
+  ],
+  "bytes": 103952
+ },
+ {
+  "name": "loungeDesignChair",
+  "sizeMeters": [
+   0.73,
+   0.4,
+   0.41
+  ],
+  "bytes": 70592
+ },
+ {
+  "name": "loungeDesignSofa",
+  "sizeMeters": [
+   1.12,
+   0.4,
+   0.41
+  ],
+  "bytes": 70592
+ },
+ {
+  "name": "loungeDesignSofaCorner",
+  "sizeMeters": [
+   1.35,
+   0.4,
+   1.35
+  ],
+  "bytes": 94048
+ },
+ {
+  "name": "loungeSofa",
+  "sizeMeters": [
+   0.98,
+   0.46,
+   0.41
+  ],
+  "bytes": 74800
+ },
+ {
+  "name": "loungeSofaCorner",
+  "sizeMeters": [
+   0.98,
+   0.46,
+   0.98
+  ],
+  "bytes": 96560
+ },
+ {
+  "name": "loungeSofaLong",
+  "sizeMeters": [
+   0.98,
+   0.46,
+   0.82
+  ],
+  "bytes": 96656
+ },
+ {
+  "name": "loungeSofaOttoman",
+  "sizeMeters": [
+   0.44,
+   0.23,
+   0.45
+  ],
+  "bytes": 58016
+ },
+ {
+  "name": "paneling",
+  "sizeMeters": [
+   0.5,
+   0.595,
+   0.03
+  ],
+  "bytes": 31376
+ },
+ {
+  "name": "pillow",
+  "sizeMeters": [
+   0.23,
+   0.222,
+   0.088
+  ],
+  "bytes": 35392
+ },
+ {
+  "name": "pillowBlue",
+  "sizeMeters": [
+   0.23,
+   0.129,
+   0.063
+  ],
+  "bytes": 35392
+ },
+ {
+  "name": "pillowBlueLong",
+  "sizeMeters": [
+   0.517,
+   0.222,
+   0.088
+  ],
+  "bytes": 35424
+ },
+ {
+  "name": "pillowLong",
+  "sizeMeters": [
+   0.387,
+   0.222,
+   0.088
+  ],
+  "bytes": 35392
+ },
+ {
+  "name": "plantSmall1",
+  "sizeMeters": [
+   0.095,
+   0.14,
+   0.095
+  ],
+  "bytes": 63920
+ },
+ {
+  "name": "plantSmall2",
+  "sizeMeters": [
+   0.095,
+   0.14,
+   0.095
+  ],
+  "bytes": 82288
+ },
+ {
+  "name": "plantSmall3",
+  "sizeMeters": [
+   0.098,
+   0.145,
+   0.085
+  ],
+  "bytes": 61232
+ },
+ {
+  "name": "pottedPlant",
+  "sizeMeters": [
+   0.212,
+   0.654,
+   0.241
+  ],
+  "bytes": 48848
+ },
+ {
+  "name": "radio",
+  "sizeMeters": [
+   0.315,
+   0.228,
+   0.098
+  ],
+  "bytes": 196768
+ },
+ {
+  "name": "rugDoormat",
+  "sizeMeters": [
+   0.429,
+   0.01,
+   0.237
+  ],
+  "bytes": 90592
+ },
+ {
+  "name": "rugRectangle",
+  "sizeMeters": [
+   1.57,
+   0.01,
+   0.92
+  ],
+  "bytes": 36736
+ },
+ {
+  "name": "rugRound",
+  "sizeMeters": [
+   0.92,
+   0.01,
+   0.92
+  ],
+  "bytes": 95552
+ },
+ {
+  "name": "rugRounded",
+  "sizeMeters": [
+   1.57,
+   0.01,
+   0.92
+  ],
+  "bytes": 102656
+ },
+ {
+  "name": "rugSquare",
+  "sizeMeters": [
+   0.904,
+   0.01,
+   0.92
+  ],
+  "bytes": 36736
+ },
+ {
+  "name": "shower",
+  "sizeMeters": [
+   0.562,
+   1.094,
+   0.582
+  ],
+  "bytes": 328256
+ },
+ {
+  "name": "showerRound",
+  "sizeMeters": [
+   0.562,
+   1.094,
+   0.562
+  ],
+  "bytes": 250400
+ },
+ {
+  "name": "sideTable",
+  "sizeMeters": [
+   0.534,
+   0.384,
+   0.22
+  ],
+  "bytes": 69568
+ },
+ {
+  "name": "sideTableDrawers",
+  "sizeMeters": [
+   0.534,
+   0.384,
+   0.222
+  ],
+  "bytes": 110336
+ },
+ {
+  "name": "speaker",
+  "sizeMeters": [
+   0.148,
+   0.636,
+   0.148
+  ],
+  "bytes": 114032
+ },
+ {
+  "name": "speakerSmall",
+  "sizeMeters": [
+   0.148,
+   0.298,
+   0.133
+  ],
+  "bytes": 110912
+ },
+ {
+  "name": "stairs",
+  "sizeMeters": [
+   1.823,
+   1.34,
+   0.79
+  ],
+  "bytes": 144240
+ },
+ {
+  "name": "stairsCorner",
+  "sizeMeters": [
+   1.774,
+   1.34,
+   1.426
+  ],
+  "bytes": 146000
+ },
+ {
+  "name": "stairsOpen",
+  "sizeMeters": [
+   1.823,
+   1.34,
+   0.79
+  ],
+  "bytes": 164096
+ },
+ {
+  "name": "stairsOpenSingle",
+  "sizeMeters": [
+   1.823,
+   1.34,
+   0.79
+  ],
+  "bytes": 103600
+ },
+ {
+  "name": "stoolBar",
+  "sizeMeters": [
+   0.265,
+   0.435,
+   0.23
+  ],
+  "bytes": 91584
+ },
+ {
+  "name": "stoolBarSquare",
+  "sizeMeters": [
+   0.153,
+   0.405,
+   0.148
+  ],
+  "bytes": 78640
+ },
+ {
+  "name": "table",
+  "sizeMeters": [
+   0.841,
+   0.327,
+   0.447
+  ],
+  "bytes": 59504
+ },
+ {
+  "name": "tableCloth",
+  "sizeMeters": [
+   0.841,
+   0.327,
+   0.447
+  ],
+  "bytes": 79952
+ },
+ {
+  "name": "tableCoffee",
+  "sizeMeters": [
+   0.661,
+   0.23,
+   0.4
+  ],
+  "bytes": 60640
+ },
+ {
+  "name": "tableCoffeeGlass",
+  "sizeMeters": [
+   0.661,
+   0.23,
+   0.4
+  ],
+  "bytes": 77584
+ },
+ {
+  "name": "tableCoffeeGlassSquare",
+  "sizeMeters": [
+   0.4,
+   0.23,
+   0.4
+  ],
+  "bytes": 77664
+ },
+ {
+  "name": "tableCoffeeSquare",
+  "sizeMeters": [
+   0.4,
+   0.23,
+   0.4
+  ],
+  "bytes": 60672
+ },
+ {
+  "name": "tableCross",
+  "sizeMeters": [
+   0.852,
+   0.347,
+   0.447
+  ],
+  "bytes": 80416
+ },
+ {
+  "name": "tableCrossCloth",
+  "sizeMeters": [
+   0.852,
+   0.347,
+   0.447
+  ],
+  "bytes": 102256
+ },
+ {
+  "name": "tableGlass",
+  "sizeMeters": [
+   0.841,
+   0.327,
+   0.447
+  ],
+  "bytes": 79504
+ },
+ {
+  "name": "tableRound",
+  "sizeMeters": [
+   0.693,
+   0.367,
+   0.8
+  ],
+  "bytes": 45872
+ },
+ {
+  "name": "televisionAntenna",
+  "sizeMeters": [
+   0.265,
+   0.103,
+   0.08
+  ],
+  "bytes": 33072
+ },
+ {
+  "name": "televisionModern",
+  "sizeMeters": [
+   0.685,
+   0.455,
+   0.128
+  ],
+  "bytes": 53536
+ },
+ {
+  "name": "televisionVintage",
+  "sizeMeters": [
+   0.41,
+   0.27,
+   0.27
+  ],
+  "bytes": 146048
+ },
+ {
+  "name": "toaster",
+  "sizeMeters": [
+   0.188,
+   0.13,
+   0.1
+  ],
+  "bytes": 109776
+ },
+ {
+  "name": "toilet",
+  "sizeMeters": [
+   0.313,
+   0.451,
+   0.477
+  ],
+  "bytes": 120880
+ },
+ {
+  "name": "toiletSquare",
+  "sizeMeters": [
+   0.304,
+   0.451,
+   0.387
+  ],
+  "bytes": 111776
+ },
+ {
+  "name": "trashcan",
+  "sizeMeters": [
+   0.208,
+   0.428,
+   0.234
+  ],
+  "bytes": 51536
+ },
+ {
+  "name": "wall",
+  "sizeMeters": [
+   1.0,
+   1.29,
+   0.05
+  ],
+  "bytes": 37168
+ },
+ {
+  "name": "wallCorner",
+  "sizeMeters": [
+   0.55,
+   1.29,
+   0.55
+  ],
+  "bytes": 43088
+ },
+ {
+  "name": "wallCornerRond",
+  "sizeMeters": [
+   0.55,
+   1.29,
+   0.55
+  ],
+  "bytes": 75488
+ },
+ {
+  "name": "wallDoorway",
+  "sizeMeters": [
+   1.0,
+   1.29,
+   0.089
+  ],
+  "bytes": 55280
+ },
+ {
+  "name": "wallDoorwayWide",
+  "sizeMeters": [
+   1.0,
+   1.29,
+   0.089
+  ],
+  "bytes": 55328
+ },
+ {
+  "name": "wallHalf",
+  "sizeMeters": [
+   0.5,
+   1.29,
+   0.05
+  ],
+  "bytes": 37184
+ },
+ {
+  "name": "wallWindow",
+  "sizeMeters": [
+   1.0,
+   1.29,
+   0.089
+  ],
+  "bytes": 71696
+ },
+ {
+  "name": "wallWindowSlide",
+  "sizeMeters": [
+   1.0,
+   1.29,
+   0.089
+  ],
+  "bytes": 85728
+ },
+ {
+  "name": "washer",
+  "sizeMeters": [
+   0.39,
+   0.47,
+   0.39
+  ],
+  "bytes": 206112
+ },
+ {
+  "name": "washerDryerStacked",
+  "sizeMeters": [
+   0.39,
+   0.94,
+   0.39
+  ],
+  "bytes": 295968
+ }
+]

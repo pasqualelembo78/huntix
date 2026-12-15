@@ -1,0 +1,5 @@
+{
+  "cur": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "setprop": "Traceback (most recent call last):\n  File \"/mnt/huntix/_anim_sources/probe5.py\", line 11, in <module>\n    r = mesh.set_editor_property('skeleton', skel)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nException: SkeletalMesh: Property 'Skeleton' for attribute 'skeleton' on 'SkeletalMesh' is read-only and cannot be set\n",
+  "subsystems": []
+}

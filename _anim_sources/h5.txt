@@ -1,0 +1,15 @@
+HTTP/2 200 
+date: Thu, 10 Dec 2026 20:09:32 GMT
+content-type: application/json
+nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+x-content-type-options: nosniff
+referrer-policy: no-referrer-when-downgrade
+server: cloudflare
+origin-trial: A9azuaRpqOjPXfu0DURc1+bILm/7sKO5qlvUCb24V4KYmOicIKEcxdJgsw6F6O21eeV3JIqWelrbDjovdUOZlLQAAABieyJvcmlnaW4iOiJodHRwczovL2l0Y2guaW8iLCJmZWF0dXJlIjoiQ29lcENyZWRlbnRpYWxsZXNzIiwiZXhwaXJ5IjoxNzA0MDYzNjAwLCJpc1N1YmRvbWFpbiI6dHJ1ZX0=
+report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=yrJ2NbzlUfXbShuvMqnP87voM9%2Fw%2Bv4uEq3Eyfd54OGQwRo4LbrFxDxdaOO9ilo2R2PFYgc6krm2BoQiaL%2BNqv7kNO%2B6DfchC2nUbNNdobPwZZit73bKoaL1fzLU4Lk4MSgGLAh178X3Abrc0Lg%3D"}]}
+vary: accept-encoding
+cf-cache-status: DYNAMIC
+cf-ray: a67ee346ab7b2c4a-FRA
+

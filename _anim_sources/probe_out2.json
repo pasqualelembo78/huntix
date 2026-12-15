@@ -1,0 +1,15 @@
+{
+  "skel_methods": [
+    "add_compatible_skeleton",
+    "add_compatible_skeleton_soft",
+    "compatible_skeletons"
+  ],
+  "skel_class_methods": [
+    "add_compatible_skeleton",
+    "add_compatible_skeleton_soft",
+    "compatible_skeletons"
+  ],
+  "mesh_methods": [
+    "skeleton"
+  ]
+}

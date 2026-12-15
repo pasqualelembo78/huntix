@@ -1,0 +1,746 @@
+{
+ "/Game/Animations/Retargeted/Bed/GetUpFromBed": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 45.12,
+  "hips_z_max": 101.49,
+  "hips_x_min": -2.85,
+  "hips_x_max": 46.07,
+  "hips_y_min": -0.67,
+  "hips_y_max": 72.68,
+  "first": [
+   0,
+   0.0,
+   0.19,
+   -0.35,
+   45.43
+  ],
+  "last": [
+   298,
+   9.967,
+   46.07,
+   68.32,
+   100.58
+  ]
+ },
+ "/Game/Animations/Retargeted/Bed/GetUpFromFloor": {
+  "len": 6.967,
+  "frames": 209,
+  "hips_z_min": 9.34,
+  "hips_z_max": 101.0,
+  "hips_x_min": -11.5,
+  "hips_x_max": 2.06,
+  "hips_y_min": -124.8,
+  "hips_y_max": -4.74,
+  "first": [
+   0,
+   0.0,
+   2.06,
+   -5.49,
+   9.34
+  ],
+  "last": [
+   208,
+   6.967,
+   -9.49,
+   -116.17,
+   100.46
+  ]
+ },
+ "/Game/Animations/Retargeted/Bed/LieDownOnBed": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 41.34,
+  "hips_z_max": 101.33,
+  "hips_x_min": -0.85,
+  "hips_x_max": 29.29,
+  "hips_y_min": -1.61,
+  "hips_y_max": 142.01,
+  "first": [
+   0,
+   0.0,
+   -0.85,
+   -1.61,
+   100.35
+  ],
+  "last": [
+   298,
+   9.967,
+   2.08,
+   128.55,
+   45.98
+  ]
+ },
+ "/Game/Animations/Retargeted/Computer/TypeOnKeyboard": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 53.51,
+  "hips_z_max": 54.17,
+  "hips_x_min": -0.22,
+  "hips_x_max": 0.25,
+  "hips_y_min": -0.06,
+  "hips_y_max": 0.89,
+  "first": [
+   0,
+   0.0,
+   -0.12,
+   0.1,
+   53.79
+  ],
+  "last": [
+   298,
+   9.967,
+   0.0,
+   0.55,
+   54.17
+  ]
+ },
+ "/Game/Animations/Retargeted/Doors/KnockOnDoor": {
+  "len": 5.967,
+  "frames": 179,
+  "hips_z_min": 98.88,
+  "hips_z_max": 100.13,
+  "hips_x_min": -2.18,
+  "hips_x_max": 3.03,
+  "hips_y_min": -3.12,
+  "hips_y_max": 3.65,
+  "first": [
+   0,
+   0.0,
+   1.91,
+   -2.63,
+   98.88
+  ],
+  "last": [
+   178,
+   5.967,
+   0.93,
+   -1.35,
+   99.58
+  ]
+ },
+ "/Game/Animations/Retargeted/Doors/PushOpenDoor": {
+  "len": 5.967,
+  "frames": 179,
+  "hips_z_min": 95.56,
+  "hips_z_max": 101.65,
+  "hips_x_min": -7.37,
+  "hips_x_max": 14.7,
+  "hips_y_min": 5.7,
+  "hips_y_max": 86.45,
+  "first": [
+   0,
+   0.0,
+   1.44,
+   5.7,
+   100.31
+  ],
+  "last": [
+   178,
+   5.967,
+   2.02,
+   85.69,
+   100.08
+  ]
+ },
+ "/Game/Animations/Retargeted/Emotes/StretchMorning": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 100.05,
+  "hips_z_max": 100.42,
+  "hips_x_min": -6.88,
+  "hips_x_max": -5.26,
+  "hips_y_min": 1.32,
+  "hips_y_max": 4.28,
+  "first": [
+   0,
+   0.0,
+   -5.26,
+   1.32,
+   100.42
+  ],
+  "last": [
+   298,
+   9.967,
+   -5.79,
+   2.76,
+   100.17
+  ]
+ },
+ "/Game/Animations/Retargeted/Emotes/SweepFloor": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 94.69,
+  "hips_z_max": 100.22,
+  "hips_x_min": -14.95,
+  "hips_x_max": 21.23,
+  "hips_y_min": -30.62,
+  "hips_y_max": -2.8,
+  "first": [
+   0,
+   0.0,
+   0.48,
+   -2.8,
+   100.12
+  ],
+  "last": [
+   298,
+   9.967,
+   -8.76,
+   -24.56,
+   100.03
+  ]
+ },
+ "/Game/Animations/Retargeted/Emotes/WaveHello": {
+  "len": 5.967,
+  "frames": 179,
+  "hips_z_min": 99.76,
+  "hips_z_max": 99.99,
+  "hips_x_min": -0.67,
+  "hips_x_max": 0.63,
+  "hips_y_min": -0.58,
+  "hips_y_max": 0.73,
+  "first": [
+   0,
+   0.0,
+   -0.21,
+   -0.15,
+   99.94
+  ],
+  "last": [
+   178,
+   5.967,
+   -0.33,
+   0.73,
+   99.99
+  ]
+ },
+ "/Game/Animations/Retargeted/Emotes/YawnAndStretch": {
+  "len": 5.967,
+  "frames": 179,
+  "hips_z_min": 99.23,
+  "hips_z_max": 99.65,
+  "hips_x_min": -0.88,
+  "hips_x_max": 1.21,
+  "hips_y_min": -0.68,
+  "hips_y_max": 1.42,
+  "first": [
+   0,
+   0.0,
+   1.13,
+   -0.53,
+   99.63
+  ],
+  "last": [
+   178,
+   5.967,
+   -0.88,
+   -0.09,
+   99.61
+  ]
+ },
+ "/Game/Animations/Retargeted/Hygiene/BrushTeeth": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 99.65,
+  "hips_z_max": 99.95,
+  "hips_x_min": -1.02,
+  "hips_x_max": 1.32,
+  "hips_y_min": -1.04,
+  "hips_y_max": 0.57,
+  "first": [
+   0,
+   0.0,
+   -1.02,
+   -0.27,
+   99.89
+  ],
+  "last": [
+   298,
+   9.967,
+   0.1,
+   -0.83,
+   99.84
+  ]
+ },
+ "/Game/Animations/Retargeted/Hygiene/CombHair": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 99.41,
+  "hips_z_max": 100.2,
+  "hips_x_min": -2.47,
+  "hips_x_max": 0.5,
+  "hips_y_min": -2.78,
+  "hips_y_max": 1.28,
+  "first": [
+   0,
+   0.0,
+   0.22,
+   -0.01,
+   99.83
+  ],
+  "last": [
+   298,
+   9.967,
+   -2.47,
+   -1.18,
+   99.71
+  ]
+ },
+ "/Game/Animations/Retargeted/Hygiene/TieShoelaces": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 99.82,
+  "hips_z_max": 100.42,
+  "hips_x_min": -2.65,
+  "hips_x_max": 10.9,
+  "hips_y_min": -10.85,
+  "hips_y_max": 1.99,
+  "first": [
+   0,
+   0.0,
+   3.65,
+   -1.21,
+   99.91
+  ],
+  "last": [
+   298,
+   9.967,
+   4.17,
+   1.99,
+   99.85
+  ]
+ },
+ "/Game/Animations/Retargeted/Kitchen/DrinkFromCup": {
+  "len": 5.967,
+  "frames": 179,
+  "hips_z_min": 99.56,
+  "hips_z_max": 99.79,
+  "hips_x_min": -0.26,
+  "hips_x_max": 1.18,
+  "hips_y_min": -2.24,
+  "hips_y_max": 1.04,
+  "first": [
+   0,
+   0.0,
+   -0.04,
+   -0.44,
+   99.76
+  ],
+  "last": [
+   178,
+   5.967,
+   0.41,
+   0.6,
+   99.68
+  ]
+ },
+ "/Game/Animations/Retargeted/Kitchen/EatWithFork": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 56.81,
+  "hips_z_max": 57.42,
+  "hips_x_min": -0.79,
+  "hips_x_max": 0.78,
+  "hips_y_min": -0.88,
+  "hips_y_max": 0.33,
+  "first": [
+   0,
+   0.0,
+   0.46,
+   -0.88,
+   57.02
+  ],
+  "last": [
+   298,
+   9.967,
+   -0.13,
+   -0.39,
+   57.33
+  ]
+ },
+ "/Game/Animations/Retargeted/Kitchen/OpenRefrigerator": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 99.68,
+  "hips_z_max": 100.33,
+  "hips_x_min": -1.01,
+  "hips_x_max": 2.27,
+  "hips_y_min": -1.53,
+  "hips_y_max": 1.69,
+  "first": [
+   0,
+   0.0,
+   1.36,
+   -1.05,
+   100.13
+  ],
+  "last": [
+   298,
+   9.967,
+   0.75,
+   -0.44,
+   100.15
+  ]
+ },
+ "/Game/Animations/Retargeted/Kitchen/PullOpenDrawer": {
+  "len": 4.967,
+  "frames": 149,
+  "hips_z_min": 93.36,
+  "hips_z_max": 100.17,
+  "hips_x_min": -2.62,
+  "hips_x_max": 2.31,
+  "hips_y_min": -10.11,
+  "hips_y_max": 7.64,
+  "first": [
+   0,
+   0.0,
+   2.18,
+   5.78,
+   99.85
+  ],
+  "last": [
+   148,
+   4.967,
+   2.31,
+   6.86,
+   99.36
+  ]
+ },
+ "/Game/Animations/Retargeted/Kitchen/WashHands": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 98.81,
+  "hips_z_max": 99.87,
+  "hips_x_min": -1.61,
+  "hips_x_max": 0.37,
+  "hips_y_min": -4.16,
+  "hips_y_max": 3.1,
+  "first": [
+   0,
+   0.0,
+   -0.52,
+   -2.47,
+   99.59
+  ],
+  "last": [
+   298,
+   9.967,
+   0.34,
+   0.53,
+   99.37
+  ]
+ },
+ "/Game/Animations/Retargeted/Locomotion/ClimbStairsDown": {
+  "len": 6.967,
+  "frames": 209,
+  "hips_z_min": 116.66,
+  "hips_z_max": 278.58,
+  "hips_x_min": -1.82,
+  "hips_x_max": 22.14,
+  "hips_y_min": 5.59,
+  "hips_y_max": 210.47,
+  "first": [
+   0,
+   0.0,
+   3.45,
+   7.5,
+   278.58
+  ],
+  "last": [
+   208,
+   6.967,
+   21.21,
+   210.47,
+   116.66
+  ]
+ },
+ "/Game/Animations/Retargeted/Locomotion/ClimbStairsUp": {
+  "len": 6.967,
+  "frames": 209,
+  "hips_z_min": 102.92,
+  "hips_z_max": 303.11,
+  "hips_x_min": -3.26,
+  "hips_x_max": 30.14,
+  "hips_y_min": -4.34,
+  "hips_y_max": 221.25,
+  "first": [
+   0,
+   0.0,
+   2.02,
+   -4.34,
+   102.92
+  ],
+  "last": [
+   208,
+   6.967,
+   23.69,
+   221.25,
+   303.11
+  ]
+ },
+ "/Game/Animations/Retargeted/Objects/CarryBoxTwoHands": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 95.38,
+  "hips_z_max": 99.26,
+  "hips_x_min": -8.78,
+  "hips_x_max": 35.01,
+  "hips_y_min": -0.47,
+  "hips_y_max": 421.5,
+  "first": [
+   0,
+   0.0,
+   6.58,
+   -0.47,
+   97.55
+  ],
+  "last": [
+   298,
+   9.967,
+   35.01,
+   421.5,
+   97.21
+  ]
+ },
+ "/Game/Animations/Retargeted/Objects/CarryGroceryBags": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 95.01,
+  "hips_z_max": 98.65,
+  "hips_x_min": -1.81,
+  "hips_x_max": 50.51,
+  "hips_y_min": -0.25,
+  "hips_y_max": 682.72,
+  "first": [
+   0,
+   0.0,
+   -0.95,
+   -0.25,
+   97.91
+  ],
+  "last": [
+   298,
+   9.967,
+   35.95,
+   682.72,
+   98.2
+  ]
+ },
+ "/Game/Animations/Retargeted/Objects/PickUpObjectFloor": {
+  "len": 5.967,
+  "frames": 179,
+  "hips_z_min": 48.05,
+  "hips_z_max": 101.17,
+  "hips_x_min": -3.11,
+  "hips_x_max": 0.63,
+  "hips_y_min": -12.93,
+  "hips_y_max": 3.52,
+  "first": [
+   0,
+   0.0,
+   0.58,
+   3.31,
+   100.61
+  ],
+  "last": [
+   178,
+   5.967,
+   -0.36,
+   0.22,
+   100.53
+  ]
+ },
+ "/Game/Animations/Retargeted/Objects/PickUpObjectTable": {
+  "len": 4.967,
+  "frames": 149,
+  "hips_z_min": 99.95,
+  "hips_z_max": 100.13,
+  "hips_x_min": -1.13,
+  "hips_x_max": 0.4,
+  "hips_y_min": -1.07,
+  "hips_y_max": 0.83,
+  "first": [
+   0,
+   0.0,
+   0.4,
+   0.42,
+   100.09
+  ],
+  "last": [
+   148,
+   4.967,
+   0.36,
+   0.01,
+   100.0
+  ]
+ },
+ "/Game/Animations/Retargeted/Objects/PutDownObjectTable": {
+  "len": 4.967,
+  "frames": 149,
+  "hips_z_min": 99.58,
+  "hips_z_max": 100.3,
+  "hips_x_min": -1.94,
+  "hips_x_max": 0.92,
+  "hips_y_min": -3.29,
+  "hips_y_max": 2.0,
+  "first": [
+   0,
+   0.0,
+   0.39,
+   -0.08,
+   99.72
+  ],
+  "last": [
+   148,
+   4.967,
+   0.11,
+   1.09,
+   99.81
+  ]
+ },
+ "/Game/Animations/Retargeted/Phone/CheckPhoneStanding": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 99.22,
+  "hips_z_max": 99.5,
+  "hips_x_min": -0.47,
+  "hips_x_max": 0.91,
+  "hips_y_min": -0.36,
+  "hips_y_max": 1.17,
+  "first": [
+   0,
+   0.0,
+   0.02,
+   0.67,
+   99.3
+  ],
+  "last": [
+   298,
+   9.967,
+   0.14,
+   -0.36,
+   99.49
+  ]
+ },
+ "/Game/Animations/Retargeted/Phone/TakePhotoWithPhone": {
+  "len": 5.967,
+  "frames": 179,
+  "hips_z_min": 99.33,
+  "hips_z_max": 100.12,
+  "hips_x_min": -5.0,
+  "hips_x_max": 10.69,
+  "hips_y_min": -5.61,
+  "hips_y_max": 0.56,
+  "first": [
+   0,
+   0.0,
+   -1.28,
+   0.31,
+   99.61
+  ],
+  "last": [
+   178,
+   5.967,
+   7.1,
+   -2.33,
+   99.53
+  ]
+ },
+ "/Game/Animations/Retargeted/Sitting/SitDownChair": {
+  "len": 5.967,
+  "frames": 179,
+  "hips_z_min": 58.22,
+  "hips_z_max": 98.48,
+  "hips_x_min": -50.15,
+  "hips_x_max": 1.14,
+  "hips_y_min": 0.43,
+  "hips_y_max": 51.76,
+  "first": [
+   0,
+   0.0,
+   1.14,
+   0.43,
+   98.48
+  ],
+  "last": [
+   178,
+   5.967,
+   -46.93,
+   48.28,
+   58.59
+  ]
+ },
+ "/Game/Animations/Retargeted/Sitting/SitIdleSlouched": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 56.64,
+  "hips_z_max": 56.89,
+  "hips_x_min": 0.28,
+  "hips_x_max": 0.57,
+  "hips_y_min": -0.13,
+  "hips_y_max": 0.36,
+  "first": [
+   0,
+   0.0,
+   0.57,
+   -0.13,
+   56.74
+  ],
+  "last": [
+   298,
+   9.967,
+   0.53,
+   0.13,
+   56.71
+  ]
+ },
+ "/Game/Animations/Retargeted/Sitting/SitIdleUpright": {
+  "len": 9.967,
+  "frames": 299,
+  "hips_z_min": 57.62,
+  "hips_z_max": 57.83,
+  "hips_x_min": 0.17,
+  "hips_x_max": 0.7,
+  "hips_y_min": -0.12,
+  "hips_y_max": 0.41,
+  "first": [
+   0,
+   0.0,
+   0.69,
+   -0.12,
+   57.74
+  ],
+  "last": [
+   298,
+   9.967,
+   0.33,
+   0.39,
+   57.64
+  ]
+ },
+ "/Game/Animations/Retargeted/Sitting/StandUpFromChair": {
+  "len": 4.967,
+  "frames": 149,
+  "hips_z_min": 12.33,
+  "hips_z_max": 100.0,
+  "hips_x_min": -5.12,
+  "hips_x_max": 4.28,
+  "hips_y_min": 5.68,
+  "hips_y_max": 66.83,
+  "first": [
+   0,
+   0.0,
+   1.58,
+   5.68,
+   12.33
+  ],
+  "last": [
+   148,
+   4.967,
+   1.93,
+   64.99,
+   99.44
+  ]
+ }
+}

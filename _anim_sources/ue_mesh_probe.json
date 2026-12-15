@@ -1,0 +1,62 @@
+{
+ "bounds_origin": [
+  1.35,
+  4.21,
+  189.25
+ ],
+ "bounds_extent": [
+  194.7,
+  36.15,
+  189.24
+ ],
+ "/Game/Huntix/Characters/Remy/Animations/Idle_mixamo_com hip0": [
+  0.33,
+  -2.17,
+  205.65
+ ],
+ "/Game/Huntix/Characters/Remy/Animations/Idle_mixamo_com hipEnd": [
+  0.47,
+  -2.25,
+  205.67
+ ],
+ "/Game/Huntix/Characters/Remy/Animations/Walk_mixamo_com hip0": [
+  0.19,
+  -1.46,
+  204.63
+ ],
+ "/Game/Huntix/Characters/Remy/Animations/Walk_mixamo_com hipEnd": [
+  0.13,
+  315.35,
+  204.22
+ ],
+ "/Game/Animations/Retargeted/Sitting/SitDownChair hip0": [
+  1.14,
+  0.43,
+  98.48
+ ],
+ "/Game/Animations/Retargeted/Sitting/SitDownChair hipEnd": [
+  -47.0,
+  48.47,
+  58.59
+ ],
+ "/Game/Animations/Retargeted/Sitting/SitIdleUpright hip0": [
+  0.69,
+  -0.12,
+  57.74
+ ],
+ "/Game/Animations/Retargeted/Sitting/SitIdleUpright hipEnd": [
+  0.33,
+  0.32,
+  57.64
+ ],
+ "/Game/Animations/Retargeted/Bed/LieDownOnBed hip0": [
+  -0.85,
+  -1.61,
+  100.35
+ ],
+ "/Game/Animations/Retargeted/Bed/LieDownOnBed hipEnd": [
+  1.74,
+  128.3,
+  45.81
+ ]
+}

@@ -1,0 +1,31 @@
+DataController:
+acquire_editor_element_handle, add_attribute, add_bone_curve, add_bone_track, add_curve, call_method, cast, close_bracket, duplicate_attribute, duplicate_curve, find_or_add_curve_names_on_skeleton, get_class, get_default_object, get_editor_property, get_fname, get_full_name, get_model_interface, get_name, get_outer, get_outermost, get_package, get_path_name, get_typed_outer, get_world, insert_bone_track, is_package_external, modify, open_bracket, remove_all_attributes, remove_all_attributes_for_bone, remove_all_bone_tracks, remove_all_curves_of_type, remove_attribute, remove_attribute_key, remove_bone_track, remove_curve, remove_curve_key, remove_transform_curve_key, rename, rename_curve, reset_editor_property, resize, resize_in_frames, resize_number_of_frames, resize_play_length, scale_curve, set_bone_track_keys, set_curve_color, set_curve_comment, set_curve_flag, set_curve_flags, set_curve_key, set_curve_keys, set_editor_properties, set_editor_property, set_frame_rate, set_model, set_number_of_frames, set_play_length, set_transform_curve_key, set_transform_curve_keys, static_class, update_curve_names_from_skeleton
+AnimSeq data_model_interface get:
+<class 'AnimationDataModel'>
+acquire_editor_element_handle, call_method, cast, get_animation_sequence, get_bone_animation_tracks, get_bone_track_by_index, get_bone_track_by_name, get_bone_track_index, get_bone_track_index_by_name, get_bone_track_names, get_class, get_default_object, get_editor_property, get_fname, get_frame_rate, get_full_name, get_name, get_num_bone_tracks, get_number_of_float_curves, get_number_of_frames, get_number_of_keys, get_number_of_transform_curves, get_outer, get_outermost, get_package, get_path_name, get_play_length, get_typed_outer, get_world, is_package_external, is_valid_bone_track_index, is_valid_bone_track_name, modify, rename, reset_editor_property, set_editor_properties, set_editor_property, static_class
+RawTrack pos doc: X.get_raw_track_position_data(animation_sequence_base, track_name) -> Array[Vector]
+Get Raw Track Position Data
+
+Args:
+    animation_sequence_base (AnimSequenceBase): 
+    track_name (Name): 
+
+Returns:
+    Array[Vector]: 
+
+    position_data (Array[Vector]):
+RawTrack data doc: X.get_raw_track_data(animation_sequence_base, track_name) -> (position_keys=Array[Vector], rotation_keys=Array[Quat], scaling_keys=Array[Vector])
+Get Raw Track Data
+
+Args:
+    animation_sequence_base (AnimSequenceBase): 
+    track_name (Name): 
+
+Returns:
+    tuple: 
+
+    position_keys (Array[Vector]): 
+
+    rotation_keys (Array[Quat]): 
+
+    scaling_keys (Array[Vector]):

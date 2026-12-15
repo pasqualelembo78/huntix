@@ -1,0 +1,219 @@
+{
+ "GetUpFromBed": {
+  "ok": true,
+  "z0": 93.4,
+  "zend": 206.8,
+  "xend": 0.0,
+  "yend": 0.0
+ },
+ "GetUpFromFloor": {
+  "ok": true,
+  "z0": 19.2,
+  "zend": 206.6,
+  "xend": 0.0,
+  "yend": 0.0
+ },
+ "LieDownOnBed": {
+  "ok": true,
+  "z0": 206.4,
+  "zend": 94.6,
+  "xend": 0.0,
+  "yend": 0.0
+ },
+ "TypeOnKeyboard": {
+  "ok": true,
+  "z0": 110.6,
+  "zend": 111.4,
+  "xend": 0.0,
+  "yend": 0.55
+ },
+ "KnockOnDoor": {
+  "ok": true,
+  "z0": 203.3,
+  "zend": 204.8,
+  "xend": 0.93,
+  "yend": -1.35
+ },
+ "PushOpenDoor": {
+  "ok": true,
+  "z0": 206.3,
+  "zend": 205.8,
+  "xend": 2.02,
+  "yend": 85.69
+ },
+ "StretchMorning": {
+  "ok": true,
+  "z0": 206.5,
+  "zend": 206.0,
+  "xend": -5.79,
+  "yend": 2.76
+ },
+ "SweepFloor": {
+  "ok": true,
+  "z0": 205.9,
+  "zend": 205.7,
+  "xend": -8.76,
+  "yend": -24.56
+ },
+ "WaveHello": {
+  "ok": true,
+  "z0": 205.5,
+  "zend": 205.6,
+  "xend": -0.33,
+  "yend": 0.73
+ },
+ "YawnAndStretch": {
+  "ok": true,
+  "z0": 204.9,
+  "zend": 204.8,
+  "xend": -0.88,
+  "yend": -0.09
+ },
+ "BrushTeeth": {
+  "ok": true,
+  "z0": 205.4,
+  "zend": 205.3,
+  "xend": 0.1,
+  "yend": -0.83
+ },
+ "CombHair": {
+  "ok": true,
+  "z0": 205.3,
+  "zend": 205.1,
+  "xend": -2.47,
+  "yend": -1.18
+ },
+ "TieShoelaces": {
+  "ok": true,
+  "z0": 205.5,
+  "zend": 205.3,
+  "xend": 4.17,
+  "yend": 1.99
+ },
+ "DrinkFromCup": {
+  "ok": true,
+  "z0": 205.2,
+  "zend": 205.0,
+  "xend": 0.41,
+  "yend": 0.6
+ },
+ "EatWithFork": {
+  "ok": true,
+  "z0": 117.3,
+  "zend": 117.9,
+  "xend": -0.13,
+  "yend": -0.39
+ },
+ "OpenRefrigerator": {
+  "ok": true,
+  "z0": 205.9,
+  "zend": 206.0,
+  "xend": 0.75,
+  "yend": -0.44
+ },
+ "PullOpenDrawer": {
+  "ok": true,
+  "z0": 205.3,
+  "zend": 204.3,
+  "xend": 2.31,
+  "yend": 6.86
+ },
+ "WashHands": {
+  "ok": true,
+  "z0": 204.8,
+  "zend": 204.4,
+  "xend": 0.34,
+  "yend": 0.53
+ },
+ "ClimbStairsDown": {
+  "ok": true,
+  "z0": 572.9,
+  "zend": 239.9,
+  "xend": 21.21,
+  "yend": 210.47
+ },
+ "ClimbStairsUp": {
+  "ok": true,
+  "z0": 211.6,
+  "zend": 623.3,
+  "xend": 23.69,
+  "yend": 221.25
+ },
+ "CarryBoxTwoHands": {
+  "ok": true,
+  "z0": 200.6,
+  "zend": 199.9,
+  "xend": 35.01,
+  "yend": 421.5
+ },
+ "CarryGroceryBags": {
+  "ok": true,
+  "z0": 201.4,
+  "zend": 202.0,
+  "xend": 35.95,
+  "yend": 682.72
+ },
+ "PickUpObjectFloor": {
+  "ok": true,
+  "z0": 206.9,
+  "zend": 206.7,
+  "xend": -0.36,
+  "yend": 0.22
+ },
+ "PickUpObjectTable": {
+  "ok": true,
+  "z0": 205.8,
+  "zend": 205.6,
+  "xend": 0.36,
+  "yend": 0.01
+ },
+ "PutDownObjectTable": {
+  "ok": true,
+  "z0": 205.1,
+  "zend": 205.3,
+  "xend": 0.11,
+  "yend": 1.09
+ },
+ "CheckPhoneStanding": {
+  "ok": true,
+  "z0": 204.2,
+  "zend": 204.6,
+  "xend": 0.14,
+  "yend": -0.36
+ },
+ "TakePhotoWithPhone": {
+  "ok": true,
+  "z0": 204.9,
+  "zend": 204.7,
+  "xend": 7.1,
+  "yend": -2.33
+ },
+ "SitDownChair": {
+  "ok": true,
+  "z0": 202.5,
+  "zend": 120.5,
+  "xend": 0.0,
+  "yend": 0.0
+ },
+ "SitIdleSlouched": {
+  "ok": true,
+  "z0": 116.7,
+  "zend": 116.6,
+  "xend": 0.53,
+  "yend": 0.13
+ },
+ "SitIdleUpright": {
+  "ok": true,
+  "z0": 118.7,
+  "zend": 118.5,
+  "xend": 0.33,
+  "yend": 0.39
+ },
+ "StandUpFromChair": {
+  "ok": true,
+  "z0": 25.4,
+  "zend": 204.5,
+  "xend": 0.0,
+  "yend": 0.0
+ }
+}

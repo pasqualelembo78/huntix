@@ -1,0 +1,1679 @@
+[
+ {
+  "name": "Wall_Straight_1m",
+  "title": "Wall Straight 1 m (Cozy Home Interiors)",
+  "id": "17095",
+  "slug": "cozy-home-interiors-wall-straight-1m-36e278fd",
+  "sizeMeters": [
+   1.002,
+   2.7,
+   0.195
+  ],
+  "triangles": 100,
+  "bytes": 36096
+ },
+ {
+  "name": "Wall_Straight_2m",
+  "title": "Wall Straight 2 m (Cozy Home Interiors)",
+  "id": "17093",
+  "slug": "cozy-home-interiors-wall-straight-2m-c96dba78",
+  "sizeMeters": [
+   2.002,
+   2.7,
+   0.195
+  ],
+  "triangles": 100,
+  "bytes": 36096
+ },
+ {
+  "name": "Wall_Straight_3m",
+  "title": "Wall Straight 3 m (Cozy Home Interiors)",
+  "id": "17089",
+  "slug": "cozy-home-interiors-wall-straight-3m-761deb7a",
+  "sizeMeters": [
+   3.002,
+   2.7,
+   0.195
+  ],
+  "triangles": 100,
+  "bytes": 36096
+ },
+ {
+  "name": "Wall_Corner",
+  "title": "Wall Corner (Cozy Home Interiors)",
+  "id": "17088",
+  "slug": "cozy-home-interiors-wall-corner-8d51f40a",
+  "sizeMeters": [
+   0.598,
+   2.7,
+   0.598
+  ],
+  "triangles": 200,
+  "bytes": 51680
+ },
+ {
+  "name": "Wall_Tee",
+  "title": "Wall Tee (Cozy Home Interiors)",
+  "id": "17094",
+  "slug": "cozy-home-interiors-wall-tee-8ecc9d25",
+  "sizeMeters": [
+   1.002,
+   2.7,
+   0.599
+  ],
+  "triangles": 244,
+  "bytes": 58544
+ },
+ {
+  "name": "Wall_Door_2m",
+  "title": "Wall Door 2 m (Cozy Home Interiors)",
+  "id": "17092",
+  "slug": "cozy-home-interiors-wall-door-2m-cb4fc378",
+  "sizeMeters": [
+   2.002,
+   2.7,
+   0.21
+  ],
+  "triangles": 684,
+  "bytes": 138080
+ },
+ {
+  "name": "Wall_Front_Door_2m",
+  "title": "Wall Front Door 2 m (Cozy Home Interiors)",
+  "id": "17091",
+  "slug": "cozy-home-interiors-wall-front-door-2m-067c8287",
+  "sizeMeters": [
+   2.002,
+   2.7,
+   0.21
+  ],
+  "triangles": 836,
+  "bytes": 169232
+ },
+ {
+  "name": "Wall_Window_2m",
+  "title": "Wall Window 2 m (Cozy Home Interiors)",
+  "id": "17090",
+  "slug": "cozy-home-interiors-wall-window-2m-c5997f2f",
+  "sizeMeters": [
+   2.002,
+   2.7,
+   0.31
+  ],
+  "triangles": 456,
+  "bytes": 98064
+ },
+ {
+  "name": "Wall_Window_1m",
+  "title": "Wall Window 1 m (Cozy Home Interiors)",
+  "id": "17106",
+  "slug": "cozy-home-interiors-wall-window-1m-8154ce2d",
+  "sizeMeters": [
+   1.002,
+   2.7,
+   0.31
+  ],
+  "triangles": 412,
+  "bytes": 91200
+ },
+ {
+  "name": "Wall_Arch_Opening_2m",
+  "title": "Wall Arch Opening 2 m (Cozy Home Interiors)",
+  "id": "17104",
+  "slug": "cozy-home-interiors-wall-arch-opening-2m-bb7cb377",
+  "sizeMeters": [
+   2.002,
+   2.7,
+   0.195
+  ],
+  "triangles": 356,
+  "bytes": 79264
+ },
+ {
+  "name": "Wall_Half_Partition_1m",
+  "title": "Wall Half Partition 1 m (Cozy Home Interiors)",
+  "id": "17105",
+  "slug": "cozy-home-interiors-wall-half-partition-1m-f928ae3a",
+  "sizeMeters": [
+   1.002,
+   1.16,
+   0.23
+  ],
+  "triangles": 144,
+  "bytes": 46192
+ },
+ {
+  "name": "Wall_Fireplace_2m",
+  "title": "Wall Fireplace 2 m (Cozy Home Interiors)",
+  "id": "17108",
+  "slug": "cozy-home-interiors-wall-fireplace-2m-09f05ce0",
+  "sizeMeters": [
+   2.002,
+   2.7,
+   0.948
+  ],
+  "triangles": 520,
+  "bytes": 111280
+ },
+ {
+  "name": "Wall_Alcove_2m",
+  "title": "Wall Alcove 2 m (Cozy Home Interiors)",
+  "id": "17110",
+  "slug": "cozy-home-interiors-wall-alcove-2m-2547011f",
+  "sizeMeters": [
+   2.002,
+   2.7,
+   0.573
+  ],
+  "triangles": 788,
+  "bytes": 156304
+ },
+ {
+  "name": "Wall_Bay_Window_3m",
+  "title": "Wall Bay Window 3 m (Cozy Home Interiors)",
+  "id": "17116",
+  "slug": "cozy-home-interiors-wall-bay-window-3m-bd9cda7c",
+  "sizeMeters": [
+   3.001,
+   2.7,
+   0.953
+  ],
+  "triangles": 1668,
+  "bytes": 296800
+ },
+ {
+  "name": "Wall_Patio_Slider_3m",
+  "title": "Wall Patio Slider 3 m (Cozy Home Interiors)",
+  "id": "17113",
+  "slug": "cozy-home-interiors-wall-patio-slider-3m-58077f9e",
+  "sizeMeters": [
+   3.002,
+   2.7,
+   0.195
+  ],
+  "triangles": 948,
+  "bytes": 177056
+ },
+ {
+  "name": "Floor_Wood_2m",
+  "title": "Floor Wood 2 m (Cozy Home Interiors)",
+  "id": "17115",
+  "slug": "cozy-home-interiors-floor-wood-2m-91f6fc28",
+  "sizeMeters": [
+   2,
+   0.065,
+   2
+  ],
+  "triangles": 892,
+  "bytes": 159648
+ },
+ {
+  "name": "Floor_Tile_2m",
+  "title": "Floor Tile 2 m (Cozy Home Interiors)",
+  "id": "17120",
+  "slug": "cozy-home-interiors-floor-tile-2m-f92b8556",
+  "sizeMeters": [
+   2,
+   0.065,
+   2
+  ],
+  "triangles": 460,
+  "bytes": 95472
+ },
+ {
+  "name": "Floor_Carpet_2m",
+  "title": "Floor Carpet 2 m (Cozy Home Interiors)",
+  "id": "17122",
+  "slug": "cozy-home-interiors-floor-carpet-2m-772f3eae",
+  "sizeMeters": [
+   2,
+   0.082,
+   2
+  ],
+  "triangles": 308,
+  "bytes": 71760
+ },
+ {
+  "name": "Ceiling_Deck_2m",
+  "title": "Ceiling Deck 2 m (Cozy Home Interiors)",
+  "id": "17121",
+  "slug": "cozy-home-interiors-ceiling-deck-2m-38748268",
+  "sizeMeters": [
+   2,
+   0.3,
+   2.002
+  ],
+  "triangles": 288,
+  "bytes": 65424
+ },
+ {
+  "name": "Ceiling_Deck_2_x_1m",
+  "title": "Ceiling Deck 2 x 1 m (Cozy Home Interiors)",
+  "id": "17124",
+  "slug": "cozy-home-interiors-ceiling-deck-2x1m-9a72c278",
+  "sizeMeters": [
+   2,
+   0.3,
+   1.002
+  ],
+  "triangles": 288,
+  "bytes": 65424
+ },
+ {
+  "name": "Stair_Flight",
+  "title": "Stair Flight (Cozy Home Interiors)",
+  "id": "17126",
+  "slug": "cozy-home-interiors-stair-flight-200d2331",
+  "sizeMeters": [
+   4.02,
+   4.1,
+   1.04
+  ],
+  "triangles": 1404,
+  "bytes": 242736
+ },
+ {
+  "name": "Stair_Landing_Rail_1m",
+  "title": "Stair Landing Rail 1 m (Cozy Home Interiors)",
+  "id": "17129",
+  "slug": "cozy-home-interiors-stair-landing-rail-1m-2b3d9a34",
+  "sizeMeters": [
+   1.03,
+   1.08,
+   0.1
+  ],
+  "triangles": 768,
+  "bytes": 143536
+ },
+ {
+  "name": "Balcony_Rail_1m",
+  "title": "Balcony Rail 1 m (Cozy Home Interiors)",
+  "id": "17128",
+  "slug": "cozy-home-interiors-balcony-rail-1m-93583df7",
+  "sizeMeters": [
+   1,
+   1,
+   0.1
+  ],
+  "triangles": 404,
+  "bytes": 83520
+ },
+ {
+  "name": "Attic_Slope_2m",
+  "title": "Attic Slope 2 m (Cozy Home Interiors)",
+  "id": "17132",
+  "slug": "cozy-home-interiors-attic-slope-2m-1d95d7cb",
+  "sizeMeters": [
+   2,
+   2.06,
+   2.141
+  ],
+  "triangles": 300,
+  "bytes": 67296
+ },
+ {
+  "name": "Attic_Skylight_2m",
+  "title": "Attic Skylight 2 m (Cozy Home Interiors)",
+  "id": "17135",
+  "slug": "cozy-home-interiors-attic-skylight-2m-31ec6af1",
+  "sizeMeters": [
+   2,
+   2.06,
+   2.141
+  ],
+  "triangles": 568,
+  "bytes": 115552
+ },
+ {
+  "name": "Radiator",
+  "title": "Radiator (Cozy Home Interiors)",
+  "id": "17136",
+  "slug": "cozy-home-interiors-radiator-19fae6cc",
+  "sizeMeters": [
+   1.044,
+   0.75,
+   0.09
+  ],
+  "triangles": 1404,
+  "bytes": 242720
+ },
+ {
+  "name": "Sofa_Two_Seat",
+  "title": "Sofa Two Seat (Cozy Home Interiors)",
+  "id": "17134",
+  "slug": "cozy-home-interiors-sofa-two-seat-cfcf21fd",
+  "sizeMeters": [
+   1.65,
+   1.05,
+   0.755
+  ],
+  "triangles": 496,
+  "bytes": 97872
+ },
+ {
+  "name": "Sofa_Three_Seat",
+  "title": "Sofa Three Seat (Cozy Home Interiors)",
+  "id": "17137",
+  "slug": "cozy-home-interiors-sofa-three-seat-8d2d33f9",
+  "sizeMeters": [
+   2.3,
+   1.05,
+   0.755
+  ],
+  "triangles": 496,
+  "bytes": 97872
+ },
+ {
+  "name": "Armchair",
+  "title": "Armchair (Cozy Home Interiors)",
+  "id": "17138",
+  "slug": "cozy-home-interiors-armchair-53de7ce5",
+  "sizeMeters": [
+   0.8,
+   1.05,
+   0.755
+  ],
+  "triangles": 496,
+  "bytes": 97856
+ },
+ {
+  "name": "Pouffe",
+  "title": "Pouffe (Cozy Home Interiors)",
+  "id": "17139",
+  "slug": "cozy-home-interiors-pouffe-f81376e6",
+  "sizeMeters": [
+   0.64,
+   0.36,
+   0.64
+  ],
+  "triangles": 144,
+  "bytes": 39184
+ },
+ {
+  "name": "Coffee_Table",
+  "title": "Coffee Table (Cozy Home Interiors)",
+  "id": "17140",
+  "slug": "cozy-home-interiors-coffee-table-bc8215cc",
+  "sizeMeters": [
+   1.1,
+   0.45,
+   0.6
+  ],
+  "triangles": 220,
+  "bytes": 54816
+ },
+ {
+  "name": "Side_Table",
+  "title": "Side Table (Cozy Home Interiors)",
+  "id": "17141",
+  "slug": "cozy-home-interiors-side-table-d032d230",
+  "sizeMeters": [
+   0.45,
+   0.55,
+   0.45
+  ],
+  "triangles": 220,
+  "bytes": 54800
+ },
+ {
+  "name": "Living_Rug",
+  "title": "Living Rug (Cozy Home Interiors)",
+  "id": "17142",
+  "slug": "cozy-home-interiors-living-rug-51629599",
+  "sizeMeters": [
+   2.3,
+   0.023,
+   1.5
+  ],
+  "triangles": 184,
+  "bytes": 49184
+ },
+ {
+  "name": "Floor_Lamp",
+  "title": "Floor Lamp (Cozy Home Interiors)",
+  "id": "17143",
+  "slug": "cozy-home-interiors-floor-lamp-3c464081",
+  "sizeMeters": [
+   0.6,
+   1.65,
+   0.6
+  ],
+  "triangles": 144,
+  "bytes": 46176
+ },
+ {
+  "name": "Table_Lamp",
+  "title": "Table Lamp (Cozy Home Interiors)",
+  "id": "17144",
+  "slug": "cozy-home-interiors-table-lamp-2537ba1f",
+  "sizeMeters": [
+   0.4,
+   0.4,
+   0.4
+  ],
+  "triangles": 192,
+  "bytes": 50432
+ },
+ {
+  "name": "Bookcase",
+  "title": "Bookcase (Cozy Home Interiors)",
+  "id": "17146",
+  "slug": "cozy-home-interiors-bookcase-ca34c275",
+  "sizeMeters": [
+   0.94,
+   1.7,
+   0.32
+  ],
+  "triangles": 288,
+  "bytes": 75072
+ },
+ {
+  "name": "TV_Unit",
+  "title": "TV Unit (Cozy Home Interiors)",
+  "id": "17145",
+  "slug": "cozy-home-interiors-tv-unit-f9dd536d",
+  "sizeMeters": [
+   1.6,
+   0.47,
+   0.418
+  ],
+  "triangles": 244,
+  "bytes": 64976
+ },
+ {
+  "name": "TV",
+  "title": "TV (Cozy Home Interiors)",
+  "id": "17147",
+  "slug": "cozy-home-interiors-tv-98070018",
+  "sizeMeters": [
+   1.2,
+   0.83,
+   0.25
+  ],
+  "triangles": 128,
+  "bytes": 40432
+ },
+ {
+  "name": "Record_Player",
+  "title": "Record Player (Cozy Home Interiors)",
+  "id": "17148",
+  "slug": "cozy-home-interiors-record-player-7c3ae340",
+  "sizeMeters": [
+   0.42,
+   0.106,
+   0.32
+  ],
+  "triangles": 176,
+  "bytes": 54384
+ },
+ {
+  "name": "Plant_Large",
+  "title": "Plant Large (Cozy Home Interiors)",
+  "id": "17149",
+  "slug": "cozy-home-interiors-plant-large-f54433e5",
+  "sizeMeters": [
+   0.654,
+   0.799,
+   0.6
+  ],
+  "triangles": 432,
+  "bytes": 87872
+ },
+ {
+  "name": "Plant_Small",
+  "title": "Plant Small (Cozy Home Interiors)",
+  "id": "17150",
+  "slug": "cozy-home-interiors-plant-small-4b5aec77",
+  "sizeMeters": [
+   0.203,
+   0.28,
+   0.232
+  ],
+  "triangles": 304,
+  "bytes": 67904
+ },
+ {
+  "name": "Throw_Blanket",
+  "title": "Throw Blanket (Cozy Home Interiors)",
+  "id": "17151",
+  "slug": "cozy-home-interiors-throw-blanket-787c88d6",
+  "sizeMeters": [
+   0.8,
+   0.18,
+   0.6
+  ],
+  "triangles": 136,
+  "bytes": 37936
+ },
+ {
+  "name": "Cushion_Set",
+  "title": "Cushion Set (Cozy Home Interiors)",
+  "id": "17152",
+  "slug": "cozy-home-interiors-cushion-set-8fb0327f",
+  "sizeMeters": [
+   0.588,
+   0.18,
+   0.408
+  ],
+  "triangles": 136,
+  "bytes": 41696
+ },
+ {
+  "name": "Wall_Art_Frames",
+  "title": "Wall Art Frames (Cozy Home Interiors)",
+  "id": "17153",
+  "slug": "cozy-home-interiors-wall-art-frames-7362db9c",
+  "sizeMeters": [
+   0.975,
+   0.7,
+   0.072
+  ],
+  "triangles": 120,
+  "bytes": 48880
+ },
+ {
+  "name": "Living_Mirror",
+  "title": "Living Mirror (Cozy Home Interiors)",
+  "id": "17154",
+  "slug": "cozy-home-interiors-living-mirror-59b8b171",
+  "sizeMeters": [
+   0.65,
+   1.2,
+   0.061
+  ],
+  "triangles": 136,
+  "bytes": 41712
+ },
+ {
+  "name": "Curtains",
+  "title": "Curtains (Cozy Home Interiors)",
+  "id": "17155",
+  "slug": "cozy-home-interiors-curtains-29cf6ce1",
+  "sizeMeters": [
+   1.62,
+   1.818,
+   0.12
+  ],
+  "triangles": 992,
+  "bytes": 175232
+ },
+ {
+  "name": "Wall_Shelf",
+  "title": "Wall Shelf (Cozy Home Interiors)",
+  "id": "17156",
+  "slug": "cozy-home-interiors-wall-shelf-cf54b3dc",
+  "sizeMeters": [
+   1,
+   0.26,
+   0.25
+  ],
+  "triangles": 92,
+  "bytes": 34832
+ },
+ {
+  "name": "Candle_Set",
+  "title": "Candle Set (Cozy Home Interiors)",
+  "id": "17157",
+  "slug": "cozy-home-interiors-candle-set-34fc0fdd",
+  "sizeMeters": [
+   0.45,
+   0.283,
+   0.3
+  ],
+  "triangles": 716,
+  "bytes": 135408
+ },
+ {
+  "name": "Board_Game_Stack",
+  "title": "Board Game Stack (Cozy Home Interiors)",
+  "id": "17159",
+  "slug": "cozy-home-interiors-board-game-stack-a92b9283",
+  "sizeMeters": [
+   0.35,
+   0.17,
+   0.276
+  ],
+  "triangles": 252,
+  "bytes": 63024
+ },
+ {
+  "name": "Cat_Tree",
+  "title": "Cat Tree (Cozy Home Interiors)",
+  "id": "17158",
+  "slug": "cozy-home-interiors-cat-tree-8a4d2c84",
+  "sizeMeters": [
+   0.695,
+   1.04,
+   0.55
+  ],
+  "triangles": 300,
+  "bytes": 73712
+ },
+ {
+  "name": "Radiator_Cover",
+  "title": "Radiator Cover (Cozy Home Interiors)",
+  "id": "17160",
+  "slug": "cozy-home-interiors-radiator-cover-c6f90cd5",
+  "sizeMeters": [
+   1.3,
+   0.85,
+   0.4
+  ],
+  "triangles": 168,
+  "bytes": 46704
+ },
+ {
+  "name": "Base_Cabinet",
+  "title": "Base Cabinet (Cozy Home Interiors)",
+  "id": "17161",
+  "slug": "cozy-home-interiors-base-cabinet-a1f01fe2",
+  "sizeMeters": [
+   0.64,
+   0.9,
+   0.682
+  ],
+  "triangles": 128,
+  "bytes": 46896
+ },
+ {
+  "name": "Drawer_Base",
+  "title": "Drawer Base (Cozy Home Interiors)",
+  "id": "17162",
+  "slug": "cozy-home-interiors-drawer-base-457ef3b6",
+  "sizeMeters": [
+   0.64,
+   0.9,
+   0.677
+  ],
+  "triangles": 176,
+  "bytes": 54384
+ },
+ {
+  "name": "Wall_Cabinet",
+  "title": "Wall Cabinet (Cozy Home Interiors)",
+  "id": "17163",
+  "slug": "cozy-home-interiors-wall-cabinet-4d6f57d2",
+  "sizeMeters": [
+   0.69,
+   0.7,
+   0.682
+  ],
+  "triangles": 128,
+  "bytes": 46896
+ },
+ {
+  "name": "Sink_Unit",
+  "title": "Sink Unit (Cozy Home Interiors)",
+  "id": "17164",
+  "slug": "cozy-home-interiors-sink-unit-59e9337d",
+  "sizeMeters": [
+   0.64,
+   1.06,
+   0.682
+  ],
+  "triangles": 584,
+  "bytes": 121248
+ },
+ {
+  "name": "Oven",
+  "title": "Oven (Cozy Home Interiors)",
+  "id": "17165",
+  "slug": "cozy-home-interiors-oven-4e536443",
+  "sizeMeters": [
+   0.6,
+   0.85,
+   0.68
+  ],
+  "triangles": 140,
+  "bytes": 45536
+ },
+ {
+  "name": "Hob",
+  "title": "Hob (Cozy Home Interiors)",
+  "id": "17166",
+  "slug": "cozy-home-interiors-hob-3c6e8228",
+  "sizeMeters": [
+   0.58,
+   0.064,
+   0.52
+  ],
+  "triangles": 548,
+  "bytes": 105952
+ },
+ {
+  "name": "Fridge",
+  "title": "Fridge (Cozy Home Interiors)",
+  "id": "17169",
+  "slug": "cozy-home-interiors-fridge-c9568818",
+  "sizeMeters": [
+   0.7,
+   1.7,
+   0.773
+  ],
+  "triangles": 140,
+  "bytes": 45536
+ },
+ {
+  "name": "Kettle",
+  "title": "Kettle (Cozy Home Interiors)",
+  "id": "17167",
+  "slug": "cozy-home-interiors-kettle-968a5f90",
+  "sizeMeters": [
+   0.473,
+   0.28,
+   0.24
+  ],
+  "triangles": 460,
+  "bytes": 95456
+ },
+ {
+  "name": "Toaster",
+  "title": "Toaster (Cozy Home Interiors)",
+  "id": "17168",
+  "slug": "cozy-home-interiors-toaster-ba4c8d1d",
+  "sizeMeters": [
+   0.3,
+   0.187,
+   0.18
+  ],
+  "triangles": 128,
+  "bytes": 43664
+ },
+ {
+  "name": "Coffee_Machine",
+  "title": "Coffee Machine (Cozy Home Interiors)",
+  "id": "17170",
+  "slug": "cozy-home-interiors-coffee-machine-0e4c75b6",
+  "sizeMeters": [
+   0.26,
+   0.35,
+   0.375
+  ],
+  "triangles": 196,
+  "bytes": 54288
+ },
+ {
+  "name": "Microwave",
+  "title": "Microwave (Cozy Home Interiors)",
+  "id": "17171",
+  "slug": "cozy-home-interiors-microwave-aea6ee34",
+  "sizeMeters": [
+   0.48,
+   0.3,
+   0.35
+  ],
+  "triangles": 128,
+  "bytes": 46896
+ },
+ {
+  "name": "Dining_Table",
+  "title": "Dining Table (Cozy Home Interiors)",
+  "id": "17172",
+  "slug": "cozy-home-interiors-dining-table-ab8a1c65",
+  "sizeMeters": [
+   1.6,
+   0.75,
+   0.85
+  ],
+  "triangles": 220,
+  "bytes": 54816
+ },
+ {
+  "name": "Dining_Chair",
+  "title": "Dining Chair (Cozy Home Interiors)",
+  "id": "17173",
+  "slug": "cozy-home-interiors-dining-chair-35257d65",
+  "sizeMeters": [
+   0.46,
+   0.92,
+   0.46
+  ],
+  "triangles": 264,
+  "bytes": 64896
+ },
+ {
+  "name": "Bar_Stool",
+  "title": "Bar Stool (Cozy Home Interiors)",
+  "id": "17175",
+  "slug": "cozy-home-interiors-bar-stool-7f616d86",
+  "sizeMeters": [
+   0.46,
+   0.79,
+   0.46
+  ],
+  "triangles": 528,
+  "bytes": 102848
+ },
+ {
+  "name": "Kitchen_Island",
+  "title": "Kitchen Island (Cozy Home Interiors)",
+  "id": "17176",
+  "slug": "cozy-home-interiors-kitchen-island-aa344597",
+  "sizeMeters": [
+   1.55,
+   0.97,
+   0.95
+  ],
+  "triangles": 140,
+  "bytes": 48768
+ },
+ {
+  "name": "Pot_Rack",
+  "title": "Pot Rack (Cozy Home Interiors)",
+  "id": "17177",
+  "slug": "cozy-home-interiors-pot-rack-47d28e51",
+  "sizeMeters": [
+   0.8,
+   0.355,
+   0.03
+  ],
+  "triangles": 1104,
+  "bytes": 188944
+ },
+ {
+  "name": "Utensil_Pot",
+  "title": "Utensil Pot (Cozy Home Interiors)",
+  "id": "17174",
+  "slug": "cozy-home-interiors-utensil-pot-10b01b17",
+  "sizeMeters": [
+   0.149,
+   0.33,
+   0.13
+  ],
+  "triangles": 252,
+  "bytes": 59792
+ },
+ {
+  "name": "Fruit_Bowl",
+  "title": "Fruit Bowl (Cozy Home Interiors)",
+  "id": "17178",
+  "slug": "cozy-home-interiors-fruit-bowl-9c96b967",
+  "sizeMeters": [
+   0.4,
+   0.175,
+   0.4
+  ],
+  "triangles": 336,
+  "bytes": 79344
+ },
+ {
+  "name": "Bread_Bin",
+  "title": "Bread Bin (Cozy Home Interiors)",
+  "id": "17179",
+  "slug": "cozy-home-interiors-bread-bin-7ff5f73f",
+  "sizeMeters": [
+   0.38,
+   0.2,
+   0.28
+  ],
+  "triangles": 104,
+  "bytes": 36704
+ },
+ {
+  "name": "Mug_Tree",
+  "title": "Mug Tree (Cozy Home Interiors)",
+  "id": "17180",
+  "slug": "cozy-home-interiors-mug-tree-506953b7",
+  "sizeMeters": [
+   0.31,
+   0.365,
+   0.31
+  ],
+  "triangles": 720,
+  "bytes": 132800
+ },
+ {
+  "name": "Dish_Rack",
+  "title": "Dish Rack (Cozy Home Interiors)",
+  "id": "17181",
+  "slug": "cozy-home-interiors-dish-rack-2e362a2c",
+  "sizeMeters": [
+   0.4,
+   0.145,
+   0.28
+  ],
+  "triangles": 96,
+  "bytes": 35456
+ },
+ {
+  "name": "Spice_Rack",
+  "title": "Spice Rack (Cozy Home Interiors)",
+  "id": "17182",
+  "slug": "cozy-home-interiors-spice-rack-f14f8a07",
+  "sizeMeters": [
+   0.5,
+   0.34,
+   0.15
+  ],
+  "triangles": 1944,
+  "bytes": 326976
+ },
+ {
+  "name": "Kitchen_Bin",
+  "title": "Kitchen Bin (Cozy Home Interiors)",
+  "id": "17183",
+  "slug": "cozy-home-interiors-kitchen-bin-b87e012b",
+  "sizeMeters": [
+   0.32,
+   0.52,
+   0.355
+  ],
+  "triangles": 204,
+  "bytes": 52304
+ },
+ {
+  "name": "Herb_Pots",
+  "title": "Herb Pots (Cozy Home Interiors)",
+  "id": "17184",
+  "slug": "cozy-home-interiors-herb-pots-c9f9ebc8",
+  "sizeMeters": [
+   0.55,
+   0.24,
+   0.22
+  ],
+  "triangles": 828,
+  "bytes": 152864
+ },
+ {
+  "name": "Double_Bed",
+  "title": "Double Bed (Cozy Home Interiors)",
+  "id": "17185",
+  "slug": "cozy-home-interiors-double-bed-5e14597d",
+  "sizeMeters": [
+   1.5,
+   1,
+   2.005
+  ],
+  "triangles": 656,
+  "bytes": 129264
+ },
+ {
+  "name": "Single_Bed",
+  "title": "Single Bed (Cozy Home Interiors)",
+  "id": "17186",
+  "slug": "cozy-home-interiors-single-bed-7cf46abc",
+  "sizeMeters": [
+   0.9,
+   1,
+   2.005
+  ],
+  "triangles": 656,
+  "bytes": 129264
+ },
+ {
+  "name": "Bedside_Table",
+  "title": "Bedside Table (Cozy Home Interiors)",
+  "id": "17187",
+  "slug": "cozy-home-interiors-bedside-table-25cc0fd5",
+  "sizeMeters": [
+   0.45,
+   0.5,
+   0.4
+  ],
+  "triangles": 244,
+  "bytes": 61776
+ },
+ {
+  "name": "Wardrobe",
+  "title": "Wardrobe (Cozy Home Interiors)",
+  "id": "17188",
+  "slug": "cozy-home-interiors-wardrobe-50e05964",
+  "sizeMeters": [
+   1.1,
+   1.9,
+   0.678
+  ],
+  "triangles": 140,
+  "bytes": 45536
+ },
+ {
+  "name": "Dresser",
+  "title": "Dresser (Cozy Home Interiors)",
+  "id": "17189",
+  "slug": "cozy-home-interiors-dresser-aeda8121",
+  "sizeMeters": [
+   1,
+   0.95,
+   0.508
+  ],
+  "triangles": 292,
+  "bytes": 69248
+ },
+ {
+  "name": "Dressing_Mirror",
+  "title": "Dressing Mirror (Cozy Home Interiors)",
+  "id": "17190",
+  "slug": "cozy-home-interiors-dressing-mirror-3cb85352",
+  "sizeMeters": [
+   0.7,
+   1.54,
+   0.3
+  ],
+  "triangles": 148,
+  "bytes": 43584
+ },
+ {
+  "name": "Laundry_Basket",
+  "title": "Laundry Basket (Cozy Home Interiors)",
+  "id": "17193",
+  "slug": "cozy-home-interiors-laundry-basket-f9cfbe76",
+  "sizeMeters": [
+   0.5,
+   0.5,
+   0.5
+  ],
+  "triangles": 1376,
+  "bytes": 235152
+ },
+ {
+  "name": "Bath",
+  "title": "Bath (Cozy Home Interiors)",
+  "id": "17191",
+  "slug": "cozy-home-interiors-bath-8ac70b1e",
+  "sizeMeters": [
+   1.6,
+   0.62,
+   0.75
+  ],
+  "triangles": 484,
+  "bytes": 95984
+ },
+ {
+  "name": "Shower_Cubicle",
+  "title": "Shower Cubicle (Cozy Home Interiors)",
+  "id": "17192",
+  "slug": "cozy-home-interiors-shower-cubicle-28d32d99",
+  "sizeMeters": [
+   0.9,
+   2,
+   0.9
+  ],
+  "triangles": 340,
+  "bytes": 76752
+ },
+ {
+  "name": "Toilet",
+  "title": "Toilet (Cozy Home Interiors)",
+  "id": "17194",
+  "slug": "cozy-home-interiors-toilet-a3169629",
+  "sizeMeters": [
+   0.41,
+   0.77,
+   0.73
+  ],
+  "triangles": 524,
+  "bytes": 102224
+ },
+ {
+  "name": "Basin_Unit",
+  "title": "Basin Unit (Cozy Home Interiors)",
+  "id": "17195",
+  "slug": "cozy-home-interiors-basin-unit-268a46dc",
+  "sizeMeters": [
+   0.7,
+   1.01,
+   0.46
+  ],
+  "triangles": 544,
+  "bytes": 108576
+ },
+ {
+  "name": "Towel_Rail",
+  "title": "Towel Rail (Cozy Home Interiors)",
+  "id": "17196",
+  "slug": "cozy-home-interiors-towel-rail-c664907c",
+  "sizeMeters": [
+   0.7,
+   0.53,
+   0.103
+  ],
+  "triangles": 68,
+  "bytes": 31088
+ },
+ {
+  "name": "Bath_Mat",
+  "title": "Bath Mat (Cozy Home Interiors)",
+  "id": "17197",
+  "slug": "cozy-home-interiors-bath-mat-a5af83c6",
+  "sizeMeters": [
+   0.65,
+   0.025,
+   0.42
+  ],
+  "triangles": 116,
+  "bytes": 38576
+ },
+ {
+  "name": "Bath_Plant",
+  "title": "Bath Plant (Cozy Home Interiors)",
+  "id": "17198",
+  "slug": "cozy-home-interiors-bath-plant-6fc45c9e",
+  "sizeMeters": [
+   0.297,
+   0.413,
+   0.342
+  ],
+  "triangles": 304,
+  "bytes": 67904
+ },
+ {
+  "name": "Bunk_Bed",
+  "title": "Bunk Bed (Cozy Home Interiors)",
+  "id": "17199",
+  "slug": "cozy-home-interiors-bunk-bed-d0198955",
+  "sizeMeters": [
+   1.178,
+   2.25,
+   2.005
+  ],
+  "triangles": 1576,
+  "bytes": 272768
+ },
+ {
+  "name": "Cot",
+  "title": "Cot (Cozy Home Interiors)",
+  "id": "17200",
+  "slug": "cozy-home-interiors-cot-69ac6078",
+  "sizeMeters": [
+   0.74,
+   0.9,
+   1.3
+  ],
+  "triangles": 640,
+  "bytes": 123536
+ },
+ {
+  "name": "Toy_Box",
+  "title": "Toy Box (Cozy Home Interiors)",
+  "id": "17201",
+  "slug": "cozy-home-interiors-toy-box-9af8db52",
+  "sizeMeters": [
+   0.8,
+   0.45,
+   0.502
+  ],
+  "triangles": 232,
+  "bytes": 59888
+ },
+ {
+  "name": "Bedroom_Desk",
+  "title": "Bedroom Desk (Cozy Home Interiors)",
+  "id": "17202",
+  "slug": "cozy-home-interiors-bedroom-desk-0888b7f6",
+  "sizeMeters": [
+   1.1,
+   0.73,
+   0.55
+  ],
+  "triangles": 232,
+  "bytes": 59904
+ },
+ {
+  "name": "Desk_Chair",
+  "title": "Desk Chair (Cozy Home Interiors)",
+  "id": "17203",
+  "slug": "cozy-home-interiors-desk-chair-03b83468",
+  "sizeMeters": [
+   0.45,
+   0.92,
+   0.43
+  ],
+  "triangles": 276,
+  "bytes": 66768
+ },
+ {
+  "name": "String_Lights_Frame",
+  "title": "String Lights Frame (Cozy Home Interiors)",
+  "id": "17204",
+  "slug": "cozy-home-interiors-string-lights-frame-c20d0a4f",
+  "sizeMeters": [
+   1.53,
+   1.2,
+   0.054
+  ],
+  "triangles": 780,
+  "bytes": 145408
+ },
+ {
+  "name": "Bedroom_Rug",
+  "title": "Bedroom Rug (Cozy Home Interiors)",
+  "id": "17205",
+  "slug": "cozy-home-interiors-bedroom-rug-be81acde",
+  "sizeMeters": [
+   1.3,
+   0.024,
+   1.3
+  ],
+  "triangles": 480,
+  "bytes": 95360
+ },
+ {
+  "name": "Bedroom_Curtain",
+  "title": "Bedroom Curtain (Cozy Home Interiors)",
+  "id": "17208",
+  "slug": "cozy-home-interiors-bedroom-curtain-3c929d22",
+  "sizeMeters": [
+   0.6,
+   1.512,
+   0.07
+  ],
+  "triangles": 136,
+  "bytes": 44928
+ },
+ {
+  "name": "Slippers",
+  "title": "Slippers (Cozy Home Interiors)",
+  "id": "17206",
+  "slug": "cozy-home-interiors-slippers-102bf62b",
+  "sizeMeters": [
+   0.41,
+   0.14,
+   0.3
+  ],
+  "triangles": 320,
+  "bytes": 70400
+ },
+ {
+  "name": "Reading_Nook_Chair",
+  "title": "Reading Nook Chair (Cozy Home Interiors)",
+  "id": "17207",
+  "slug": "cozy-home-interiors-reading-nook-chair-1a8e7c22",
+  "sizeMeters": [
+   0.7,
+   1.05,
+   0.755
+  ],
+  "triangles": 564,
+  "bytes": 111712
+ },
+ {
+  "name": "Easel",
+  "title": "Easel (Cozy Home Interiors)",
+  "id": "17209",
+  "slug": "cozy-home-interiors-easel-5542bf08",
+  "sizeMeters": [
+   0.75,
+   1.557,
+   0.634
+  ],
+  "triangles": 132,
+  "bytes": 44288
+ },
+ {
+  "name": "Craft_Table",
+  "title": "Craft Table (Cozy Home Interiors)",
+  "id": "17210",
+  "slug": "cozy-home-interiors-craft-table-eb316715",
+  "sizeMeters": [
+   1.3,
+   0.82,
+   0.75
+  ],
+  "triangles": 244,
+  "bytes": 64992
+ },
+ {
+  "name": "Sewing_Machine",
+  "title": "Sewing Machine (Cozy Home Interiors)",
+  "id": "17211",
+  "slug": "cozy-home-interiors-sewing-machine-5c73e338",
+  "sizeMeters": [
+   0.35,
+   0.4,
+   0.2
+  ],
+  "triangles": 312,
+  "bytes": 72384
+ },
+ {
+  "name": "Yarn_Basket",
+  "title": "Yarn Basket (Cozy Home Interiors)",
+  "id": "17212",
+  "slug": "cozy-home-interiors-yarn-basket-89bd118a",
+  "sizeMeters": [
+   0.46,
+   0.422,
+   0.46
+  ],
+  "triangles": 252,
+  "bytes": 66240
+ },
+ {
+  "name": "Gaming_Desk",
+  "title": "Gaming Desk (Cozy Home Interiors)",
+  "id": "17213",
+  "slug": "cozy-home-interiors-gaming-desk-e0ad6d72",
+  "sizeMeters": [
+   1.4,
+   0.73,
+   0.65
+  ],
+  "triangles": 244,
+  "bytes": 64992
+ },
+ {
+  "name": "Computer_Monitor",
+  "title": "Computer Monitor (Cozy Home Interiors)",
+  "id": "17214",
+  "slug": "cozy-home-interiors-computer-monitor-3e762133",
+  "sizeMeters": [
+   0.65,
+   0.54,
+   0.2
+  ],
+  "triangles": 104,
+  "bytes": 36720
+ },
+ {
+  "name": "Console_Shelf",
+  "title": "Console Shelf (Cozy Home Interiors)",
+  "id": "17215",
+  "slug": "cozy-home-interiors-console-shelf-746f8a91",
+  "sizeMeters": [
+   0.69,
+   0.803,
+   0.375
+  ],
+  "triangles": 356,
+  "bytes": 88896
+ },
+ {
+  "name": "Keyboard_Piano",
+  "title": "Keyboard Piano (Cozy Home Interiors)",
+  "id": "17216",
+  "slug": "cozy-home-interiors-keyboard-piano-c6194853",
+  "sizeMeters": [
+   1.12,
+   0.855,
+   0.37
+  ],
+  "triangles": 676,
+  "bytes": 132384
+ },
+ {
+  "name": "Guitar_Stand",
+  "title": "Guitar Stand (Cozy Home Interiors)",
+  "id": "17217",
+  "slug": "cozy-home-interiors-guitar-stand-29de3ff1",
+  "sizeMeters": [
+   0.5,
+   1.16,
+   0.4
+  ],
+  "triangles": 252,
+  "bytes": 63024
+ },
+ {
+  "name": "Telescope",
+  "title": "Telescope (Cozy Home Interiors)",
+  "id": "17218",
+  "slug": "cozy-home-interiors-telescope-f8b2c2fe",
+  "sizeMeters": [
+   0.732,
+   1.255,
+   0.965
+  ],
+  "triangles": 132,
+  "bytes": 44288
+ },
+ {
+  "name": "Aquarium",
+  "title": "Aquarium (Cozy Home Interiors)",
+  "id": "17219",
+  "slug": "cozy-home-interiors-aquarium-60b88695",
+  "sizeMeters": [
+   0.7,
+   0.55,
+   0.4
+  ],
+  "triangles": 120,
+  "bytes": 42416
+ },
+ {
+  "name": "Terrarium",
+  "title": "Terrarium (Cozy Home Interiors)",
+  "id": "17220",
+  "slug": "cozy-home-interiors-terrarium-3c032ae8",
+  "sizeMeters": [
+   0.4,
+   0.39,
+   0.3
+  ],
+  "triangles": 352,
+  "bytes": 81840
+ },
+ {
+  "name": "Small_Workbench",
+  "title": "Small Workbench (Cozy Home Interiors)",
+  "id": "17221",
+  "slug": "cozy-home-interiors-small-workbench-cc75fdcf",
+  "sizeMeters": [
+   1.2,
+   1.35,
+   0.6
+  ],
+  "triangles": 244,
+  "bytes": 61776
+ },
+ {
+  "name": "Plant_Shelf",
+  "title": "Plant Shelf (Cozy Home Interiors)",
+  "id": "17223",
+  "slug": "cozy-home-interiors-plant-shelf-657f8c69",
+  "sizeMeters": [
+   0.79,
+   1.2,
+   0.32
+  ],
+  "triangles": 912,
+  "bytes": 165984
+ },
+ {
+  "name": "Puzzle_Table",
+  "title": "Puzzle Table (Cozy Home Interiors)",
+  "id": "17222",
+  "slug": "cozy-home-interiors-puzzle-table-0d845542",
+  "sizeMeters": [
+   0.9,
+   0.646,
+   0.65
+  ],
+  "triangles": 244,
+  "bytes": 64992
+ },
+ {
+  "name": "Projector",
+  "title": "Projector (Cozy Home Interiors)",
+  "id": "17224",
+  "slug": "cozy-home-interiors-projector-214e6e71",
+  "sizeMeters": [
+   0.3,
+   0.13,
+   0.275
+  ],
+  "triangles": 152,
+  "bytes": 47408
+ },
+ {
+  "name": "Bean_Bag",
+  "title": "Bean Bag (Cozy Home Interiors)",
+  "id": "17225",
+  "slug": "cozy-home-interiors-bean-bag-c28c5060",
+  "sizeMeters": [
+   0.8,
+   0.6,
+   0.88
+  ],
+  "triangles": 72,
+  "bytes": 27952
+ },
+ {
+  "name": "Exercise_Mat",
+  "title": "Exercise Mat (Cozy Home Interiors)",
+  "id": "17226",
+  "slug": "cozy-home-interiors-exercise-mat-73653ff3",
+  "sizeMeters": [
+   0.65,
+   0.12,
+   1.785
+  ],
+  "triangles": 140,
+  "bytes": 38560
+ },
+ {
+  "name": "Cat_Bed",
+  "title": "Cat Bed (Cozy Home Interiors)",
+  "id": "17227",
+  "slug": "cozy-home-interiors-cat-bed-83b78c1d",
+  "sizeMeters": [
+   0.66,
+   0.16,
+   0.66
+  ],
+  "triangles": 400,
+  "bytes": 82880
+ },
+ {
+  "name": "Rain_Window_Plane",
+  "title": "Rain Window Plane (Cozy Home Interiors)",
+  "id": "17229",
+  "slug": "cozy-home-interiors-rain-window-plane-da032eaa",
+  "sizeMeters": [
+   1,
+   1.4,
+   0.024
+  ],
+  "triangles": 180,
+  "bytes": 48576
+ },
+ {
+  "name": "Snow_Window_Plane",
+  "title": "Snow Window Plane (Cozy Home Interiors)",
+  "id": "17228",
+  "slug": "cozy-home-interiors-snow-window-plane-f56c8449",
+  "sizeMeters": [
+   1,
+   1.4,
+   0.046
+  ],
+  "triangles": 1452,
+  "bytes": 247008
+ },
+ {
+  "name": "String_Lights",
+  "title": "String Lights (Cozy Home Interiors)",
+  "id": "17231",
+  "slug": "cozy-home-interiors-string-lights-8986b4cd",
+  "sizeMeters": [
+   1.402,
+   0.233,
+   0.05
+  ],
+  "triangles": 672,
+  "bytes": 125328
+ },
+ {
+  "name": "Fairy_Jar",
+  "title": "Fairy Jar (Cozy Home Interiors)",
+  "id": "17230",
+  "slug": "cozy-home-interiors-fairy-jar-11315724",
+  "sizeMeters": [
+   0.19,
+   0.245,
+   0.197
+  ],
+  "triangles": 336,
+  "bytes": 76112
+ },
+ {
+  "name": "Fire_Glow",
+  "title": "Fire Glow (Cozy Home Interiors)",
+  "id": "17232",
+  "slug": "cozy-home-interiors-fire-glow-a2bf71e3",
+  "sizeMeters": [
+   0.427,
+   0.42,
+   0.254
+  ],
+  "triangles": 168,
+  "bytes": 49904
+ },
+ {
+  "name": "Steam_Mug",
+  "title": "Steam Mug (Cozy Home Interiors)",
+  "id": "17233",
+  "slug": "cozy-home-interiors-steam-mug-2f8b26a0",
+  "sizeMeters": [
+   0.197,
+   0.3,
+   0.13
+  ],
+  "triangles": 424,
+  "bytes": 86624
+ },
+ {
+  "name": "Cat_On_Sill",
+  "title": "Cat On Sill (Cozy Home Interiors)",
+  "id": "17234",
+  "slug": "cozy-home-interiors-cat-on-sill-3771ea6b",
+  "sizeMeters": [
+   0.65,
+   0.395,
+   0.325
+  ],
+  "triangles": 316,
+  "bytes": 73008
+ },
+ {
+  "name": "Dog_On_Rug",
+  "title": "Dog On Rug (Cozy Home Interiors)",
+  "id": "17235",
+  "slug": "cozy-home-interiors-dog-on-rug-ce4d42a9",
+  "sizeMeters": [
+   0.8,
+   0.34,
+   0.5
+  ],
+  "triangles": 356,
+  "bytes": 79248
+ },
+ {
+  "name": "Home_Connector_Cases",
+  "title": "Home Connector Cases (Cozy Home Interiors)",
+  "id": "17236",
+  "slug": "cozy-home-interiors-home-connector-cases-1b43f818-starter-scene",
+  "sizeMeters": [
+   9.002,
+   2.7,
+   17.855
+  ],
+  "triangles": 6796,
+  "bytes": 1294480
+ },
+ {
+  "name": "Two_Storey_Cutaway_Home",
+  "title": "Two-Storey Cutaway Home (Cozy Home Interiors)",
+  "id": "17237",
+  "slug": "cozy-home-interiors-two-storey-cutaway-home-4a617fd1",
+  "sizeMeters": [
+   8.002,
+   4.9,
+   8.156
+  ],
+  "triangles": 8684,
+  "bytes": 4769792
+ },
+ {
+  "name": "Rainy_Window_Evening",
+  "title": "Rainy Window Evening (Cozy Home Interiors)",
+  "id": "17238",
+  "slug": "cozy-home-interiors-rainy-window-evening-0d572e92",
+  "sizeMeters": [
+   4,
+   2.7,
+   2.255
+  ],
+  "triangles": 3708,
+  "bytes": 797488
+ }
+]

@@ -1,0 +1,11 @@
+{
+  "A_mesh_anim": [],
+  "B_anim_only": [],
+  "C_anim_on_remy": "EXC: 'str' object has no attribute 'package_name'",
+  "assets": {
+    "/Game/Animations/_Source/Motifect/A_mesh_anim": false,
+    "/Game/Animations/_Source/Motifect/A_mesh_anim_Skeleton": false,
+    "/Game/Animations/_Source/Motifect/B_anim_only": false,
+    "/Game/Animations/_Source/Motifect/C_anim_on_remy": false
+  }
+}

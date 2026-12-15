@@ -1,0 +1,42 @@
+{
+ "get_raw_track_data": [
+  0,
+  0,
+  0
+ ],
+ "get_raw_track_position_data": 0,
+ "get_raw_track_rotation_data": 0,
+ "get_raw_track_scaling_data": "ERR type object 'AnimationLibrary' has no attribute 'get_raw_track_scaling_data'",
+ "bt_type": "<class 'BoneAnimationTrack'>",
+ "bt_dir": [
+  "assign",
+  "bone_tree_index",
+  "cast",
+  "copy",
+  "export_text",
+  "get_editor_property",
+  "import_text",
+  "internal_track_data",
+  "name",
+  "set_editor_properties",
+  "set_editor_property",
+  "static_struct",
+  "to_tuple"
+ ],
+ "idx": -1,
+ "bt2": [
+  "assign",
+  "bone_tree_index",
+  "cast",
+  "copy",
+  "export_text",
+  "get_editor_property",
+  "import_text",
+  "internal_track_data",
+  "name",
+  "set_editor_properties",
+  "set_editor_property",
+  "static_struct",
+  "to_tuple"
+ ]
+}

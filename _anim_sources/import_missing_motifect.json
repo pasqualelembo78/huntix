@@ -1,0 +1,68 @@
+{
+ "clips": {
+  "BowGreeting": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/BowGreeting.BowGreeting"
+   ],
+   "loaded": true
+  },
+  "HugGreeting": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/HugGreeting.HugGreeting"
+   ],
+   "loaded": true
+  },
+  "NodYes": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/NodYes.NodYes"
+   ],
+   "loaded": true
+  },
+  "PresentToAudience": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/PresentToAudience.PresentToAudience"
+   ],
+   "loaded": true
+  },
+  "PushShoppingCart": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/PushShoppingCart.PushShoppingCart"
+   ],
+   "loaded": true
+  },
+  "PutOnJacket": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/PutOnJacket.PutOnJacket"
+   ],
+   "loaded": true
+  },
+  "ShakeHands": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/ShakeHands.ShakeHands"
+   ],
+   "loaded": true
+  },
+  "ShakeHeadNo": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/ShakeHeadNo.ShakeHeadNo"
+   ],
+   "loaded": true
+  },
+  "WriteOnWhiteboard": {
+   "import": [
+    "/Game/Animations/_Source/Motifect/Clips/WriteOnWhiteboard.WriteOnWhiteboard"
+   ],
+   "loaded": true
+  }
+ },
+ "moves": {},
+ "saved": {},
+ "loaded": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "loaded_count": 9,
+ "fatal": "Traceback (most recent call last):\n  File \"/tmp/import_missing_motifect.py\", line 62, in <module>\n    res = unreal.IKRetargetBatchOperation.duplicate_and_retarget(\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nTypeError: IKRetargetBatchOperation: Failed to convert parameter 'assets_to_retarget' when calling function 'IKRetargetBatchOperation.DuplicateAndRetarget' on 'Default__IKRetargetBatchOperation'\n  TypeError: NativizeProperty: Cannot nativize 'list' as 'AssetsToRetarget' (ArrayProperty)\n    TypeError: NativizeProperty: Cannot nativize 'AnimSequence' as 'TransientPythonProperty' (StructProperty)\n      TypeError: NativizeStructInstance: Cannot nativize 'AnimSequence' as 'AssetData'\n"
+}

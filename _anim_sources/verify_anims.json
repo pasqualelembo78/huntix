@@ -1,0 +1,126 @@
+{
+ "/Game/Animations/Retargeted/Computer/TypeOnKeyboard": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Locomotion/ClimbStairsUp": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 6.967
+ },
+ "/Game/Animations/Retargeted/Locomotion/ClimbStairsDown": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 6.967
+ },
+ "/Game/Animations/Retargeted/Bed/LieDownOnBed": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Bed/GetUpFromFloor": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 6.967
+ },
+ "/Game/Animations/Retargeted/Bed/GetUpFromBed": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Objects/PutDownObjectTable": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 4.967
+ },
+ "/Game/Animations/Retargeted/Objects/CarryBoxTwoHands": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Objects/PickUpObjectFloor": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 5.967
+ },
+ "/Game/Animations/Retargeted/Objects/PickUpObjectTable": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 4.967
+ },
+ "/Game/Animations/Retargeted/Objects/CarryGroceryBags": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Phone/TakePhotoWithPhone": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 5.967
+ },
+ "/Game/Animations/Retargeted/Phone/CheckPhoneStanding": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Sitting/StandUpFromChair": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 4.967
+ },
+ "/Game/Animations/Retargeted/Sitting/SitIdleUpright": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Sitting/SitIdleSlouched": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Sitting/SitDownChair": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 5.967
+ },
+ "/Game/Animations/Retargeted/Hygiene/BrushTeeth": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Hygiene/CombHair": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Hygiene/TieShoelaces": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Doors/KnockOnDoor": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 5.967
+ },
+ "/Game/Animations/Retargeted/Doors/PushOpenDoor": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 5.967
+ },
+ "/Game/Animations/Retargeted/Kitchen/EatWithFork": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Kitchen/WashHands": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Kitchen/OpenRefrigerator": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Kitchen/DrinkFromCup": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 5.967
+ },
+ "/Game/Animations/Retargeted/Kitchen/PullOpenDrawer": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 4.967
+ },
+ "/Game/Animations/Retargeted/Emotes/StretchMorning": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ },
+ "/Game/Animations/Retargeted/Emotes/YawnAndStretch": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 5.967
+ },
+ "/Game/Animations/Retargeted/Emotes/WaveHello": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 5.967
+ },
+ "/Game/Animations/Retargeted/Emotes/SweepFloor": {
+  "skeleton": "/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton",
+  "duration": 9.967
+ }
+}

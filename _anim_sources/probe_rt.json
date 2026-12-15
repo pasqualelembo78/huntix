@@ -1,0 +1,19 @@
+{
+ "mesh": true,
+ "mesh_skel": "/Game/Animations/_Source/Motifect/Source/MotifectBody_Skeleton.MotifectBody_Skeleton",
+ "rigs": [
+  true,
+  true,
+  true
+ ],
+ "src_rig_mesh": "/Game/Animations/_Source/Motifect/Source/MotifectBody.MotifectBody",
+ "tgt_rig_mesh": "/Game/Huntix/Characters/Remy/Remy.Remy",
+ "rt_<RetargetSourceOrTarget.SOURCE: 0>": [
+  "/Game/Animations/Retarget/IKRig_Motifect.IKRig_Motifect",
+  "/Game/Animations/_Source/Motifect/Source/MotifectBody.MotifectBody"
+ ],
+ "rt_<RetargetSourceOrTarget.TARGET: 1>": [
+  "/Game/Animations/Retarget/IKRig_Remy.IKRig_Remy",
+  "/Game/Huntix/Characters/Remy/Remy.Remy"
+ ]
+}

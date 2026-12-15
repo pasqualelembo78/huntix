@@ -1,0 +1,12 @@
+HTTP/2 404 
+date: Thu, 10 Dec 2026 20:09:02 GMT
+content-type: text/html
+nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+set-cookie: itchio_token=WyJnTUdtIiwxNzk2OTMzMzQyLCI1U0dmQ1VOZzZEWXhnRUQiXQ%3D%3D.PB0NWiwONqknTPIQLHQrz72dXOM%3D; Path=/; Domain=.itch.io; HttpOnly; Secure
+x-frame-options: SAMEORIGIN
+server: cloudflare
+report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=QUb6cE61JzxV3vQqA9ifaJ8%2BmjBqylOTL3xrfRrqBCy5zZ2EHHYsyTEIZYvvKDE6JQTYkOC2ArUXmEJxJLGMwW6pK7bd4d%2FI1x836wOsKcSh7vWeCptboV2VyU3k5u1hiUg80f8hWj5uAGaLvTk%3D"}]}
+vary: accept-encoding
+cf-cache-status: DYNAMIC
+cf-ray: a67ee28f6bb3dc74-FRA
+
