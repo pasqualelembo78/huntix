@@ -11,15 +11,15 @@
 #   - stessa installazione finale su device con adb.
 #
 # Uso:
-#   ./build-unreal.sh                  # interattivo: default solo Shipping release
-#                                      # (chiede se aggiungere anche Development debug)
+#   ./build-unreal.sh                  # interattivo: default Shipping release + Development debug
+#                                      # (invio = entrambi; "n" = solo release)
 #   ./build-unreal.sh --auto           # build completa senza prompt, nessuna installazione
 #   ./build-unreal.sh --install        # build completa + installazione su device
 #   ./build-unreal.sh --package        # solo stage+package (contenuti gia' cotti)
 #   ./build-unreal.sh --build          # solo rebuild C++ + package (contenuti gia' cotti)
 #   ./build-unreal.sh --no-build       # cook incrementale + package (niente C++)
-#   ./build-unreal.sh --development    # clientconfig Development (default Shipping)
-#   ./build-unreal.sh --shipping       # clientconfig Shipping (default)
+#   ./build-unreal.sh --development    # SOLO Development (disattiva il default "entrambi")
+#   ./build-unreal.sh --shipping       # SOLO Shipping (disattiva il default "entrambi")
 #   ./build-unreal.sh --both           # genera entrambi i deliverable (Shipping + Development)
 #   ./build-unreal.sh --debug-sign     # lascia la firma debug di UAT
 #   ./build-unreal.sh --skip-backend   # non avvia/verifica il tile server
@@ -41,12 +41,16 @@
 #   HUNTIX_DEEP_CLEAN=1          pulizia profonda opt-in (forza una ricompilazione)
 #   HUNTIX_CLEAN_GRADLE_CACHE=1  rimuove SOLO ~/.gradle/caches/build-cache-1
 #                                (mai modules-2/wrapper: le dipendenze restano)
+#   HUNTIX_PUBLIC_APK_DIR=/var/www/huntix.it/apk  cartella pubblica dove vengono
+#                                copiati gli APK a build riuscita
 #
 # Output:
 #   unreal/Binaries/Android/Huntix-arm64.apk          (APK di UAT)
 #   unreal/Binaries/Android/Huntix-arm64-signed.apk   (firma release, app standalone)
 #   app/build/outputs/apk/release/app-release.apk    (con --app: app completa)
 #   <HUNTIX_ARCHIVE_DIR>/Huntix-arm64.apk             (solo APK standalone del motore)
+#   /var/www/huntix.it/apk/huntix.apk               (copia pubblica, release)
+#   /var/www/huntix.it/apk/debug.apk                (copia pubblica, Development)
 #
 set -euo pipefail
 
@@ -59,6 +63,7 @@ MAP="/Game/Huntix/Maps/HuntixStadium"
 # ── Flag CLI + scelta interattiva della modalita' ───────────────
 MODE="full"
 BUILD_MODE_EXPLICIT=0
+CONFIG_EXPLICIT=0
 HUNTIX_INSTALL="${HUNTIX_INSTALL:-0}"
 SIGN_MODE="release"
 SKIP_BACKEND="${SKIP_BACKEND:-0}"
@@ -67,6 +72,7 @@ BOTH="${HUNTIX_BOTH:-0}"
 [ -n "${HUNTIX_INSTALL+x}" ] && BUILD_MODE_EXPLICIT=1
 [ "${SKIP_INSTALL:-0}" = "1" ] && BUILD_MODE_EXPLICIT=1
 CONFIG="${HUNTIX_CONFIG:-Shipping}"
+[ -n "${HUNTIX_CONFIG:-}" ] && CONFIG_EXPLICIT=1
 
 for arg in "$@"; do
     case "$arg" in
@@ -76,8 +82,8 @@ for arg in "$@"; do
         --package)      MODE="package"; BUILD_MODE_EXPLICIT=1 ;;
         --build)        MODE="buildonly"; BUILD_MODE_EXPLICIT=1 ;;
         --no-build)     MODE="cook"; BUILD_MODE_EXPLICIT=1 ;;
-        --shipping)     CONFIG="Shipping" ;;
-        --development)  CONFIG="Development" ;;
+        --shipping)     CONFIG="Shipping"; CONFIG_EXPLICIT=1 ;;
+        --development)  CONFIG="Development"; CONFIG_EXPLICIT=1 ;;
         --debug-sign)   SIGN_MODE="debug" ;;
         --skip-backend) SKIP_BACKEND=1 ;;
         --app)          APP_BUILD=1 ;;
@@ -87,12 +93,17 @@ for arg in "$@"; do
     esac
 done
 
+# Di default si compilano sempre entrambi i deliverable (release + debug).
+# Solo un --shipping/--development esplicito limita la build a una config.
+if [ "$CONFIG_EXPLICIT" = "0" ] && [ "$BOTH" = "0" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
+    BOTH=1
+fi
+
 # Nessun argomento: menu interattivo (se tty) oppure build automatica (se non-tty).
-# Default: solo APK integrato Shipping release normale. Su richiesta si aggiunge
-# anche il Development (debug).
+# Default: entrambi gli APK integrati (Shipping release + Development debug).
 if [ $# -eq 0 ] && [ "${HUNTIX_BOTH:-0}" != "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
     APP_BUILD=1
-    BOTH=0
+    BOTH=1
     if [ -t 0 ]; then
         echo "============================================================"
         echo " Build APK Unreal (Huntix) - deliverable integrato"
@@ -117,27 +128,26 @@ if [ $# -eq 0 ] && [ "${HUNTIX_BOTH:-0}" != "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0
                 echo ">> Scelta: BUILD COMPLETA, solo APK."
                 ;;
         esac
-        printf "Compilare anche l'APK debug (Development)? [s = sì | invio = solo Shipping release] > "
+        printf "Compilare anche l'APK debug (Development)? [invio = sì | n = solo release] > "
         DEBUG_RAW=""
         read -r DEBUG_RAW || true
         case "$(printf '%s' "$DEBUG_RAW" | tr '[:upper:]' '[:lower:]')" in
-            s|si|sì|y|yes|1)
-                BOTH=1
-                echo ">> Scelta: Shipping release + Development debug."
-                ;;
-            *)
+            n|no|nò|solo|release)
                 BOTH=0
                 CONFIG="Shipping"
                 echo ">> Scelta: solo Shipping release (normale)."
+                ;;
+            *)
+                BOTH=1
+                echo ">> Scelta: Shipping release + Development debug."
                 ;;
         esac
         BUILD_MODE_EXPLICIT=1
     else
         BUILD_MODE_EXPLICIT=1
         HUNTIX_INSTALL=0
-        BOTH=0
-        CONFIG="Shipping"
-        echo ">> Nessun argomento (non interattivo): build automatica del solo APK integrato Shipping release."
+        BOTH=1
+        echo ">> Nessun argomento (non interattivo): build automatica di entrambi gli APK integrati (release + debug)."
     fi
 fi
 
@@ -329,6 +339,29 @@ ask_map_update() {
     esac
 }
 
+# Copia l'APK deliverable nell'area pubblica: release -> huntix.apk,
+# Development -> debug.apk. Non blocca la build se la copia non e' possibile.
+PUBLIC_APK_DIR="${HUNTIX_PUBLIC_APK_DIR:-/var/www/huntix.it/apk}"
+publish_apk() {
+    local src="$1" config="$2" name dest
+    if [ "$config" = "Development" ]; then
+        name="debug.apk"
+    else
+        name="huntix.apk"
+    fi
+    if [ ! -f "$src" ]; then
+        echo "!! Copia pubblica saltata: $src non trovato." >&2
+        return 0
+    fi
+    if ! mkdir -p "$PUBLIC_APK_DIR" 2>/dev/null; then
+        echo "!! Impossibile creare $PUBLIC_APK_DIR: copia pubblica saltata." >&2
+        return 0
+    fi
+    dest="$PUBLIC_APK_DIR/$name"
+    cp -f "$src" "$dest"
+    echo ">> Copiato in $dest"
+}
+
 # --both: genera sempre entrambi i deliverable (Shipping + Development).
 # Riesegue questo script due volte (Shipping poi Development), poi esce.
 # Il secondo pass usa --build (rebuild C++ + package, riusando il cook fatto dal
@@ -365,6 +398,9 @@ if [ "$BOTH" = "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
     bash "$SELF_SCRIPT" --development "${SECOND_COMMON[@]}"
     echo ">> Entrambi i deliverable pronti in $ROOT_DIR/app/build/outputs/apk/release/"
     ls -lh "$ROOT_DIR/app/build/outputs/apk/release/"Huntix-app-*.apk 2>/dev/null || true
+    # Copia entrambi i deliverable nell'area pubblica.
+    publish_apk "$ROOT_DIR/app/build/outputs/apk/release/Huntix-app-release.apk" Shipping
+    publish_apk "$ROOT_DIR/app/build/outputs/apk/release/Huntix-app-development.apk" Development
     exit 0
 fi
 
@@ -819,6 +855,18 @@ install_on_device || echo "!! Fase installazione con errori (APK comunque pronto
 # Pulizia di fine build: libera staging e artefatti rigenerabili se serve,
 # senza toccare Gradle, Binaries/Linux (editor) ne' gli APK deliverable.
 cleanup_space post
+
+# Copia il deliverable nella cartella pubblica (huntix.apk / debug.apk).
+if [ "$APP_BUILD" = "1" ]; then
+    if [ "$CONFIG" = "Development" ]; then
+        PUBLIC_APK="$ROOT_DIR/app/build/outputs/apk/release/Huntix-app-development.apk"
+    else
+        PUBLIC_APK="$ROOT_DIR/app/build/outputs/apk/release/Huntix-app-release.apk"
+    fi
+else
+    PUBLIC_APK="$SIGNED_APK"
+fi
+publish_apk "$PUBLIC_APK" "$CONFIG"
 
 echo "============================================================"
 echo " Fatto: $SIGNED_APK"

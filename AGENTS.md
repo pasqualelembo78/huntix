@@ -55,10 +55,14 @@
   `./aggiorna_mappa.sh italia | regione <slug> | citta <nome> | mondo | nazione <slug|nome>`.
   Tutte le operazioni sono idempotenti.
 - **`build-unreal.sh`** è il flusso di build attuale (default interattivo:
-  solo **Shipping release** normale; chiede se aggiungere anche Development debug.
-  Con `--both` genera entrambi). Flag utili: `--app` per l'app integrata,
-  `--install` per il device, `--shipping`/`--development`, `--no-build`,
-  `--package`. `build-unreal.sh` non chiede dell'aggiornamento mappa: per quello
+  **Shipping release + Development debug**, cioè entrambi gli APK integrati;
+  all'invito sulla debug rispondere `n` per avere solo Shipping. Con
+  `--shipping` o `--development` si limita la build a quella sola configurazione,
+  mentre `--both` genera comunque entrambi). Flag utili: `--app` per l'app
+  integrata, `--install` per il device, `--no-build`, `--package`. Con build
+  riuscita copia i deliverable anche in `HUNTIX_PUBLIC_APK_DIR` (default
+  `/var/www/huntix.it/apk`: `huntix.apk` release, `debug.apk` Development).
+  `build-unreal.sh` non chiede dell'aggiornamento mappa: per quello
   usare `aggiorna_mappa.sh` e `POST /api/tiles/cache/clear`.
   **Regola fissa: OGNI modifica Android/Unreal va applicata e consegnata per
   ENTRAMBI gli APK completi e integrati** (mai uno solo) da provare su device:
