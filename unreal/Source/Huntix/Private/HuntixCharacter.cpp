@@ -376,6 +376,14 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		if (Alpha >= 1.f)
 		{
 			bSitTransitionActive = false;
+			const FVector FinalLocation = GetActorLocation();
+			const float RemainingDistance = FVector::Dist(FinalLocation, SitTransitionEnd);
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[SitTrace] transition-complete standingUp=%d pos=%.0f,%.0f,%.0f target=%.0f,%.0f,%.0f remaining=%.0f"),
+				bSitTransitionStandingUp ? 1 : 0,
+				FinalLocation.X, FinalLocation.Y, FinalLocation.Z,
+				SitTransitionEnd.X, SitTransitionEnd.Y, SitTransitionEnd.Z,
+				RemainingDistance));
 		}
 	}
 
@@ -509,16 +517,32 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				? InputDirection.Rotation().Yaw : GetActorRotation().Yaw;
 			const float VelocityYaw = Speed2D > 1.f
 				? Velocity.Rotation().Yaw : GetActorRotation().Yaw;
+			const FVector VelocityDirection =
+				FVector(Velocity.X, Velocity.Y, 0.f).GetSafeNormal();
+			FVector ActorForward = GetActorForwardVector();
+			ActorForward.Z = 0.f;
+			ActorForward.Normalize();
+			FVector MeshForward = GetMesh() ? GetMesh()->GetForwardVector() : ActorForward;
+			MeshForward.Z = 0.f;
+			MeshForward.Normalize();
+			const float MoveDotActor = FVector::DotProduct(VelocityDirection, ActorForward);
+			const float MoveDotMesh = FVector::DotProduct(VelocityDirection, MeshForward);
+			const float MeshYaw = GetMesh() ? GetMesh()->GetComponentRotation().Yaw
+				: GetActorRotation().Yaw;
+			const float AnimPosition = GetMesh() ? GetMesh()->GetPosition() : 0.f;
 			const float Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[MoveTrace] t=%.2f input=(fwd=%.2f,right=%.2f) inputYaw=%.1f "
 					"vel=(%.1f,%.1f) speed=%.1f velYaw=%.1f actorYaw=%.1f ctrlYaw=%.1f "
-					"inputVelDelta=%.1f velActorDelta=%.1f"),
+					"inputVelDelta=%.1f velActorDelta=%.1f moveDotActor=%.2f "
+					"moveDotMesh=%.2f meshYaw=%.1f anim=%u animPos=%.2f"),
 				Time, LastMoveForward, LastMoveRight, InputYaw,
 				Velocity.X, Velocity.Y, Speed2D, VelocityYaw,
 				GetActorRotation().Yaw, ControlRotation.Yaw,
 				FMath::FindDeltaAngleDegrees(InputYaw, VelocityYaw),
-				FMath::FindDeltaAngleDegrees(VelocityYaw, GetActorRotation().Yaw)));
+				FMath::FindDeltaAngleDegrees(VelocityYaw, GetActorRotation().Yaw),
+				MoveDotActor, MoveDotMesh, MeshYaw,
+				static_cast<uint32>(CurrentAnimState), AnimPosition));
 		}
 		else
 		{
@@ -2249,9 +2273,19 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 	Anchor.Z = SurfaceZ + 39.f;
 
 	// La capsula parte dalla posizione reale del player e viene portata alla
-	// superficie della seduta con sweep: niente teletrasporto sul bordo sedia.
+	// superficie della seduta. La capsula va ridotta per non intersecare il
+	// pavimento: il root della posa seduta e' piu' basso di quello in piedi.
 	const FVector SitStart = GetActorLocation();
 	SitExitZ = SitStart.Z;
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		SavedCapsuleHalfHeight = Capsule->GetUnscaledCapsuleHalfHeight();
+		SavedCapsuleRadius = Capsule->GetUnscaledCapsuleRadius();
+		const float SeatedHalfHeight = FMath::Max(SavedCapsuleRadius,
+			FMath::Min(40.f, SavedCapsuleHalfHeight));
+		Capsule->SetCapsuleSize(SavedCapsuleRadius, SeatedHalfHeight, true);
+		bSeatCapsuleReduced = true;
+	}
 
 	SeatActor = Seat;
 	if (SeatIA)
@@ -2445,7 +2479,12 @@ void AHuntixCharacter::StandUp()
 		{
 			const FVector SeatedPos = GetActorLocation();
 			const FVector Fwd = GetActorForwardVector();
-			FVector StandPos = SeatedPos + Fwd * 22.f;
+			const AHuntixInteractableActor* SeatIA =
+				Cast<AHuntixInteractableActor>(SeatActor.Get());
+			const float ExitDistance = SeatIA
+				? FMath::Max(SeatIA->SeatEntryDistance, SavedCapsuleRadius * 2.f)
+				: 80.f;
+			FVector StandPos = SeatedPos + Fwd * ExitDistance;
 			StandPos.Z = SitExitZ;
 			bSitTransitionActive = true;
 			bSitTransitionStandingUp = true;
@@ -2512,6 +2551,14 @@ void AHuntixCharacter::FinishStandUp()
 		FVector StandingLocation = GetActorLocation();
 		StandingLocation.Z = SitExitZ;
 		SetActorLocation(StandingLocation, false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	if (bSeatCapsuleReduced)
+	{
+		if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+		{
+			Capsule->SetCapsuleSize(SavedCapsuleRadius, SavedCapsuleHalfHeight, true);
+		}
+		bSeatCapsuleReduced = false;
 	}
 	bStandingUp = false;
 	bSeated = false;

@@ -359,9 +359,11 @@ private:
 	// Transizione capsula durante seduta/alzata (rende visibile l'abbassamento).
 	bool bSitTransitionActive = false;
 	bool bSitTransitionStandingUp = false;
+	bool bSeatCapsuleReduced = false;
 	float SitTransitionElapsed = 0.f;
 	float SitTransitionDuration = 0.f;
 	float SitExitZ = 0.f;
+	float SavedCapsuleRadius = 34.f;
 	FVector SitTransitionStart = FVector::ZeroVector;
 	FVector SitTransitionEnd = FVector::ZeroVector;
 	FString CurrentInteractionAction;
