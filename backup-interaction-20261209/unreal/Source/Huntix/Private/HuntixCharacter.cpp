@@ -1,0 +1,1304 @@
+#include "HuntixCharacter.h"
+
+#include "HuntixAndroidBridge.h"
+#include "HuntixGeo.h"
+#include "HuntixPropActor.h"
+#include "HuntixTileSubsystem.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/BoxComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "HAL/PlatformTime.h"
+#include "CollisionShape.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "UObject/ConstructorHelpers.h"
+
+AHuntixCharacter::AHuntixCharacter()
+{
+	GetCapsuleComponent()->InitCapsuleSize(34.f, 88.f);
+
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationRoll = false;
+
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->bOrientRotationToMovement = false;
+	Move->bUseControllerDesiredRotation = false;
+	Move->MaxWalkSpeed = 190.f;
+	Move->MaxWalkSpeedCrouched = 120.f;
+	Move->MaxFlySpeed = 190.f;
+	Move->JumpZVelocity = 460.f;
+	Move->AirControl = 0.2f;
+	Move->GravityScale = 1.f;
+	// Movimento su terreno 3D: nessun vincolo a piano Z=0 (rompeva la quota).
+	Move->bConstrainToPlane = false;
+	Move->MaxStepHeight = 60.f;
+	Move->SetWalkableFloorAngle(55.f);
+	Move->BrakingDecelerationWalking = 2048.f;
+	// Locomozione in MOVE_Flying: PhysFlying integra l'input e sposta il pawn
+	// anche se il ProceduralMesh del terreno non fornisce un floor camminabile.
+	// Gravita' e Z sono gestiti manualmente (UpdateVerticalMovement): la braking
+	// di PhysFlying e' disattivata per non annullare la gravita', la frenata XY
+	// la applichiamo noi.
+	Move->BrakingDecelerationFlying = 0.f;
+	// Consente al CMC di simulare anche se il possesso arriva in ritardo.
+	Move->bRunPhysicsWithNoController = true;
+
+	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+	CameraBoom->SetupAttachment(GetCapsuleComponent());
+	CameraBoom->TargetArmLength = 0.f;
+	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bInheritPitch = true;
+	CameraBoom->bInheritYaw = true;
+	CameraBoom->bInheritRoll = false;
+	CameraBoom->bDoCollisionTest = true;
+	CameraBoom->ProbeSize = 10.f;
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+	Camera->bUsePawnControlRotation = false;
+	Camera->FieldOfView = 95.f;
+
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> RemyMesh(TEXT("/Game/Huntix/Characters/Remy/Remy.Remy"));
+	if (RemyMesh.Succeeded() && GetMesh())
+	{
+		GetMesh()->SetSkeletalMesh(RemyMesh.Object);
+		// La mesh Remy e' alta ~378 cm (origini ai piedi): la capsula e' 176 cm.
+		// Senza questa scala il personaggio sembra un gigante (2.1x). 0.46 -> ~174 cm.
+		GetMesh()->SetRelativeScale3D(FVector(0.46f));
+		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -88.f));
+		GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+		GetMesh()->SetOwnerNoSee(true);
+		GetMesh()->SetVisibility(true, true);
+	}
+
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> IdleObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Idle_mixamo_com.Idle_mixamo_com"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Walk_mixamo_com.Walk_mixamo_com"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> RunObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Run_mixamo_com.Run_mixamo_com"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> JumpObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com.Jump_mixamo_com"));
+	if (IdleObj.Succeeded()) IdleAnim = IdleObj.Object;
+	if (WalkObj.Succeeded()) WalkAnim = WalkObj.Object;
+	if (RunObj.Succeeded()) RunAnim = RunObj.Object;
+	if (JumpObj.Succeeded()) JumpAnim = JumpObj.Object;
+}
+
+void AHuntixCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Il CMC parte in MOVE_Flying: il movimento orizzontale non dipende dal
+	// floor trace del terreno e quindi non puo' restare bloccato da FindFloor.
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->SetMovementMode(MOVE_Flying);
+		Move->MaxFlySpeed = Move->MaxWalkSpeed;
+		Move->BrakingDecelerationFlying = 0.f;
+		Move->bRunPhysicsWithNoController = true;
+	}
+	bGrounded = false;
+	VerticalVelocity = 0.f;
+
+	ApplyCameraMode();
+	if (GetMesh() != nullptr && GetMesh()->GetSkeletalMeshAsset() != nullptr)
+	{
+		const FBoxSphereBounds MeshBounds = GetMesh()->GetSkeletalMeshAsset()->GetBounds();
+		const float MeshScaleZ = GetMesh()->GetRelativeScale3D().Z;
+		const float CapsuleHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 2.f;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Character] mesh=%s altezzaMesh=%.0fcm scala=%.2f capsula=%.0fcm boundsExtent=(%.0f,%.0f,%.0f)"),
+			*GetMesh()->GetSkeletalMeshAsset()->GetName(),
+			MeshBounds.BoxExtent.Z * 2.f * MeshScaleZ,
+			MeshScaleZ, CapsuleHeight,
+			MeshBounds.BoxExtent.X, MeshBounds.BoxExtent.Y, MeshBounds.BoxExtent.Z));
+	}
+	if (GetMesh())
+	{
+		GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		if (IdleAnim)
+		{
+			GetMesh()->PlayAnimation(IdleAnim, true);
+			CurrentAnimState = 0;
+		}
+	}
+	// Posiziona il pedone sulla quota terreno nota (se disponibile).
+	// Parte "a terra" (non sospeso): la gravita' manuale gestisce solo le
+	// cadute reali/salti, evitando il personaggio bloccato in aria.
+	if (UWorld* World = GetWorld())
+	{
+		if (UGameInstance* GI = World->GetGameInstance())
+		{
+			if (UHuntixTileSubsystem* Tiles = GI->GetSubsystem<UHuntixTileSubsystem>())
+			{
+				const double RefLat = Tiles->GetRefLat();
+				const double RefLng = Tiles->GetRefLng();
+				const bool bTileReady = Tiles->IsTileLoaded(RefLat, RefLng);
+				const double GroundZ = Tiles->GetElevationAt(RefLat, RefLng) * 100.0;
+				FVector Loc = GetActorLocation();
+				const float HalfHeight = GetCapsuleComponent()
+					? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
+
+				// Il pavimento FISICO (villa, marciapiede, terreno con collisione)
+				// ha priorita' sul DEM: dentro la villa il DEM passa sotto il
+				// pavimento e faceva sprofondare/oscillare il pawn.
+				FString FloorHit;
+				float FloorZ = 0.f;
+				bool bPhysical = TracePhysicalFloor(Loc, HalfHeight,
+					MaxStepUp, FloorZ, &FloorHit);
+				if (!bPhysical)
+				{
+					// Spawn/teleport puo' lasciare il pawn sospeso sopra lo slab
+					// (collisione non pronta o DEM incoerente): cerca slab/step sotto.
+					float BelowZ = 0.f;
+					FString BelowHit;
+					if (TracePhysicalFloor(Loc, HalfHeight, -2.f, BelowZ, &BelowHit))
+					{
+						const bool bStructuralBelow = BelowHit.Contains(TEXT("Slab"))
+							|| BelowHit.Contains(TEXT("Step"))
+							|| BelowHit.Contains(TEXT("Stair"))
+							|| BelowHit.Contains(TEXT("Floor"))
+							|| BelowHit.Contains(TEXT("Ground"));
+						const float BelowFeetGap = (Loc.Z - HalfHeight) - BelowZ;
+						if (bStructuralBelow && BelowFeetGap > 2.f && BelowFeetGap < 350.f)
+						{
+							bPhysical = true;
+							FloorZ = BelowZ;
+							FloorHit = BelowHit + TEXT("(below)");
+						}
+					}
+				}
+				const float SpawnFeetZ = Loc.Z - HalfHeight;
+				double PawnLat2 = RefLat, PawnLng2 = RefLng;
+				HuntixGeo::ToGeo(Loc / 100.0, RefLat, RefLng, PawnLat2, PawnLng2);
+				const double PawnGroundZ2 = Tiles->GetElevationAt(PawnLat2, PawnLng2) * 100.0;
+				const float DemCenterZ = static_cast<float>(PawnGroundZ2) + HalfHeight + GroundClearance;
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Character] BeginPlay floorProbe phys=%d floorZ=%.0f hit=%s feetZ=%.0f refDemZ=%.0f pawnDemZ=%.0f demCenterZ=%.0f loc=%.0f,%.0f,%.0f tileReady=%d"),
+					bPhysical ? 1 : 0, FloorZ, bPhysical ? *FloorHit : TEXT("none"),
+					SpawnFeetZ, GroundZ, PawnGroundZ2, DemCenterZ, Loc.X, Loc.Y, Loc.Z, bTileReady ? 1 : 0));
+				if (bPhysical)
+				{
+					Loc.Z = FloorZ + HalfHeight + GroundClearance;
+					bGrounded = true;
+				}
+				else if (bTileReady)
+				{
+					// Non abbassare un pawn gia' posizionato piu' in alto dallo
+					// spawn della casa (il pavimento non era ancora colliso).
+					const float DemDelta = DemCenterZ - Loc.Z;
+					if (DemDelta > -5.f)
+					{
+						Loc.Z = DemCenterZ;
+						bGrounded = true;
+					}
+					else
+					{
+						// DEM molto sotto e nessun floor fisico: probabile slab villa non
+						// ancora rilevato. Non ancorare al DEM (causa affossamento), lascia
+						// cadere: UpdateVerticalMovement aggancerà lo slab quando lo vede.
+						bGrounded = false;
+						VerticalVelocity = 0.f;
+						FHuntixAndroidBridge::Diag(FString::Printf(
+							TEXT("[Character] BeginPlay NO_PHYS_FLOOR demBelow keepZ fallToSlab demDelta=%.0f spawnZ=%.0f demCenterZ=%.0f"),
+							DemDelta, Loc.Z, DemCenterZ));
+					}
+				}
+				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+				VerticalVelocity = 0.f;
+				const UCharacterMovementComponent* Move = GetCharacterMovement();
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Character] BeginPlay aligned Z=%.0f groundZ=%.0f physical=%d floorZ=%.0f "
+						"floorHit=%s loc=%.0f,%.0f,%.0f tileReady=%d mode=%d grav=%.2f grounded=%d demCenterZ=%.0f"),
+					Loc.Z, GroundZ, bPhysical ? 1 : 0, FloorZ,
+					bPhysical ? *FloorHit : TEXT("none"),
+					Loc.X, Loc.Y, Loc.Z,
+					bTileReady ? 1 : 0,
+					Move ? (int32)Move->MovementMode : -1,
+					Move ? Move->GravityScale : -1.f,
+					bGrounded ? 1 : 0, DemCenterZ));
+				return;
+			}
+		}
+	}
+	// Fallback: nessun tile/DEM ancora. Resta in aria finche' il DEM arriva
+	// (UpdateVerticalMovement lo aggancera'); niente quota fissa "in cielo".
+	const UCharacterMovementComponent* Move = GetCharacterMovement();
+	const FVector Loc = GetActorLocation();
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Character] BeginPlay fallback (DEM non pronto) loc=%.0f,%.0f,%.0f mode=%d grav=%.2f grounded=%d"),
+		Loc.X, Loc.Y, Loc.Z,
+		Move ? (int32)Move->MovementMode : -1,
+		Move ? Move->GravityScale : -1.f,
+		bGrounded ? 1 : 0));
+}
+
+void AHuntixCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Move != nullptr)
+	{
+		// Se qualcosa (teleport, possesso tardivo, altro componente) rimette il
+		// CMC in Walking/Falling, riportiamolo in Flying: e' la modalita' che
+		// consuma l'input senza richiedere un floor camminabile.
+		if (Move->MovementMode != MOVE_Flying)
+		{
+			Move->SetMovementMode(MOVE_Flying);
+		}
+		// Lo sprint dell'HUD cambia MaxWalkSpeed; in Flying il limite e' MaxFlySpeed.
+		Move->MaxFlySpeed = Move->MaxWalkSpeed;
+		// PhysFlying altrimenti azzera Z (braking) e l'animazione resta "jump".
+		Move->BrakingDecelerationFlying = 0.f;
+		Move->Velocity.Z = VerticalVelocity;
+	}
+
+	UpdateVerticalMovement(DeltaSeconds);
+	UpdateThirdPersonAnim();
+
+	UpdateInteractionFocus();
+	HandleTouchHold();
+	if (HeldProp)
+	{
+		const FVector HoldPos = Camera->GetComponentLocation()
+			+ Camera->GetForwardVector() * 120.f
+			+ Camera->GetRightVector() * 35.f
+			- Camera->GetUpVector() * 20.f;
+		HeldProp->SetActorLocation(HoldPos);
+	}
+
+	// Diagnostica una tantum (pawn/controller/CMC realmente in uso).
+	if (!bMovementAuditLogged)
+	{
+		const bool bHaveController = GetController() != nullptr;
+		const bool bTimedOut = GetWorld() != nullptr && GetWorld()->GetTimeSeconds() > 3.0f;
+		if (bHaveController || bTimedOut)
+		{
+			bMovementAuditLogged = true;
+			LogMovementAudit();
+		}
+	}
+
+	// Diagnostica periodica: input -> acceleration -> velocity -> posizione.
+	MoveDiagCooldown -= DeltaSeconds;
+	if (MoveDiagCooldown <= 0.f)
+	{
+		MoveDiagCooldown = 5.f;
+		const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
+		const float Speed2D = FVector(V.X, V.Y, 0.f).Size();
+		const FVector P = GetActorLocation();
+		const FVector Pending = Move ? Move->GetPendingInputVector() : FVector::ZeroVector;
+		const FVector Accel = Move ? Move->GetCurrentAcceleration() : FVector::ZeroVector;
+		// Floor probe for diag (no side effects)
+		const float HalfH = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
+		float DiagFloorZ = 0.f; FString DiagFloorHit;
+		const bool bDiagPhys = TracePhysicalFloor(P, HalfH, bGrounded ? MaxStepUp : 2.f, DiagFloorZ, &DiagFloorHit);
+		float DiagDemZ = 0.f;
+		if (UGameInstance* GI2 = GetWorld() ? GetWorld()->GetGameInstance() : nullptr)
+		{
+			if (UHuntixTileSubsystem* T2 = GI2->GetSubsystem<UHuntixTileSubsystem>())
+			{
+				double La=T2->GetRefLat(), Lo=T2->GetRefLng(); HuntixGeo::ToGeo(P/100.0,La,Lo,La,Lo);
+				DiagDemZ = static_cast<float>(T2->GetElevationAt(La,Lo) * 100.0);
+			}
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Character] pos=%.0f,%.0f,%.0f speed2D=%.0f vel=%.0f,%.0f,%.0f mode=%d grounded=%d phys=%d floorZ=%.0f demZ=%.0f hit=%s joyFwd=%.2f joyRight=%.2f"),
+			P.X, P.Y, P.Z, Speed2D, V.X, V.Y, V.Z,
+			Move ? (int32)Move->MovementMode : -1,
+			bGrounded ? 1 : 0,
+			bDiagPhys ? 1 : 0, DiagFloorZ, DiagDemZ,
+			bDiagPhys ? *DiagFloorHit : TEXT("none"),
+			LastMoveForward, LastMoveRight));
+	}
+}
+
+void AHuntixCharacter::Jump()
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Move == nullptr || !bGrounded)
+	{
+		return;
+	}
+
+	// Salto manuale: MOVE_Flying non usa la fisica di salto del Character.
+	bGrounded = false;
+	VerticalVelocity = Move->JumpZVelocity > 0.f ? Move->JumpZVelocity : 460.f;
+	Move->Velocity.Z = VerticalVelocity;
+	const FVector P = GetActorLocation();
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Character] JUMP vz=%.0f pos=%.0f,%.0f,%.0f"), VerticalVelocity, P.X, P.Y, P.Z));
+}
+
+void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Move == nullptr || DeltaSeconds <= 0.f)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	UGameInstance* GI = World != nullptr ? World->GetGameInstance() : nullptr;
+	UHuntixTileSubsystem* Tiles = GI != nullptr ? GI->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+
+	FVector Loc = GetActorLocation();
+	bool bHasGround = false;
+	double GroundZ = 0.0;
+	double Lat = Tiles != nullptr ? Tiles->GetRefLat() : 0.0;
+	double Lng = Tiles != nullptr ? Tiles->GetRefLng() : 0.0;
+
+	if (Tiles != nullptr)
+	{
+		HuntixGeo::ToGeo(Loc / 100.0, Tiles->GetRefLat(), Tiles->GetRefLng(), Lat, Lng);
+		// Se la tile sotto il pawn non e' caricata GetElevationAt restituisce 0:
+		// non usiamola per non teletrasportare il pawn a quota zero.
+		if (Tiles->IsTileLoaded(Lat, Lng))
+		{
+			GroundZ = Tiles->GetElevationAt(Lat, Lng) * 100.0;
+			bHasGround = true;
+		}
+	}
+
+	// Frenata XY manuale (BrakingDecelerationFlying e' 0 per non azzerare Z).
+	// Uso gli assi d'input reali (LastMoveForward/LastMoveRight), NON
+	// GetCurrentAcceleration(): il CMC consuma l'accelerazione nel suo tick e
+	// leggerla qui la faceva risultare zero anche col joystick premuto, quindi
+	// il pedone accelerava e frenava a scatti ("scatto e stop").
+	const bool bHasMoveInput = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
+		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
+	if (!bHasMoveInput)
+	{
+		const float Speed2D = FVector(Move->Velocity.X, Move->Velocity.Y, 0.f).Size();
+		if (Speed2D > 1.f)
+		{
+			const float Brake = (Move->BrakingDecelerationWalking > 0.f)
+				? Move->BrakingDecelerationWalking : 2048.f;
+			const float NewSpeed = FMath::Max(0.f, Speed2D - Brake * DeltaSeconds);
+			const float Scale = NewSpeed / Speed2D;
+			Move->Velocity.X *= Scale;
+			Move->Velocity.Y *= Scale;
+		}
+		else
+		{
+			Move->Velocity.X = 0.f;
+			Move->Velocity.Y = 0.f;
+		}
+	}
+
+	if (!bHasGround)
+	{
+		// DEM non ancora disponibile: mantieni la quota e considera il pawn a
+		// terra (niente gravita' nel vuoto). Il movimento orizzontale continua.
+		bGrounded = true;
+		VerticalVelocity = 0.f;
+		Move->Velocity.Z = 0.f;
+		return;
+	}
+
+	const float HalfHeight = GetCapsuleComponent() != nullptr
+		? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
+	float GroundCenterZ = static_cast<float>(GroundZ) + HalfHeight + GroundClearance;
+
+	// Pavimento fisico: trace da SOPRA la testa verso il basso. Partire dal
+	// centro capsula non trovava il pavimento della villa quando il pawn era
+	// gia' sotto di esso (DEM piu' basso) e il player restava sprofondato.
+	// In salita si accetta solo un gradino (MaxStepUp); in caduta atterra solo
+	// su cio' che e' ai piedi o sotto (2 cm di tolleranza).
+	FString FloorHit;
+	float FloorZ = 0.f;
+	bool bPhysicalFloor = TracePhysicalFloor(Loc, HalfHeight,
+		bGrounded ? MaxStepUp : 2.f, FloorZ, &FloorHit);
+	const float FeetZ = Loc.Z - HalfHeight;
+	if (bGrounded)
+	{
+		// Recovery: se siamo sprofondati dentro un pavimento (il trace con MaxStepUp
+		// non lo vede perche' il pavimento e' > MaxStepUp sopra i piedi), prova con
+		// una finestra piu' ampia ma accetta SOLO un pavimento sopra i piedi.
+		// Se il trace ha gia' trovato un pavimento a livello piedi o sotto (normale
+		// appoggio/terreno), NON recuperare su top di mobili: evita hover ~80cm.
+		const bool bFloorBelowFeet = bPhysicalFloor && (FloorZ < FeetZ + 1.f);
+		if (!bPhysicalFloor)
+		{
+			float RecoverZ = 0.f;
+			FString RecoverHit;
+			// Finestra ampia: il pawn puo' essere stato spinto sotto lo slab dal DEM
+			// (delta tipico 100-180cm). Accetta solo piani strutturali, non mobili.
+			if (TracePhysicalFloor(Loc, HalfHeight, 260.f, RecoverZ, &RecoverHit)
+				&& RecoverZ > FeetZ + 1.f)
+			{
+				const bool bStructural = RecoverHit.Contains(TEXT("Slab"))
+					|| RecoverHit.Contains(TEXT("Step"))
+					|| RecoverHit.Contains(TEXT("Stair"))
+					|| RecoverHit.Contains(TEXT("Floor"))
+					|| RecoverHit.Contains(TEXT("Ground"))
+					|| RecoverHit.Contains(TEXT("Foundation"))
+					|| RecoverHit.Contains(TEXT("Villa"));
+				if (bStructural)
+				{
+					bPhysicalFloor = true;
+					FloorZ = RecoverZ;
+					FloorHit = RecoverHit + TEXT("(recover)");
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] RECOVER-UP phys struct hit=%s floorZ=%.0f feetZ=%.0f delta=%.0f"),
+						*FloorHit, FloorZ, FeetZ, FloorZ - FeetZ));
+				}
+				else
+				{
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] RECOVER-UP ignored non-struct hit=%s floorZ=%.0f feetZ=%.0f"),
+						*RecoverHit, RecoverZ, FeetZ));
+				}
+			}
+		}
+		else if (bFloorBelowFeet)
+		{
+			// Pavimento/terreno trovato sotto i piedi: cerca un vero pavimento
+			// strutturale (box/slab) sopra i piedi, ignorando mesh di arredi.
+			float RecoverZ = 0.f;
+			FString RecoverHit;
+			if (TracePhysicalFloor(Loc, HalfHeight, 90.f, RecoverZ, &RecoverHit)
+				&& RecoverZ > FeetZ + 1.f)
+			{
+				const bool bStructural = RecoverHit.Contains(TEXT("Slab"))
+					|| RecoverHit.Contains(TEXT("Step"))
+					|| RecoverHit.Contains(TEXT("Stair"))
+					|| RecoverHit.Contains(TEXT("Floor"));
+				if (bStructural)
+				{
+					bPhysicalFloor = true;
+					FloorZ = RecoverZ;
+					FloorHit = RecoverHit + TEXT("(recover)");
+				}
+			}
+		}
+	}
+	if (bPhysicalFloor)
+	{
+		// Il pavimento FISICO vince sempre sul DEM: dentro la villa il DEM e'
+		// inclinato e puo' passare sopra o sotto il pavimento piatto (sprofondare
+		// o galleggiare e sbattere la testa negli architravi).
+		GroundCenterZ = FloorZ + HalfHeight + GroundClearance;
+	}
+	else
+	{
+		// Nessun pavimento fisico nella finestra di passo: ma potremmo essere
+		// sospesi sul DEM sopra un pavimento reale piu' in basso (caso villa:
+		// DEM inclinato sopra lo slab, o collisione casa non pronta allo spawn).
+		// Cerca un pavimento strutturale sotto i piedi (fino a 350cm).
+		float BelowZ = 0.f;
+		FString BelowHit;
+		if (TracePhysicalFloor(Loc, HalfHeight, -2.f, BelowZ, &BelowHit))
+		{
+			const float BelowFeetGap = FeetZ - BelowZ;
+			const bool bStructuralBelow = BelowHit.Contains(TEXT("Slab"))
+				|| BelowHit.Contains(TEXT("Step"))
+				|| BelowHit.Contains(TEXT("Stair"))
+				|| BelowHit.Contains(TEXT("Floor"))
+				|| BelowHit.Contains(TEXT("Ground"));
+			if (bStructuralBelow && BelowFeetGap > 2.f && BelowFeetGap < 350.f)
+			{
+				bPhysicalFloor = true;
+				FloorZ = BelowZ;
+				FloorHit = BelowHit + TEXT("(below)");
+				GroundCenterZ = FloorZ + HalfHeight + GroundClearance;
+			}
+		}
+	}
+
+	// Gradini e lievi dislivelli: aggancio. Oltre la soglia il pawn si stacca
+	// (caduta reale) invece di essere teletrasportato di piano.
+	constexpr float SnapLimit = 180.f;
+	if (bGrounded)
+	{
+		const float DeltaZ = GroundCenterZ - Loc.Z;
+		// In salita si sale SOLO di un gradino. Se "il pavimento" e' piu' su di
+		// MaxStepUp, non e' un pavimento: e' il fallback DEM che passa sopra il
+		// collider vero (o un collider estraneo). Se il pavimento e' FISICO (collider
+		// reale sotto i piedi, es. spawn dentro casa) e non siamo sospesi in aria,
+		// riallinea: evita il personaggio "affossato" nel piano che non puo' muoversi.
+		if (DeltaZ > MaxStepUp)
+		{
+			const bool bSunkInFloor = bPhysicalFloor && (FloorZ > Loc.Z - HalfHeight + 1.f)
+				&& FMath::Abs(VerticalVelocity) < 50.f;
+			if (bSunkInFloor)
+			{
+				Loc.Z = GroundCenterZ;
+				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+				VerticalVelocity = 0.f;
+				Move->Velocity.Z = 0.f;
+				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+				return;
+			}
+			// Salita reale oltre un gradino: stacca il pawn e lascia che la
+			// gravita'/salto/collisione gestiscano (evita di restare incollati a Z
+			// costante mentre il movimento XY viene bloccato da mesh/step).
+			if (DeltaZ > MaxStepUp + 8.f)
+			{
+				bGrounded = false;
+			}
+			VerticalVelocity = 0.f;
+			Move->Velocity.Z = 0.f;
+			GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+			return;
+		}
+		if (FMath::Abs(DeltaZ) <= SnapLimit)
+		{
+			// Senza pavimento fisico: non sprofondare verso il DEM (puo' essere
+			// sotto uno slab villa non ancora rilevato). Mantieni quota e riprova.
+			if (!bPhysicalFloor && DeltaZ < -25.f)
+			{
+				VerticalVelocity = 0.f;
+				Move->Velocity.Z = 0.f;
+				if (GroundLogCooldown <= 0.f)
+				{
+					GroundLogCooldown = 2.f;
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] HOLD noPhysFloor deltaZ=%.0f pawnZ=%.0f demCenterZ=%.0f feetZ=%.0f loc=%.0f,%.0f,%.0f"),
+						DeltaZ, Loc.Z, GroundCenterZ, FeetZ, Loc.X, Loc.Y, Loc.Z));
+				}
+				else { GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds); }
+				return;
+			}
+			// Il teleport tocca solo Z e non passa da OnTeleported, quindi non
+			// altera il CMC.
+			if (FMath::Abs(DeltaZ) > 0.5f)
+			{
+				Loc.Z = GroundCenterZ;
+				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			VerticalVelocity = 0.f;
+			Move->Velocity.Z = 0.f;
+		}
+		else
+		{
+			// Il pavimento e' molto sotto (bordo/scalinata): stacca e lascia
+			// agire la gravita' manuale. Ma se non c'e' pavimento fisico, potrebbe
+			// essere un edificio sopra il DEM: non cadere nel vuoto DEM.
+			if (!bPhysicalFloor)
+			{
+				VerticalVelocity = 0.f;
+				Move->Velocity.Z = 0.f;
+				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+				return;
+			}
+			bGrounded = false;
+			VerticalVelocity = -120.f;
+		}
+		if (bGrounded)
+		{
+			GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+			return;
+		}
+	}
+
+	// In aria: gravita' manuale (PhysFlying non la applica). Usiamo
+	// VerticalVelocity come sorgente di verita' perche' PhysFlying/CMC puo'
+	// modificare Velocity.Z.
+	const float GravityZ = Move->GetGravityZ();
+	const float GravityAccel = GravityZ < 0.f ? -GravityZ : 980.f;
+	VerticalVelocity = FMath::Max(VerticalVelocity - GravityAccel * DeltaSeconds, -MaxFallSpeed);
+	Move->Velocity.Z = VerticalVelocity;
+
+	if (VerticalVelocity <= 0.f && Loc.Z <= GroundCenterZ)
+	{
+		// Atterraggio: mai "salire" piu' di un gradino. Se il solo fallback DEM
+		// risulta molto sopra i piedi e' un dato incoerente col collider reale
+		// (DEM stantio): meglio restare dove si e' che galleggiare.
+		const bool bDemRise = !bPhysicalFloor && GroundCenterZ > Loc.Z + MaxStepUp;
+		if (!bDemRise)
+		{
+			Loc.Z = GroundCenterZ;
+			SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		VerticalVelocity = 0.f;
+		Move->Velocity.Z = 0.f;
+		bGrounded = true;
+
+		GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+		if (GroundLogCooldown <= 0.f)
+		{
+			GroundLogCooldown = 5.f;
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Character] atterraggio pawnZ=%.0f groundZ=%.0f centerZ=%.0f phys=%d floorZ=%.0f floorHit=%s lat=%.6f lng=%.6f"),
+				Loc.Z, GroundZ, GroundCenterZ, bPhysicalFloor ? 1 : 0, FloorZ,
+				bPhysicalFloor ? *FloorHit : TEXT("none"), Lat, Lng));
+		}
+	}
+}
+
+bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
+	float MaxUp, float& OutFloorZ, FString* OutHitName) const
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr) return false;
+
+	FCollisionQueryParams Params(FName(TEXT("HuntixGroundTrace")), false, this);
+	Params.bReturnPhysicalMaterial = false;
+	// Partenza SOPRA la testa: trova il pavimento anche se il pawn e' sotto di
+	// esso (spawn/teleport con DEM inclinato che lo faceva sprofondare).
+	// Fine trace profonda (400cm sotto i piedi): copre il caso in cui il pawn
+	// resta sospeso ~170cm sopra il pavimento (spawn prima che la casa abbia
+	// collisione / DEM incoerente) senza perdere il pavimento reale.
+	const FVector TraceStart = Loc + FVector(0.f, 0.f, HalfHeight + 45.f);
+	const FVector TraceEnd = Loc - FVector(0.f, 0.f, HalfHeight + 400.f);
+	TArray<FHitResult> Hits;
+	World->LineTraceMultiByChannel(Hits, TraceStart, TraceEnd, ECC_WorldStatic, Params);
+	// Sweep di backup: alcuni box possono non rispondere al line trace in certi stati.
+	if (Hits.Num() == 0)
+	{
+		const FCollisionShape Sweep = FCollisionShape::MakeSphere(18.f);
+		World->SweepMultiByChannel(Hits, TraceStart, TraceEnd, FQuat::Identity, ECC_WorldStatic, Sweep, Params);
+	}
+
+	const float HeadZ = Loc.Z + HalfHeight + 2.f;
+	const float FeetZNow = Loc.Z - HalfHeight;
+	// Si puo' salire solo di MaxUp: una superficie 80-180 cm sopra i piedi non
+	// e' un gradino, e' un collider estraneo (tetto di un edificio OSM dentro
+	// la villa). Prendiamo il piano piu' alto fra quelli raggiungibili.
+	const float MaxZ = FMath::Min(HeadZ, FeetZNow + FMath::Max(0.f, MaxUp));
+	const FHitResult* Best = nullptr;
+	const FHitResult* BestStructural = nullptr;
+	auto IsStructural = [](const FHitResult& Hit) -> bool
+	{
+		const FString CompName = Hit.GetComponent() != nullptr ? Hit.GetComponent()->GetName() : FString();
+		const FString ActorName = Hit.GetActor() != nullptr ? Hit.GetActor()->GetName() : FString();
+		const auto Has = [&](const TCHAR* Needle)
+			{ return CompName.Contains(Needle) || ActorName.Contains(Needle); };
+		if (Hit.GetComponent() != nullptr && Hit.GetComponent()->IsA(UBoxComponent::StaticClass()))
+			return true;
+		return Has(TEXT("Slab")) || Has(TEXT("Step")) || Has(TEXT("Stair"))
+			|| Has(TEXT("Floor")) || Has(TEXT("Ground")) || Has(TEXT("Foundation"));
+	};
+	for (const FHitResult& Hit : Hits)
+	{
+		// Solo superfici calpestabili (non pareti/soffitti).
+		if (Hit.ImpactNormal.Z < 0.35f) continue;
+		// Mai un piano sopra la testa: il solaio superiore non e' il pavimento.
+		// Si scarta l'hit e si continua: sotto un soppalco basso il pavimento
+		// vero e' piu' giu'.
+		if (Hit.ImpactPoint.Z > HeadZ) continue;
+		// Fuori portata a gradino: non ci si sale camminando.
+		if (Hit.ImpactPoint.Z > MaxZ) continue;
+		if (IsStructural(Hit))
+		{
+			if (BestStructural == nullptr || Hit.ImpactPoint.Z > BestStructural->ImpactPoint.Z)
+				BestStructural = &Hit;
+		}
+		else if (Best == nullptr || Hit.ImpactPoint.Z > Best->ImpactPoint.Z)
+		{
+			Best = &Hit;
+		}
+	}
+	// Preferisci pavimenti/slab/gradini rispetto ai top di mobili (tavoli ecc.).
+	FHitResult BestCopy;
+	if (BestStructural != nullptr)
+	{
+		Best = BestStructural;
+	}
+	// Caso villa: il terrain mesh puo' stare SOPRA lo slab della casa (stessa XY).
+	// Se il miglior hit e' terreno/non-strutturale, cerca uno slab strutturale
+	// subito sotto (anche oltre MaxZ di passo, entro 250cm sotto i piedi).
+	if (Best != nullptr && BestStructural == nullptr)
+	{
+		const FString BestComp = Best->GetComponent() ? Best->GetComponent()->GetName() : FString();
+		const FString BestActor = Best->GetActor() ? Best->GetActor()->GetName() : FString();
+		const bool bBestIsTerrain = BestComp.Contains(TEXT("Terrain")) || BestActor.Contains(TEXT("WorldBuilder"));
+		if (bBestIsTerrain)
+		{
+			for (const FHitResult& Hit : Hits)
+			{
+				if (Hit.ImpactNormal.Z < 0.35f) continue;
+				if (Hit.ImpactPoint.Z > HeadZ) continue;
+				if (Hit.ImpactPoint.Z < FeetZNow - 250.f) continue;
+				if (!IsStructural(Hit)) continue;
+				if (Hit.ImpactPoint.Z > Best->ImpactPoint.Z + 2.f) continue;
+				if (BestStructural == nullptr || Hit.ImpactPoint.Z > BestStructural->ImpactPoint.Z)
+					BestStructural = &Hit;
+			}
+			if (BestStructural != nullptr)
+			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Floor] prefer slab under terrain terrainZ=%.0f slabZ=%.0f slab=%s/%s"),
+					Best->ImpactPoint.Z, BestStructural->ImpactPoint.Z,
+					BestStructural->GetActor() ? *BestStructural->GetActor()->GetName() : TEXT("null"),
+					BestStructural->GetComponent() ? *BestStructural->GetComponent()->GetName() : TEXT("null")));
+				Best = BestStructural;
+			}
+			else
+			{
+				TArray<FHitResult> Hits2;
+				FCollisionQueryParams P2(FName(TEXT("HuntixGroundTrace2")), false, this);
+				P2.AddIgnoredActor(Best->GetActor());
+				World->LineTraceMultiByChannel(Hits2, TraceStart, TraceEnd, ECC_WorldStatic, P2);
+				for (const FHitResult& Hit : Hits2)
+				{
+					if (Hit.ImpactNormal.Z < 0.35f) continue;
+					if (Hit.ImpactPoint.Z > HeadZ) continue;
+					if (Hit.ImpactPoint.Z < FeetZNow - 250.f) continue;
+					if (Hit.ImpactPoint.Z > FeetZNow + FMath::Max(0.f, MaxUp)) continue;
+					if (!IsStructural(Hit)) continue;
+					if (BestStructural == nullptr || Hit.ImpactPoint.Z > BestStructural->ImpactPoint.Z)
+						BestStructural = &Hit;
+				}
+				if (BestStructural != nullptr)
+				{
+					BestCopy = *BestStructural; // copia: Hits2 esce dallo scope
+					BestStructural = &BestCopy;
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] slab under terrain pass2 terrainZ=%.0f slabZ=%.0f slab=%s/%s"),
+						Best->ImpactPoint.Z, BestStructural->ImpactPoint.Z,
+						BestStructural->GetActor() ? *BestStructural->GetActor()->GetName() : TEXT("null"),
+						BestStructural->GetComponent() ? *BestStructural->GetComponent()->GetName() : TEXT("null")));
+					Best = BestStructural;
+				}
+			}
+		}
+	}
+	if (Best == nullptr)
+	{
+		// Diag throttled: spiega perche' nessun pavimento e' stato agganciato.
+		static double LastNoFloorLogS = -100.0;
+		const double NowS = FPlatformTime::Seconds();
+		if (NowS - LastNoFloorLogS > 2.0)
+		{
+			LastNoFloorLogS = NowS;
+			FString TopHits;
+			const int32 N = FMath::Min(Hits.Num(), 4);
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FHitResult& H = Hits[i];
+				TopHits += FString::Printf(TEXT("[%s/%s z=%.0f nz=%.2f st=%d]"),
+					H.GetActor() ? *H.GetActor()->GetName() : TEXT("null"),
+					H.GetComponent() ? *H.GetComponent()->GetName() : TEXT("null"),
+					H.ImpactPoint.Z, H.ImpactNormal.Z, H.bStartPenetrating ? 1 : 0);
+			}
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Floor] NOHIT hits=%d feetZ=%.0f maxZ=%.0f headZ=%.0f maxUp=%.0f loc=%.0f,%.0f,%.0f %s"),
+				Hits.Num(), FeetZNow, MaxZ, HeadZ, MaxUp, Loc.X, Loc.Y, Loc.Z, *TopHits));
+		}
+		return false;
+	}
+
+	OutFloorZ = static_cast<float>(Best->ImpactPoint.Z);
+	if (OutHitName != nullptr)
+	{
+		*OutHitName = FString::Printf(TEXT("%s/%s"),
+			Best->GetActor() != nullptr ? *Best->GetActor()->GetName() : TEXT("null"),
+			Best->GetComponent() != nullptr ? *Best->GetComponent()->GetName() : TEXT("null"));
+	}
+	return true;
+}
+
+void AHuntixCharacter::LogMovementAudit()
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	APlayerController* PC = GetWorld() != nullptr ? GetWorld()->GetFirstPlayerController() : nullptr;
+	APawn* OwnedPawn = PC != nullptr ? PC->GetPawn() : nullptr;
+	AController* C = GetController();
+
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Move] AUDIT pawn=%s controller=%s local=%d pc=%s pcPawn=%s possess=%d updComp=%s tick=%d mode=%d maxWalk=%.0f maxFly=%.0f maxAccel=%.0f runNoCtrl=%d"),
+		*GetNameSafe(this),
+		C != nullptr ? *C->GetName() : TEXT("null"),
+		IsLocallyControlled() ? 1 : 0,
+		PC != nullptr ? *PC->GetName() : TEXT("null"),
+		OwnedPawn != nullptr ? *OwnedPawn->GetName() : TEXT("null"),
+		(OwnedPawn == this) ? 1 : 0,
+		(Move != nullptr && Move->UpdatedComponent != nullptr) ? *Move->UpdatedComponent->GetName() : TEXT("null"),
+		(Move != nullptr && Move->PrimaryComponentTick.IsTickFunctionEnabled()) ? 1 : 0,
+		Move != nullptr ? (int32)Move->MovementMode : -1,
+		Move != nullptr ? Move->MaxWalkSpeed : -1.f,
+		Move != nullptr ? Move->MaxFlySpeed : -1.f,
+		Move != nullptr ? Move->MaxAcceleration : -1.f,
+		(Move != nullptr && Move->bRunPhysicsWithNoController) ? 1 : 0));
+}
+
+void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	PlayerInputComponent->BindAxis(
+		TEXT("MoveForward"), this, &AHuntixCharacter::MoveForward);
+	PlayerInputComponent->BindAxis(
+		TEXT("MoveRight"), this, &AHuntixCharacter::MoveRight);
+	PlayerInputComponent->BindAxis(
+		TEXT("Turn"), this, &AHuntixCharacter::Turn);
+	PlayerInputComponent->BindAxis(
+		TEXT("LookUp"), this, &AHuntixCharacter::LookUp);
+
+	// Interazione casa (desktop/test): E prendi/posa, F lancia, R ruota, G posa.
+	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AHuntixCharacter::Interact);
+	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AHuntixCharacter::ThrowHeld);
+	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AHuntixCharacter::RotateHeldStep);
+	PlayerInputComponent->BindKey(EKeys::G, IE_Pressed, this, &AHuntixCharacter::DropHeld);
+
+	// Tap/long-press su oggetto (mobile + mouse)
+	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AHuntixCharacter::OnTouchPressed);
+	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &AHuntixCharacter::OnTouchReleased);
+}
+
+void AHuntixCharacter::ToggleCameraMode()
+{
+	SetThirdPerson(!bThirdPerson);
+}
+
+void AHuntixCharacter::SetThirdPerson(bool bEnable)
+{
+	bThirdPerson = bEnable;
+	ApplyCameraMode();
+	FHuntixAndroidBridge::SendToAndroid(TEXT("CameraModeChanged"),
+		bThirdPerson ? TEXT("{\"mode\":\"third\"}") : TEXT("{\"mode\":\"first\"}"));
+}
+
+void AHuntixCharacter::ApplyCameraMode()
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (bThirdPerson)
+	{
+		bUseControllerRotationYaw = false;
+		if (Move)
+		{
+			Move->bOrientRotationToMovement = true;
+			Move->RotationRate = FRotator(0.f, 540.f, 0.f);
+		}
+		CameraBoom->TargetArmLength = ThirdPersonArmLength;
+		CameraBoom->SocketOffset = ThirdPersonSocketOffset;
+		CameraBoom->bDoCollisionTest = true;
+		CameraBoom->bEnableCameraLag = true;
+		CameraBoom->CameraLagSpeed = 10.f;
+		// Niente lag di rotazione: la camera deve restare solidale allo sguardo.
+		CameraBoom->bEnableCameraRotationLag = false;
+		// La prima persona lascia la camera a (0,0,64): senza reset in terza
+		// persona il punto di vista restava 64 cm sopra il socket e "sballava".
+		Camera->SetRelativeLocation(FVector::ZeroVector);
+		Camera->SetRelativeRotation(FRotator::ZeroRotator);
+	}
+	else
+	{
+		bUseControllerRotationYaw = true;
+		if (Move)
+		{
+			Move->bOrientRotationToMovement = false;
+		}
+		CameraBoom->TargetArmLength = 0.f;
+		CameraBoom->SocketOffset = FVector::ZeroVector;
+		CameraBoom->bEnableCameraLag = false;
+		CameraBoom->bEnableCameraRotationLag = false;
+		Camera->SetRelativeLocation(FirstPersonCameraOffset);
+		Camera->SetRelativeRotation(FRotator::ZeroRotator);
+	}
+	if (GetMesh())
+	{
+		GetMesh()->SetOwnerNoSee(!bThirdPerson);
+	}
+	CurrentAnimState = 255;
+}
+
+void AHuntixCharacter::LogMoveAxis(const TCHAR* AxisName, float Value, float& LastLoggedValue)
+{
+	const bool bNowZero = FMath::IsNearlyZero(Value, 0.01f);
+	const bool bWasZero = FMath::IsNearlyZero(LastLoggedValue, 0.01f);
+	if ((bNowZero != bWasZero) || FMath::Abs(Value - LastLoggedValue) >= 0.25f)
+	{
+		LastLoggedValue = Value;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Input] RICEVUTO %s=%.2f (asse Unreal, GameThread)"), AxisName, Value));
+	}
+}
+
+void AHuntixCharacter::MoveForward(float Value)
+{
+	const bool bWasZero = FMath::IsNearlyZero(LastMoveForward);
+	LastMoveForward = Value;
+	LogMoveAxis(TEXT("MoveForward"), Value, LastLoggedMoveForward);
+	if (FMath::IsNearlyZero(Value)) return;
+	const FRotator Yaw(0.f, Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw, 0.f);
+	const FVector Forward = FRotationMatrix(Yaw).GetUnitAxis(EAxis::X);
+	if (!bLoggedMoveInput || bWasZero)
+	{
+		bLoggedMoveInput = true;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Input] APPLY AddMovementInput MoveForward=%.2f dir=%.2f,%.2f,%.2f"),
+			Value, Forward.X, Forward.Y, Forward.Z));
+	}
+	AddMovementInput(Forward, Value);
+}
+
+void AHuntixCharacter::MoveRight(float Value)
+{
+	const bool bWasZero = FMath::IsNearlyZero(LastMoveRight);
+	LastMoveRight = Value;
+	LogMoveAxis(TEXT("MoveRight"), Value, LastLoggedMoveRight);
+	if (FMath::IsNearlyZero(Value)) return;
+	const FRotator Yaw(0.f, Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw, 0.f);
+	const FVector Right = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
+	if (!bLoggedMoveInput || bWasZero)
+	{
+		bLoggedMoveInput = true;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Input] APPLY AddMovementInput MoveRight=%.2f dir=%.2f,%.2f,%.2f"),
+			Value, Right.X, Right.Y, Right.Z));
+	}
+	AddMovementInput(Right, Value);
+}
+
+void AHuntixCharacter::Turn(float Value)
+{
+	AddControllerYawInput(Value * LookSensitivity);
+}
+
+void AHuntixCharacter::LookUp(float Value)
+{
+	AddControllerPitchInput(Value * LookSensitivity);
+}
+
+
+void AHuntixCharacter::UpdateThirdPersonAnim()
+{
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!MeshComp || !Move) return;
+
+	uint8 Desired = 0;
+	UAnimSequence* DesiredAnim = IdleAnim;
+	// In MOVE_Flying IsFalling() e' sempre false: usiamo il nostro stato verticale.
+	const bool bAirborne = !bGrounded;
+	const float Speed2D = GetVelocity().Size2D();
+
+	if (bAirborne && JumpAnim)
+	{
+		Desired = 3;
+		DesiredAnim = JumpAnim;
+	}
+	else if (Speed2D > 250.f && RunAnim)
+	{
+		Desired = 2;
+		DesiredAnim = RunAnim;
+	}
+	else if (Speed2D > 10.f && WalkAnim)
+	{
+		Desired = 1;
+		DesiredAnim = WalkAnim;
+	}
+	else
+	{
+		Desired = 0;
+		DesiredAnim = IdleAnim;
+	}
+
+	if (Desired == CurrentAnimState || !DesiredAnim) return;
+	CurrentAnimState = Desired;
+	MeshComp->PlayAnimation(DesiredAnim, true);
+}
+
+void AHuntixCharacter::UpdateInteractionFocus()
+{
+	InteractTraceCooldown -= GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f;
+	if (InteractTraceCooldown > 0.f) return;
+	InteractTraceCooldown = 0.1f;
+	if (HeldProp) { FocusedProp = nullptr; return; }
+	FocusedProp = TraceProp();
+}
+
+AHuntixPropActor* AHuntixCharacter::TraceProp() const
+{
+	if (!Camera) return nullptr;
+	UWorld* World = GetWorld();
+	if (!World) return nullptr;
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector End = Start + Camera->GetForwardVector() * 260.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(HuntixInteract), false, this);
+	if (HeldProp) Params.AddIgnoredActor(HeldProp);
+	FHitResult Hit;
+	const bool bHit = World->SweepSingleByChannel(
+		Hit, Start, End, FQuat::Identity, ECC_Visibility,
+		FCollisionShape::MakeSphere(28.f), Params);
+	if (!bHit) return nullptr;
+	AHuntixPropActor* Prop = Cast<AHuntixPropActor>(Hit.GetActor());
+	return (Prop && !Prop->bCollected) ? Prop : nullptr;
+}
+
+FString AHuntixCharacter::GetInteractPrompt() const
+{
+	if (HeldProp)
+	{
+		return FString::Printf(TEXT("[E] Posa  [F] Lancia  [R] Ruota  |  %s"), *HeldProp->DisplayName);
+	}
+	if (FocusedProp)
+	{
+		if (FocusedProp->Kind == EHuntixPropKind::Glass && FocusedProp->bBroken)
+		{
+			return FString::Printf(TEXT("[E] Ripara vetro (%d kit)  |  %s"), RepairKitCount, *FocusedProp->DisplayName);
+		}
+		return FString::Printf(TEXT("[E] %s  |  %s"), *FocusedProp->PromptVerb(), *FocusedProp->DisplayName);
+	}
+	return FString();
+}
+
+void AHuntixCharacter::NotifyPropState(const AHuntixPropActor* Prop, const TCHAR* Action) const
+{
+	if (!Prop) return;
+	const FVector P = Prop->GetActorLocation();
+	const FString Json = FString::Printf(
+		TEXT("{\"propId\":\"%s\",\"action\":\"%s\",\"name\":\"%s\",\"kind\":\"%d\",\"broken\":%s,\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"yaw\":%.1f}"),
+		*Prop->PropId, Action, *Prop->DisplayName, static_cast<int32>(Prop->Kind),
+		Prop->bBroken ? TEXT("true") : TEXT("false"),
+		P.X, P.Y, P.Z, Prop->GetActorRotation().Yaw);
+	FHuntixAndroidBridge::SendToAndroid(TEXT("HousePropState"), Json);
+}
+
+void AHuntixCharacter::HoldProp(AHuntixPropActor* Prop)
+{
+	if (!Prop || !Prop->IsCarryable()) return;
+	HeldProp = Prop;
+	FocusedProp = nullptr;
+	Prop->BeginCarry();
+	NotifyPropState(Prop, TEXT("pickup"));
+}
+
+void AHuntixCharacter::DropHeld()
+{
+	if (!HeldProp) return;
+	AHuntixPropActor* Prop = HeldProp;
+	HeldProp = nullptr;
+	Prop->EndCarry(false);
+	NotifyPropState(Prop, TEXT("drop"));
+}
+
+void AHuntixCharacter::ThrowHeld()
+{
+	if (!HeldProp) return;
+	AHuntixPropActor* Prop = HeldProp;
+	HeldProp = nullptr;
+	const FVector Dir = Camera ? Camera->GetForwardVector() : GetActorForwardVector();
+	Prop->Throw(Dir, 9000.f);
+	NotifyPropState(Prop, TEXT("throw"));
+}
+
+void AHuntixCharacter::RotateHeld(float Degrees)
+{
+	if (!HeldProp) return;
+	HeldProp->AddActorLocalRotation(FRotator(0.f, Degrees, 0.f));
+	NotifyPropState(HeldProp, TEXT("rotate"));
+}
+
+void AHuntixCharacter::Interact()
+{
+	// Se tengo un oggetto: posalo.
+	if (HeldProp)
+	{
+		DropHeld();
+		return;
+	}
+
+	AHuntixPropActor* Prop = FocusedProp ? FocusedProp.Get() : TraceProp();
+	if (!Prop) return;
+
+	// Vetro rotto: ripara (consuma kit, gestito anche lato Android).
+	if (Prop->Kind == EHuntixPropKind::Glass && Prop->bBroken)
+	{
+		if (RepairKitCount <= 0)
+		{
+			FHuntixAndroidBridge::SendToAndroid(TEXT("HouseRepairNeedKit"),
+				FString::Printf(TEXT("{\"propId\":\"%s\"}"), *Prop->PropId));
+			return;
+		}
+		RepairKitCount = FMath::Max(0, RepairKitCount - 1);
+		Prop->RepairGlass();
+		NotifyPropState(Prop, TEXT("repair"));
+		FHuntixAndroidBridge::SendToAndroid(TEXT("HouseRepairKitUsed"),
+			FString::Printf(TEXT("{\"propId\":\"%s\",\"remaining\":%d}"), *Prop->PropId, RepairKitCount));
+		return;
+	}
+
+	// Uovo collezionabile: raccogli (una volta) e manda evento uovo.
+	if (Prop->Kind == EHuntixPropKind::CollectibleEgg)
+	{
+		Prop->bCollected = true;
+		Prop->SetActorHiddenInGame(true);
+		Prop->SetActorEnableCollision(false);
+		const FVector L = Prop->GetActorLocation();
+		double Lat = 0.0, Lng = 0.0;
+		// coordinate casa (starter) come riferimento posizione
+		Lat = 41.45636; Lng = 15.53784;
+		const FString Json = FString::Printf(
+			TEXT("{\"eggId\":\"house_%s\",\"kind\":\"house\",\"rarityId\":\"rare\",\"fantasyName\":\"Uovo di Casa\",\"power\":3,\"xpReward\":30,\"gems\":5,\"tsMt\":%lld,\"lat\":\"%.8f\",\"lng\":\"%.8f\",\"place\":\"casa_starter:atrio\"}"),
+			*Prop->PropId,
+			(long long)FDateTime::UtcNow().ToUnixTimestamp() * 1000LL,
+			Lat, Lng);
+		FHuntixAndroidBridge::SendToAndroid(TEXT("EggCapturedInCity"), Json);
+		NotifyPropState(Prop, TEXT("collect"));
+		return;
+	}
+
+	// Oggetto generico/vetro integro: prendi.
+	HoldProp(Prop);
+}
+
+
+AHuntixPropActor* AHuntixCharacter::TracePropAtScreenPosition(const FVector2D& ScreenPos) const
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	UWorld* World = GetWorld();
+	if (!PC || !World) return nullptr;
+	FVector WorldOrigin, WorldDir;
+	if (!PC->DeprojectScreenPositionToWorld(ScreenPos.X, ScreenPos.Y, WorldOrigin, WorldDir))
+	{
+		return nullptr;
+	}
+	const FVector End = WorldOrigin + WorldDir * 800.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(HuntixTap), false, this);
+	if (HeldProp) Params.AddIgnoredActor(HeldProp);
+	FHitResult Hit;
+	const bool bHit = World->SweepSingleByChannel(
+		Hit, WorldOrigin, End, FQuat::Identity, ECC_Visibility,
+		FCollisionShape::MakeSphere(18.f), Params);
+	if (!bHit) return nullptr;
+	AHuntixPropActor* Prop = Cast<AHuntixPropActor>(Hit.GetActor());
+	return (Prop && !Prop->bCollected) ? Prop : nullptr;
+}
+
+void AHuntixCharacter::OnTouchPressed()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) return;
+	float X = 0.f, Y = 0.f;
+	if (!PC->GetMousePosition(X, Y)) return;
+	TouchDownScreenPos = FVector2D(X, Y);
+	TouchDownTime = FPlatformTime::Seconds();
+	bTouchDown = true;
+	bLongPressGrabbed = false;
+
+	// Se sto gia' tenendo un oggetto, il tap/release gestira' posa (no grab nuovo).
+	if (HeldProp)
+	{
+		TouchDownProp = nullptr;
+		return;
+	}
+
+	AHuntixPropActor* Hit = TracePropAtScreenPosition(TouchDownScreenPos);
+	TouchDownProp = Hit;
+	if (Hit)
+	{
+		FocusedProp = Hit; // feedback prompt immediato
+	}
+}
+
+void AHuntixCharacter::HandleTouchHold()
+{
+	if (!bTouchDown || bLongPressGrabbed) return;
+	if (HeldProp) return;
+	AHuntixPropActor* Prop = TouchDownProp.Get();
+	if (!Prop || Prop->bCollected) return;
+
+	const double Elapsed = FPlatformTime::Seconds() - TouchDownTime;
+	if (Elapsed < 0.5) return;
+
+	// Verifica che il dito non si sia spostato troppo (non e' drag camera).
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) return;
+	float X = 0.f, Y = 0.f;
+	if (!PC->GetMousePosition(X, Y)) return;
+	const float Dist = FVector2D::Distance(FVector2D(X, Y), TouchDownScreenPos);
+	if (Dist > 35.f) return;
+
+	// Long-press su oggetto: prendi subito (grab diretto).
+	bLongPressGrabbed = true;
+	HoldProp(Prop);
+}
+
+void AHuntixCharacter::OnTouchReleased()
+{
+	if (!bTouchDown) return;
+	bTouchDown = false;
+
+	// Se il long-press ha gia' agganciato l'oggetto, il rilascio NON lo posa:
+	// resta in mano (modalita' spostamento) finche' l'utente fa tap su vuoto/azione posa.
+	if (bLongPressGrabbed)
+	{
+		bLongPressGrabbed = false;
+		TouchDownProp = nullptr;
+		return;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) return;
+	float X = 0.f, Y = 0.f;
+	if (!PC->GetMousePosition(X, Y)) return;
+	const FVector2D UpPos(X, Y);
+	const float Dist = FVector2D::Distance(UpPos, TouchDownScreenPos);
+	const double Elapsed = FPlatformTime::Seconds() - TouchDownTime;
+
+	// Movimento ampio = drag camera/joystick, non tap.
+	if (Dist > 35.f || Elapsed >= 0.5) { TouchDownProp = nullptr; return; }
+
+	// Tap breve.
+	if (HeldProp)
+	{
+		// Tap breve mentre tieni un oggetto: se tocchi un punto vuoto, posa.
+		AHuntixPropActor* Hit = TracePropAtScreenPosition(UpPos);
+		if (!Hit)
+		{
+			DropHeld();
+		}
+		// Se tocchi un altro prop mentre ne tieni uno, ignora (evita pasticci).
+		TouchDownProp = nullptr;
+		return;
+	}
+
+	AHuntixPropActor* Prop = TracePropAtScreenPosition(UpPos);
+	if (!Prop)
+	{
+		TouchDownProp = nullptr;
+		return;
+	}
+
+	// Tap su oggetto: azione contestuale primaria (fluida, no menu obbligatorio).
+	FocusedProp = Prop;
+	if (Prop->Kind == EHuntixPropKind::Glass && Prop->bBroken)
+	{
+		// Ripara direttamente
+		if (RepairKitCount <= 0)
+		{
+			FHuntixAndroidBridge::SendToAndroid(TEXT("HouseRepairNeedKit"),
+				FString::Printf(TEXT("{\"propId\":\"%s\"}"), *Prop->PropId));
+		}
+		else
+		{
+			RepairKitCount = FMath::Max(0, RepairKitCount - 1);
+			Prop->RepairGlass();
+			NotifyPropState(Prop, TEXT("repair"));
+			FHuntixAndroidBridge::SendToAndroid(TEXT("HouseRepairKitUsed"),
+				FString::Printf(TEXT("{\"propId\":\"%s\",\"remaining\":%d}"), *Prop->PropId, RepairKitCount));
+		}
+		TouchDownProp = nullptr;
+		return;
+	}
+	if (Prop->Kind == EHuntixPropKind::CollectibleEgg)
+	{
+		Prop->bCollected = true;
+		Prop->SetActorHiddenInGame(true);
+		Prop->SetActorEnableCollision(false);
+		const double Lat = 41.45636;
+		const double Lng = 15.53784;
+		const FString Json = FString::Printf(
+			TEXT("{\"eggId\":\"house_%s\",\"kind\":\"house\",\"rarityId\":\"rare\",\"fantasyName\":\"Uovo di Casa\",\"power\":3,\"xpReward\":30,\"gems\":5,\"tsMt\":%lld,\"lat\":\"%.8f\",\"lng\":\"%.8f\",\"place\":\"casa_starter:atrio\"}"),
+			*Prop->PropId,
+			(long long)FDateTime::UtcNow().ToUnixTimestamp() * 1000LL,
+			Lat, Lng);
+		FHuntixAndroidBridge::SendToAndroid(TEXT("EggCapturedInCity"), Json);
+		NotifyPropState(Prop, TEXT("collect"));
+		TouchDownProp = nullptr;
+		return;
+	}
+
+	// Generico: tap = prendi subito (fluido). Per menu/alternative usare AZIONI.
+	HoldProp(Prop);
+	TouchDownProp = nullptr;
+}

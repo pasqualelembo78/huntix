@@ -1,0 +1,439 @@
+#include "HuntixGameMode.h"
+
+#include "Huntix.h"
+#include "HuntixAndroidBridge.h"
+#include "HuntixCharacter.h"
+#include "HuntixEggActor.h"
+#include "HuntixEggSubsystem.h"
+#include "HuntixGeo.h"
+#include "HuntixLandmarkBuilding.h"
+#include "HuntixPlayerController.h"
+#include "HuntixHUDWidget.h"
+#include "HuntixSkyDome.h"
+#include "HuntixTileSubsystem.h"
+#include "HuntixWorldBuilder.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/SkyLight.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/InputSettings.h"
+#include "GameFramework/PlayerStart.h"
+#include "Widgets/SWidget.h"
+
+AHuntixGameMode::AHuntixGameMode()
+{
+	DefaultPawnClass = AHuntixCharacter::StaticClass();
+	// PlayerController con joystick virtuale strumentato (log tocco/assi).
+	PlayerControllerClass = AHuntixPlayerController::StaticClass();
+}
+
+void AHuntixGameMode::InitGame(const FString& MapName, const FString& Options,
+	FString& ErrorMessage)
+{
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[GameMode] InitGame map=%s options=%s"), *MapName, *Options));
+	Super::InitGame(MapName, Options, ErrorMessage);
+}
+
+void AHuntixGameMode::BeginPlay()
+{
+	FHuntixAndroidBridge::Diag(TEXT("[GameMode] BeginPlay entered (prima di Super)"));
+	Super::BeginPlay();
+
+	FHuntixAndroidBridge::Diag(TEXT("[GameMode] BeginPlay start"));
+
+	// Sole e skylight: sul renderer mobile i componenti stationary/statici
+	// non ricaptano l'ambiente e con il cielo nativo disattivato la scena
+	// restava al buio. Li rendiamo mobili e luminosi a runtime.
+	SetupSceneLighting();
+
+	auto SetupPC = [this](APlayerController* PC, const TCHAR* Tag)
+	{
+		if (PC == nullptr) return;
+		APawn* P = PC->GetPawn();
+		PC->bShowMouseCursor = false;
+		PC->SetInputMode(FInputModeGameOnly());
+		// Crea (se non esiste) la touch interface standard e SOLO dopo la rende
+		// visibile: SetVirtualJoystickVisibility e' un no-op se il joystick non e' valido.
+		PC->CreateTouchInterface();
+		PC->SetVirtualJoystickVisibility(true);
+
+		const UInputSettings* InputSettings = GetDefault<UInputSettings>();
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[GameMode] %s PC ok pawn=%s class=%s touchAsset=%s"),
+			Tag,
+			P ? TEXT("yes") : TEXT("no"),
+			P ? *P->GetClass()->GetName() : TEXT("none"),
+			InputSettings ? *InputSettings->DefaultTouchInterface.ToString() : TEXT("none")));
+
+		UHuntixHUDWidget* HUD = CreateWidget<UHuntixHUDWidget>(PC, UHuntixHUDWidget::StaticClass());
+		if (HUD)
+		{
+			HUD->AddToViewport(10);
+
+			// In UE5 AddToViewport avvolge il widget in un SConstraintCanvas a
+			// schermo intero e hit-testabile. Quell'host sta sopra il joystick
+			// virtuale (ZOrder 20 contro 0) e intercetta TUTTI i tocchi: il
+			// joystick non riceve mai OnTouchStarted e gli assi restano a 0.
+			// Rendiamo invisibile al tocco solo l'host, non i figli: i pulsanti
+			// dell'HUD continuano a funzionare, l'area vuota passa al joystick.
+			if (TSharedPtr<SWidget> Cached = HUD->GetCachedWidget())
+			{
+				if (TSharedPtr<SWidget> Host = Cached->GetParentWidget())
+				{
+					const EVisibility OldVisibility = Host->GetVisibility();
+					Host->SetVisibility(EVisibility::SelfHitTestInvisible);
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[HUD] host viewport=%s vis=%s -> %s (touch pass-through verso il joystick)"),
+						*Host->GetTypeAsString(), *OldVisibility.ToString(),
+						*Host->GetVisibility().ToString()));
+				}
+				else
+				{
+					FHuntixAndroidBridge::Diag(TEXT("[HUD] ERRORE host viewport assente: joystick a rischio"));
+				}
+			}
+			else
+			{
+				FHuntixAndroidBridge::Diag(TEXT("[HUD] ERRORE widget HUD non creato: joystick a rischio"));
+			}
+			FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[GameMode] %s HUD Unreal creato"), Tag));
+		}
+	};
+
+	// HUD Unreal: hamburger, azioni, toggle 1a/3a persona
+	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		SetupPC(PC, TEXT("initial"));
+	}
+	else
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[GameMode] PlayerController assente, HUD deferred"));
+		FTimerHandle HUDTimer;
+		GetWorldTimerManager().SetTimer(HUDTimer, [this, SetupPC]()
+		{
+			if (UWorld* W = GetWorld())
+			{
+				if (APlayerController* PC2 = W->GetFirstPlayerController())
+				{
+					SetupPC(PC2, TEXT("deferred"));
+				}
+			}
+		}, 0.5f, false);
+	}
+
+	// Cielo mobile: sfera IsSky con nodi SkyAtmosphere che segue la camera.
+	if (UWorld* World = GetWorld())
+	{
+		FActorSpawnParameters SkyParams;
+		SkyParams.SpawnCollisionHandlingOverride =
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		World->SpawnActor<AHuntixSkyDome>(
+			AHuntixSkyDome::StaticClass(),
+			FVector::ZeroVector, FRotator::ZeroRotator, SkyParams);
+	}
+
+	// Costruisce la geometria OSM dei chunk attorno allo stadio.
+	if (UWorld* World = GetWorld())
+	{
+		World->SpawnActor<AHuntixWorldBuilder>(
+			AHuntixWorldBuilder::StaticClass(),
+			FVector::ZeroVector, FRotator::ZeroRotator);
+	}
+
+	UGameInstance* GameInstance = GetGameInstance();
+	UHuntixEggSubsystem* Eggs = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Eggs == nullptr && Tiles == nullptr)
+	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[GameMode] nessun subsystem (Eggs/Tiles); esco da BeginPlay"));
+		return;
+	}
+
+	// Default Foggia; gli eventi Android in coda (spawn reale, cache, mode)
+	// hanno priorita' e vengono applicati prima del primo LoadArea.
+	if (Eggs != nullptr) Eggs->SetGeoOrigin(OriginLat, OriginLng);
+	if (Tiles != nullptr)
+	{
+		Tiles->SetGeoOrigin(OriginLat, OriginLng);
+		Tiles->OnTilesLoaded.AddUObject(
+			this, &AHuntixGameMode::HandleTilesReady);
+	}
+
+	const bool bAndroidLoadedArea = FHuntixAndroidBridge::FlushPending();
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[GameMode] FlushPending: bAndroidLoadedArea=%d refLat=%.6f refLng=%.6f"),
+		bAndroidLoadedArea ? 1 : 0,
+		Tiles != nullptr ? Tiles->GetRefLat() : 0.0,
+		Tiles != nullptr ? Tiles->GetRefLng() : 0.0));
+	if (Eggs != nullptr) Eggs->RegisterStadiumEggs();
+
+	// Prima area OSM: 3x3 tile cache-first, con uova POI posizionali.
+	if (Tiles != nullptr && !bAndroidLoadedArea)
+	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[GameMode] Nessun PlayerPosition/LoadArea da Android: carico area default (3x3)"));
+		Tiles->LoadArea(Tiles->GetRefLat(), Tiles->GetRefLng(), 1);
+	}
+	else if (Tiles != nullptr && bAndroidLoadedArea)
+	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[GameMode] LoadArea avviato da eventi Android (PlayerPosition)."));
+	}
+}
+
+void AHuntixGameMode::SetupSceneLighting()
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr) return;
+
+	// Sole direzionale: mobile, caldo, senza atmosfera nativa (il renderer
+	// mobile non la disegna e il flag spegneva il contributo del sole).
+	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+	{
+		ADirectionalLight* Sun = *It;
+		if (Sun == nullptr) continue;
+		Sun->SetMobility(EComponentMobility::Movable);
+		Sun->SetActorRotation(FRotator(-48.f, 35.f, 0.f));
+		if (UDirectionalLightComponent* Comp = Cast<UDirectionalLightComponent>(
+			Sun->GetLightComponent()))
+		{
+			Comp->SetMobility(EComponentMobility::Movable);
+			Comp->SetIntensity(6.0f);
+			Comp->SetLightColor(FLinearColor(1.0f, 0.96f, 0.88f));
+			Comp->bAtmosphereSunLight = false;
+			Comp->SetCastShadows(true);
+			Comp->MarkRenderStateDirty();
+		}
+	}
+
+	// Skylight: mobile e ricaptata, cosi' ambient/cielo illuminano davvero.
+	for (TActorIterator<ASkyLight> It(World); It; ++It)
+	{
+		ASkyLight* Sky = *It;
+		if (Sky == nullptr) continue;
+		if (USkyLightComponent* Comp = Sky->GetLightComponent())
+		{
+			Comp->SetMobility(EComponentMobility::Movable);
+			Comp->SetIntensity(1.6f);
+			Comp->bLowerHemisphereIsBlack = false;
+			Comp->SetLightColor(FLinearColor(0.85f, 0.90f, 1.0f));
+			Comp->SourceType = ESkyLightSourceType::SLS_CapturedScene;
+			Comp->bRealTimeCapture = true;
+			Comp->MarkRenderStateDirty();
+			Comp->RecaptureSky();
+		}
+	}
+
+	UE_LOG(LogHuntix, Log, TEXT("[GameMode] Luci scena configurate (sole + skylight mobili)."));
+}
+
+void AHuntixGameMode::HandleTilesReady()
+{
+	FHuntixAndroidBridge::Diag(TEXT("[GameMode] HandleTilesReady"));
+	AlignPlayerToTerrain();
+	SpawnStadiumEggs();
+	SpawnLandmarkBuilding();
+
+	// Il world builder puo' finire dopo: riallinea quando il terreno ha collisione.
+	if (UWorld* World = GetWorld())
+	{
+		FTimerHandle Tmp;
+		World->GetTimerManager().SetTimer(Tmp, [this]()
+		{
+			FHuntixAndroidBridge::Diag(TEXT("[GameMode] AlignPlayerToTerrain deferred"));
+			AlignPlayerToTerrain();
+		}, 1.5f, false);
+	}
+}
+
+void AHuntixGameMode::AlignPlayerToTerrain()
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr) return;
+
+	UGameInstance* GameInstance = GetGameInstance();
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Tiles == nullptr) return;
+
+	const double OriginZ = Tiles->GetElevationAt(
+		Tiles->GetRefLat(), Tiles->GetRefLng()) * 100.0 + 100.0;
+	for (TActorIterator<APlayerStart> It(World); It; ++It)
+	{
+		FVector Location = It->GetActorLocation();
+		Location.Z = OriginZ;
+		It->SetActorLocation(Location);
+	}
+
+	APlayerController* Controller = World->GetFirstPlayerController();
+	APawn* Pawn = Controller != nullptr ? Controller->GetPawn() : nullptr;
+	if (Pawn == nullptr)
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[GameMode] AlignPlayerToTerrain: pawn NULL originZ=%.0f ref=%.6f,%.6f"),
+			OriginZ, Tiles->GetRefLat(), Tiles->GetRefLng()));
+		return;
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[GameMode] AlignPlayerToTerrain: pawn ok originZ=%.0f pawnZ=%.0f ref=%.6f,%.6f"),
+		OriginZ, Pawn->GetActorLocation().Z, Tiles->GetRefLat(), Tiles->GetRefLng()));
+
+	FVector Location = Pawn->GetActorLocation();
+	double Lat = Tiles->GetRefLat();
+	double Lng = Tiles->GetRefLng();
+	HuntixGeo::ToGeo(Location / 100.0,
+		Tiles->GetRefLat(), Tiles->GetRefLng(), Lat, Lng);
+	const double GroundZ = Tiles->GetElevationAt(Lat, Lng) * 100.0;
+	const double TargetZ = GroundZ + 120.0;
+	if (FMath::Abs(Location.Z - TargetZ) > 50.0 || Location.Z < GroundZ + 80.0)
+	{
+		Location.Z = TargetZ;
+		Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+		UE_LOG(LogHuntix, Log, TEXT("[GameMode] Pawn allineato al terreno: Z=%.0f groundZ=%.0f"), Location.Z, GroundZ);
+	}
+}
+
+void AHuntixGameMode::SpawnStadiumEggs()
+{
+	if (bStadiumEggsSpawned) return;
+
+	UWorld* World = GetWorld();
+	if (World == nullptr) return;
+
+	UGameInstance* GameInstance = GetGameInstance();
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	UHuntixEggSubsystem* Eggs = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixEggSubsystem>() : nullptr;
+	const double GroundZ = Tiles != nullptr
+		? Tiles->GetElevationAt(OriginLat, OriginLng) * 100.0 + 100.0
+		: 100.0;
+
+	// Riflesso visivo delle tre uova posizionali nello stadio di calcio.
+	struct FVisualEgg
+	{
+		const TCHAR* Id;
+		const TCHAR* Label;
+		const TCHAR* Place;
+		float X;
+		float Y;
+		EHuntixRarity Rarity;
+	};
+	const FVisualEgg Visuals[] = {
+		{ TEXT("stadio-ingresso"), TEXT("Uovo all'ingresso dello stadio"),
+		  TEXT("stadio→ingresso"), 44.f, 62.f, EHuntixRarity::Uncommon },
+		{ TEXT("stadio-tribuna"), TEXT("Uovo in tribuna ovest"),
+		  TEXT("stadio→tribuna ovest"), -36.6f, 0.f, EHuntixRarity::Rare },
+		{ TEXT("stadio-centro-campo"), TEXT("Uovo del centro campo"),
+		  TEXT("stadio→centro campo"), 0.f, 0.f, EHuntixRarity::Epic }
+	};
+
+	for (const FVisualEgg& Visual : Visuals)
+	{
+		// Snapshot Android: le uova gia' raccolte non tornano in scena.
+		if (Eggs != nullptr && Eggs->IsEggCollected(Visual.Id)) continue;
+
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride =
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AHuntixEggActor* Actor = World->SpawnActor<AHuntixEggActor>(
+			AHuntixEggActor::StaticClass(),
+			FVector(Visual.X * 100.f, Visual.Y * 100.f, GroundZ),
+			FRotator::ZeroRotator, Params);
+		if (Actor != nullptr)
+		{
+			Actor->Configure(Visual.Id, Visual.Label, Visual.Place, Visual.Rarity);
+		}
+	}
+
+	bStadiumEggsSpawned = true;
+	UE_LOG(LogHuntix, Log,
+		TEXT("Stadio Unreal pronto: 3 uova sulla quota DEM (%.1f m) e bridge Android."),
+		GroundZ / 100.0);
+}
+
+void AHuntixGameMode::SpawnLandmarkBuilding()
+{
+	if (!bSpawnLandmarkBuilding || bLandmarkSpawned) return;
+
+	UWorld* World = GetWorld();
+	if (World == nullptr) return;
+
+	UGameInstance* GameInstance = GetGameInstance();
+	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+
+	const double RefLat = Tiles != nullptr ? Tiles->GetRefLat() : LandmarkLat;
+	const double RefLng = Tiles != nullptr ? Tiles->GetRefLng() : LandmarkLng;
+
+	// Il landmark e' un contenuto demo di Foggia: spawn e teleport hanno senso
+	// solo se il giocatore parte in zona. Per le altre citta' il mondo resta
+	// quello scelto (senza edifici di Via Silvio Pellico a 800 km di distanza).
+	if (Tiles != nullptr)
+	{
+		const double DLat = (RefLat - LandmarkLat) * 111320.0;
+		const double DLng = (RefLng - LandmarkLng) *
+			111320.0 * FMath::Cos(FMath::DegreesToRadians(RefLat));
+		const double DistanceM = FMath::Sqrt(DLat * DLat + DLng * DLng);
+		if (DistanceM > 3000.0)
+		{
+			UE_LOG(LogHuntix, Log,
+				TEXT("Landmark Foggia saltato: spawn a %.0f m dall'edificio."),
+				DistanceM);
+			bSpawnLandmarkBuilding = false;
+			return;
+		}
+		if (DistanceM > 1200.0)
+		{
+			// Troppo lontano per il teleport davanti alla porta: l'edificio
+			// resta visitabile camminando, ma non si sposta il pedone.
+			bTeleportToLandmark = false;
+		}
+	}
+	const double GroundZ = Tiles != nullptr
+		? Tiles->GetElevationAt(LandmarkLat, LandmarkLng) * 100.0
+		: 0.0;
+
+	const FVector Location = HuntixGeo::ToLocalUE(
+		LandmarkLat, LandmarkLng, RefLat, RefLng, GroundZ);
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride =
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AHuntixLandmarkBuilding* Building = World->SpawnActor<AHuntixLandmarkBuilding>(
+		AHuntixLandmarkBuilding::StaticClass(),
+		Location, FRotator::ZeroRotator, Params);
+	if (Building == nullptr)
+	{
+		UE_LOG(LogHuntix, Warning,
+			TEXT("Spawn edificio entrabile fallito a (%.5f, %.5f)."),
+			LandmarkLat, LandmarkLng);
+		return;
+	}
+
+	bLandmarkSpawned = true;
+	UE_LOG(LogHuntix, Log,
+		TEXT("Edificio entrabile in Via Silvio Pellico (Foggia): (%.5f, %.5f) -> (%.0f, %.0f, %.0f) cm."),
+		LandmarkLat, LandmarkLng, Location.X, Location.Y, Location.Z);
+
+	// Mette il pedone davanti alla porta (lato sud), rivolto verso l'edificio.
+	APlayerController* Controller = World->GetFirstPlayerController();
+	APawn* Pawn = Controller != nullptr ? Controller->GetPawn() : nullptr;
+	if (Pawn != nullptr && bTeleportToLandmark)
+	{
+		const FVector Spot = Location + FVector(0.f, -800.f, 150.f);
+		Pawn->TeleportTo(Spot, FRotator(0.f, 90.f, 0.f), false, true);
+		Controller->SetControlRotation(FRotator(-5.f, 90.f, 0.f));
+		UE_LOG(LogHuntix, Log,
+			TEXT("Pedone posizionato davanti all'ingresso a (%.0f, %.0f, %.0f)."),
+			Spot.X, Spot.Y, Spot.Z);
+	}
+}

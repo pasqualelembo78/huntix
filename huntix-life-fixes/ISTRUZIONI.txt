@@ -1,0 +1,6 @@
+Per applicare il commit al repository:
+1. Estrai questo archivio.
+2. Nella root del repository esegui:
+   git am /percorso/estratto/patch/0001-fix-life-authentication-and-gameplay-sync.patch
+
+La cartella files/ contiene anche i file modificati, per consultazione.
