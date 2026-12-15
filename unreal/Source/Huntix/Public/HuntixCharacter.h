@@ -308,6 +308,7 @@ private:
 	float LastCtrlYaw = 0.f;
 	float LastCtrlPitch = 0.f;
 	bool bLookInputThisFrame = false;
+	bool bMoveTurnAppliedThisFrame = false;
 	bool bCameraDiagPrimed = false;
 	double CameraDesyncLogTime = 0.0;
 	// Sorgente di verita' per Z: PhysFlying azzera/attenua Velocity.Z con la
@@ -318,6 +319,9 @@ private:
 	float MoveTraceCooldown = 0.f;
 	float LastMoveForward = 0.f;
 	float LastMoveRight = 0.f;
+	float MoveInputYaw = 0.f;
+	bool bMoveInputActive = false;
+	bool bManualLookOverride = false;
 	float LastLoggedMoveForward = 0.f;
 	float LastLoggedMoveRight = 0.f;
 
