@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.intelligame.huntix.AppLog
 import com.intelligame.huntix.UiKit
 import com.intelligame.huntix.reallife.BuildingDefs
 import com.intelligame.huntix.reallife.BuildingType
@@ -381,19 +382,19 @@ class BuildingInteriorActivity : AppCompatActivity() {
             val avatar = char?.avatar ?: "\uD83D\uDC64"
             updateChatHeader("\uD83D\uDC4B  $avatar $name")
         }
+    }
 
-        private fun loadPendingOrders() {
-            lifecycleScope.launch {
-                val orders = withContext(Dispatchers.IO) {
-                    RealLifeClient.getOrders(this@BuildingInteriorActivity, venueId)
+    private fun loadPendingOrders() {
+        lifecycleScope.launch {
+            val orders = withContext(Dispatchers.IO) {
+                RealLifeClient.getOrders(this@BuildingInteriorActivity, venueId)
+            }
+            orders.onSuccess { pending ->
+                pending.forEach { order ->
+                    showOrderNotification(order.id, order.items, order.remainingSeconds)
                 }
-                orders.onSuccess { pending ->
-                    pending.forEach { order ->
-                        showOrderNotification(order.id, order.items, order.remainingSeconds)
-                    }
-                }.onFailure {
-                    AppLog.w("Life", "Ordini pendenti non disponibili: ${it.message}")
-                }
+            }.onFailure {
+                AppLog.w("Life", "Ordini pendenti non disponibili: ${it.message}")
             }
         }
     }
