@@ -317,6 +317,11 @@ private:
 	float GroundLogCooldown = 5.f;
 	float MoveDiagCooldown = 2.f;
 	float MoveTraceCooldown = 0.f;
+	bool bPrevGrounded = false;
+	FString PrevFloorHit;
+	FVector LastTracePos = FVector::ZeroVector;
+	float LastTraceTime = -1.f;
+	bool bHasLastTracePos = false;
 	float LastMoveForward = 0.f;
 	float LastMoveRight = 0.f;
 	float MoveInputYaw = 0.f;

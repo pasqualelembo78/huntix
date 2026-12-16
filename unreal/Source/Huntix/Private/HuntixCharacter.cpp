@@ -11,6 +11,7 @@
 #include "HuntixTileSubsystem.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/AnimEnums.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -152,6 +153,20 @@ void AHuntixCharacter::BeginPlay()
 		{
 			GetMesh()->PlayAnimation(IdleAnim, true);
 			CurrentAnimState = 0;
+		}
+		// Le clip Mixamo (Walk/Run/Idle/Jump) contengono traslazione root: la locomozione
+		// e' guidata da codice (AddMovementInput + snap Z manuale), quindi il root motion
+		// va ignorato o il loop/cambio clip produce scatti/ritorni indietro del personaggio.
+		if (UAnimSingleNodeInstance* Single = GetMesh()->GetSingleNodeInstance())
+		{
+			Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Character] anim rootMotionMode=IgnoreRootMotion(%d) singleNode=1"),
+				static_cast<int32>(ERootMotionMode::IgnoreRootMotion)));
+		}
+		else
+		{
+			FHuntixAndroidBridge::Diag(TEXT("[Character] anim rootMotionMode=NO_SINGLE_NODE"));
 		}
 	}
 	// Posiziona il pedone sulla quota terreno nota (se disponibile).
@@ -313,12 +328,34 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 		{
 			// Il boom usa il control rotation: sincronizzalo con il corpo per
 			// impedire che il movimento del pawn lo trascini fuori asse.
-			NewControlRotation.Yaw = BodyRotation.Yaw;
-			if (AController* CurrentController = GetController())
+			// MAI forzare uno snap: se il corpo sta ancora raggiungendo la
+			// direzione di input (camera guardava altrove quando e' partito il
+			// movimento) riallineare il control yaw al body farebbe "tornare
+			// indietro" la visuale. Si sincronizza solo quando gia' allineati;
+			// in decelerazione (niente input) si riavvicina dolcemente.
+			const float BodyToCtrl = FMath::Abs(FMath::FindDeltaAngleDegrees(
+				BodyRotation.Yaw, NewControlRotation.Yaw));
+			if (BodyToCtrl < 5.f)
 			{
-				CurrentController->SetControlRotation(NewControlRotation);
+				NewControlRotation.Yaw = BodyRotation.Yaw;
+				if (AController* CurrentController = GetController())
+				{
+					CurrentController->SetControlRotation(NewControlRotation);
+				}
+				bMoveTurnAppliedThisFrame = true;
 			}
-			bMoveTurnAppliedThisFrame = true;
+			else if (!bMoveInputActive)
+			{
+				NewControlRotation.Yaw = FMath::FixedTurn(
+					NewControlRotation.Yaw, BodyRotation.Yaw,
+					240.f * FMath::Max(0.f, DeltaTime));
+				if (AController* CurrentController = GetController())
+				{
+					CurrentController->SetControlRotation(NewControlRotation);
+				}
+				bMoveTurnAppliedThisFrame = true;
+			}
+			// else: input attivo ma corpo non ancora allineato -> non toccare il control yaw.
 		}
 		return;
 	}
@@ -522,7 +559,9 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			FVector ActorForward = GetActorForwardVector();
 			ActorForward.Z = 0.f;
 			ActorForward.Normalize();
-			FVector MeshForward = GetMesh() ? GetMesh()->GetForwardVector() : ActorForward;
+			// Forward visivo: la mesh e' ruotata di -90° (convenzione mannequin, riga 94),
+			// quindi il "davanti" visivo e' l'asse +Y del componente (RightVector), non +X.
+			FVector MeshForward = GetMesh() ? GetMesh()->GetRightVector() : ActorForward;
 			MeshForward.Z = 0.f;
 			MeshForward.Normalize();
 			const float MoveDotActor = FVector::DotProduct(VelocityDirection, ActorForward);
@@ -531,23 +570,39 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				: GetActorRotation().Yaw;
 			const float AnimPosition = GetMesh() ? GetMesh()->GetPosition() : 0.f;
 			const float Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+			const FVector Pos = GetActorLocation();
+			const FVector PosDelta = bHasLastTracePos ? (Pos - LastTracePos) : FVector::ZeroVector;
+			const float Dt = (bHasLastTracePos && LastTraceTime > 0.f) ? (Time - LastTraceTime) : 0.f;
+			const FVector ExpectedDelta = Velocity * Dt;
+			const float Drift = FVector(PosDelta.X - ExpectedDelta.X, PosDelta.Y - ExpectedDelta.Y, 0.f).Size();
+			const bool bRootMotion = GetMesh() ? GetMesh()->IsPlayingRootMotion() : false;
 			FHuntixAndroidBridge::Diag(FString::Printf(
-				TEXT("[MoveTrace] t=%.2f input=(fwd=%.2f,right=%.2f) inputYaw=%.1f "
-					"vel=(%.1f,%.1f) speed=%.1f velYaw=%.1f actorYaw=%.1f ctrlYaw=%.1f "
-					"inputVelDelta=%.1f velActorDelta=%.1f moveDotActor=%.2f "
-					"moveDotMesh=%.2f meshYaw=%.1f anim=%u animPos=%.2f"),
+				TEXT("[MoveTrace] t=%.2f in=(fwd=%.2f,right=%.2f) inYaw=%.1f "
+					"vel=(%.1f,%.1f,%.1f) spd=%.1f velYaw=%.1f actorYaw=%.1f ctrlYaw=%.1f "
+					"inVelD=%.1f velActD=%.1f dotAct=%.2f dotMesh=%.2f meshYaw=%.1f "
+					"anim=%u animPos=%.2f rootMotion=%d pos=(%.0f,%.0f,%.0f) dPos=(%.1f,%.1f) drift=%.1f"),
 				Time, LastMoveForward, LastMoveRight, InputYaw,
-				Velocity.X, Velocity.Y, Speed2D, VelocityYaw,
+				Velocity.X, Velocity.Y, Velocity.Z, Speed2D, VelocityYaw,
 				GetActorRotation().Yaw, ControlRotation.Yaw,
 				FMath::FindDeltaAngleDegrees(InputYaw, VelocityYaw),
 				FMath::FindDeltaAngleDegrees(VelocityYaw, GetActorRotation().Yaw),
 				MoveDotActor, MoveDotMesh, MeshYaw,
-				static_cast<uint32>(CurrentAnimState), AnimPosition));
+				static_cast<uint32>(CurrentAnimState), AnimPosition,
+				bRootMotion ? 1 : 0,
+				Pos.X, Pos.Y, Pos.Z, PosDelta.X, PosDelta.Y, Drift));
+			LastTracePos = Pos;
+			LastTraceTime = Time;
+			bHasLastTracePos = true;
 		}
 		else
 		{
 			MoveTraceCooldown = 0.f;
+			bHasLastTracePos = false;
 		}
+	}
+	else if (!bThirdPerson)
+	{
+		bHasLastTracePos = false;
 	}
 
 	// Diagnostica periodica: input -> acceleration -> velocity -> posizione.
@@ -573,14 +628,16 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				DiagDemZ = static_cast<float>(T2->GetElevationAt(La,Lo) * 100.0);
 			}
 		}
+		const bool bDiagRM = GetMesh() ? GetMesh()->IsPlayingRootMotion() : false;
 		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[Character] pos=%.0f,%.0f,%.0f speed2D=%.0f vel=%.0f,%.0f,%.0f mode=%d grounded=%d phys=%d floorZ=%.0f demZ=%.0f hit=%s joyFwd=%.2f joyRight=%.2f"),
+			TEXT("[Character] pos=%.0f,%.0f,%.0f speed2D=%.0f vel=%.0f,%.0f,%.0f mode=%d grounded=%d phys=%d floorZ=%.0f demZ=%.0f hit=%s joyFwd=%.2f joyRight=%.2f rm=%d"),
 			P.X, P.Y, P.Z, Speed2D, V.X, V.Y, V.Z,
 			Move ? (int32)Move->MovementMode : -1,
 			bGrounded ? 1 : 0,
 			bDiagPhys ? 1 : 0, DiagFloorZ, DiagDemZ,
 			bDiagPhys ? *DiagFloorHit : TEXT("none"),
-			LastMoveForward, LastMoveRight));
+			LastMoveForward, LastMoveRight,
+			bDiagRM ? 1 : 0));
 	}
 }
 
@@ -595,6 +652,7 @@ void AHuntixCharacter::Jump()
 
 	// Salto manuale: MOVE_Flying non usa la fisica di salto del Character.
 	bGrounded = false;
+	bPrevGrounded = false;
 	VerticalVelocity = Move->JumpZVelocity > 0.f ? Move->JumpZVelocity : 460.f;
 	Move->Velocity.Z = VerticalVelocity;
 	const FVector P = GetActorLocation();
@@ -684,7 +742,15 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		}
 		else
 		{
+			if (bGrounded || bPrevGrounded)
+			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Ground] TRANSITION grounded=0 reason=no-dem-no-floor pos=%.0f,%.0f,%.0f prevHit=%s"),
+					Loc.X, Loc.Y, Loc.Z, *PrevFloorHit));
+			}
 			bGrounded = false;
+			bPrevGrounded = false;
+			PrevFloorHit = TEXT("none");
 			const float GravityZ = Move->GetGravityZ();
 			const float GravityAccel = GravityZ < 0.f ? -GravityZ : 980.f;
 			VerticalVelocity = FMath::Max(
@@ -804,6 +870,18 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		}
 	}
 
+	// Cambio pavimento (slab <-> terrain <-> altro): utile per diagnosticare
+	// passaggi villa/esterno e "snap" su collider diversi.
+	if (bGrounded && bPhysicalFloor && !FloorHit.IsEmpty() && FloorHit != PrevFloorHit)
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Ground] FLOOR-CHANGE prev=%s now=%s floorZ=%.0f feetZ=%.0f demZ=%.0f"),
+			PrevFloorHit.IsEmpty() ? TEXT("none") : *PrevFloorHit,
+			*FloorHit, FloorZ, FeetZ, static_cast<float>(GroundZ)));
+		PrevFloorHit = FloorHit;
+	}
+	if (bGrounded) { bPrevGrounded = true; }
+
 	// Gradini e lievi dislivelli: aggancio. Oltre la soglia il pawn si stacca
 	// (caduta reale) invece di essere teletrasportato di piano.
 	constexpr float SnapLimit = 180.f;
@@ -833,7 +911,11 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			// costante mentre il movimento XY viene bloccato da mesh/step).
 			if (DeltaZ > MaxStepUp + 8.f)
 			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Ground] TRANSITION grounded=0 reason=step-too-high deltaZ=%.0f maxStep=%.0f floorZ=%.0f phys=%d hit=%s"),
+					DeltaZ, MaxStepUp, FloorZ, bPhysicalFloor ? 1 : 0, bPhysicalFloor ? *FloorHit : TEXT("none")));
 				bGrounded = false;
+				bPrevGrounded = false;
 			}
 			VerticalVelocity = 0.f;
 			Move->Velocity.Z = 0.f;
@@ -862,6 +944,13 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			// altera il CMC.
 			if (FMath::Abs(DeltaZ) > 0.5f)
 			{
+				if (FMath::Abs(DeltaZ) > 2.0f)
+				{
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Ground] SNAP-Z deltaZ=%.1f beforeZ=%.0f afterZ=%.0f floorZ=%.0f demZ=%.0f phys=%d hit=%s"),
+						DeltaZ, Loc.Z, GroundCenterZ, FloorZ, static_cast<float>(GroundZ),
+						bPhysicalFloor ? 1 : 0, bPhysicalFloor ? *FloorHit : TEXT("none")));
+				}
 				Loc.Z = GroundCenterZ;
 				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
 			}
@@ -877,10 +966,21 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			{
 				VerticalVelocity = 0.f;
 				Move->Velocity.Z = 0.f;
-				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+				if (GroundLogCooldown <= 0.f)
+				{
+					GroundLogCooldown = 2.f;
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] HOLD noPhysFloor bigDeltaZ=%.0f pawnZ=%.0f demCenterZ=%.0f feetZ=%.0f loc=%.0f,%.0f,%.0f"),
+						GroundCenterZ - Loc.Z, Loc.Z, GroundCenterZ, FeetZ, Loc.X, Loc.Y, Loc.Z));
+				}
+				else { GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds); }
 				return;
 			}
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Ground] TRANSITION grounded=0 reason=edge-drop deltaZ=%.0f floorZ=%.0f hit=%s"),
+				GroundCenterZ - Loc.Z, FloorZ, *FloorHit));
 			bGrounded = false;
+			bPrevGrounded = false;
 			VerticalVelocity = -120.f;
 		}
 		if (bGrounded)
@@ -911,7 +1011,16 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		}
 		VerticalVelocity = 0.f;
 		Move->Velocity.Z = 0.f;
+		const bool bWasGrounded = bGrounded;
 		bGrounded = true;
+		if (!bWasGrounded)
+		{
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Ground] TRANSITION grounded=1 reason=landing pawnZ=%.0f floorZ=%.0f phys=%d hit=%s"),
+				Loc.Z, FloorZ, bPhysicalFloor ? 1 : 0, bPhysicalFloor ? *FloorHit : TEXT("none")));
+		}
+		bPrevGrounded = true;
+		if (bPhysicalFloor) { PrevFloorHit = FloorHit; }
 
 		GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
 		if (GroundLogCooldown <= 0.f)
@@ -1428,6 +1537,11 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	CurrentAnimState = Desired;
 	MeshComp->PlayAnimation(DesiredAnim, !bTurnState);
 	MeshComp->SetPlayRate(DesiredPlayRate);
+	// Sicurezza: le clip Mixamo hanno root motion; la locomozione e' code-driven.
+	if (UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance())
+	{
+		Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+	}
 }
 
 void AHuntixCharacter::UpdateInteractionFocus()
