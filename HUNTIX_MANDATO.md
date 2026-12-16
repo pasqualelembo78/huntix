@@ -475,6 +475,11 @@ tecnica** del gioco. Il mandato, il codice e la documentazione parlano solo di
   `AFS_*`, basi non firmate, duplicati in `/root/huntix-builds/...`) non è un
   deliverable e va eliminato. `build-unreal.sh --app --both` genera/aggiorna
   entrambi i deliverable e ripulisce automaticamente la cartella release.
+- **Pubblicazione APK a ogni build (regola fissa)**: ad ogni build riuscita gli
+  APK buildati vanno copiati anche in `/var/www/huntix.it/apk/`:
+  `huntix.apk` = release/Shipping, `debug.apk` = Development. Non lasciare in
+  `huntix.it` una copia più vecchia/diversa rispetto all’ultimo deliverable
+  buildato.
 - **Verifica minima prima di dichiarare finito un lavoro**: editor Unreal
   compila; app Android compila; il tile server risponde
   (`/api/tiles/ping`, `/<chiave>/geo` con `ver` corrente); su dispositivo reale
