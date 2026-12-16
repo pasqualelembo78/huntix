@@ -263,6 +263,19 @@ private:
 	/** Gravita' manuale + aggancio alla quota DEM (MOVE_Flying non la applica). */
 	void UpdateVerticalMovement(float DeltaSeconds);
 
+	/**
+	 * Rileva il blocco reale del movimento contro la geometria.
+	 *
+	 * In MOVE_Flying (usato perche' il terreno procedurale non e' un floor
+	 * camminabile) il CMC NON azzera Velocity quando SafeMoveUpdatedComponent
+	 * viene bloccato da un collider: la velocita' resta a MaxFlySpeed (~190)
+	 * e quando l'ostacolo cede viene rilasciata tutta insieme -> "scatto".
+	 * Con input premuto, velocita' XY alta e spostamento reale ~0 per piu'
+	 * frame consecutivi, azzeriamo la sola componente XY di Velocity finche'
+	 * il blocco persiste. Z (gravita'/snap manuale) non viene toccata.
+	 */
+	void UpdateBlockedMovement(float DeltaSeconds);
+
 	void UpdateInteractionFocus();
 	AHuntixPropActor* TraceProp() const;
 	void HoldProp(AHuntixPropActor* Prop);
@@ -335,6 +348,14 @@ private:
 	bool bManualLookOverride = false;
 	float LastLoggedMoveForward = 0.f;
 	float LastLoggedMoveRight = 0.f;
+
+	// Stato del rilevatore di blocco (vedi UpdateBlockedMovement).
+	FVector LastFramePos = FVector::ZeroVector;
+	float LastFrameTime = -1.f;
+	bool bHasLastFramePos = false;
+	int32 BlockedFrameCount = 0;
+	bool bMoveBlocked = false;
+	double LastBlockedLogS = -100.0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AHuntixPropActor> HeldProp;

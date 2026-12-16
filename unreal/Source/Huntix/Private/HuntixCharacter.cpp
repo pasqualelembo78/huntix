@@ -416,6 +416,10 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 	if (!bFrozen)
 	{
 		UpdateVerticalMovement(DeltaSeconds);
+		// Dopo la frenata manuale: se il pawn e' incastrato contro un collider,
+		// impediamo che MOVE_Flying continui a tenere Velocity.XY a 190 (che
+		// verrebbe rilasciata tutta insieme allo scatto di ripartenza).
+		UpdateBlockedMovement(DeltaSeconds);
 	}
 
 	// Transizione seduta/alzata: muove la capsula in modo fluido (la clip e' in-place).
@@ -612,7 +616,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 					"vel=(%.1f,%.1f,%.1f) spd=%.1f velYaw=%.1f actorYaw=%.1f ctrlYaw=%.1f "
 					"inVelD=%.1f velActD=%.1f dotAct=%.2f dotMesh=%.2f meshYaw=%.1f "
 					"anim=%u animPos=%.2f rootMotion=%d pos=(%.0f,%.0f,%.0f) dPos=(%.1f,%.1f) "
-					"drift=%.1f backstep=%d"),
+					"drift=%.1f backstep=%d blocked=%d"),
 				Time, LastMoveForward, LastMoveRight, InputYaw,
 				Velocity.X, Velocity.Y, Velocity.Z, Speed2D, VelocityYaw,
 				GetActorRotation().Yaw, ControlRotation.Yaw,
@@ -622,7 +626,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				static_cast<uint32>(CurrentAnimState), AnimPosition,
 				bRootMotion ? 1 : 0,
 				Pos.X, Pos.Y, Pos.Z, PosDelta.X, PosDelta.Y, Drift,
-				bBackstep ? 1 : 0));
+				bBackstep ? 1 : 0, bMoveBlocked ? 1 : 0));
 			LastTracePos = Pos;
 			LastTraceVel = Velocity;
 			LastTraceTime = Time;
@@ -1069,6 +1073,111 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 				bPhysicalFloor ? *FloorHit : TEXT("none"), Lat, Lng));
 		}
 	}
+}
+
+void AHuntixCharacter::UpdateBlockedMovement(float DeltaSeconds)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Move == nullptr || DeltaSeconds <= 0.f)
+	{
+		return;
+	}
+
+	const FVector Pos = GetActorLocation();
+	const FVector VelocityXY(Move->Velocity.X, Move->Velocity.Y, 0.f);
+	const float Speed2D = VelocityXY.Size();
+
+	// Nessun input (o input troppo debole): la frenata manuale in
+	// UpdateVerticalMovement ha gia' azzerato/attenuato la velocita'.
+	// Uscire dallo stato di blocco e' importante per ripartire subito
+	// quando l'ostacolo viene superato.
+	const bool bHasMoveInput = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
+		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
+	if (!bHasMoveInput)
+	{
+		if (bMoveBlocked)
+		{
+			const double NowS = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[BLOCKED] clear reason=no-input pos=%.0f,%.0f,%.0f speed=%.1f frames=%d t=%.2f"),
+				Pos.X, Pos.Y, Pos.Z, Speed2D, BlockedFrameCount, NowS));
+			LastBlockedLogS = NowS;
+		}
+		bMoveBlocked = false;
+		BlockedFrameCount = 0;
+		LastFramePos = Pos;
+		LastFrameTime = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0);
+		bHasLastFramePos = true;
+		return;
+	}
+
+	if (!bHasLastFramePos)
+	{
+		LastFramePos = Pos;
+		LastFrameTime = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0);
+		bHasLastFramePos = true;
+		return;
+	}
+
+	// dt del frame (non quello del trace a 0.15s): se il motore clampa
+	// DeltaSeconds, il tempo di world reale e' piu' affidabile per confrontare
+	// spostamento e velocita'.
+	const double NowS = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	const float FrameDt = (LastFrameTime > 0.0)
+		? FMath::Clamp(static_cast<float>(NowS - LastFrameTime), 0.001f, 0.2f)
+		: DeltaSeconds;
+	const FVector FrameDeltaXY(Pos.X - LastFramePos.X, Pos.Y - LastFramePos.Y, 0.f);
+	const float Moved = FrameDeltaXY.Size();
+	const float Expected = Speed2D * FrameDt;
+	// Soglia proporzionale alla velocita' attesa: una camminata normale
+	// percorre ~Expected ogni frame; se si muove meno del 30% (e comunque
+	// meno di 1.5 cm) e' un urto reale contro la geometria.
+	const float BlockThreshold = FMath::Min(1.5f, Expected * 0.30f);
+	const bool bBlockedThisFrame = Speed2D > 80.f && Moved < BlockThreshold;
+
+	if (!bBlockedThisFrame)
+	{
+		if (bMoveBlocked)
+		{
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[BLOCKED] clear reason=moving pos=%.0f,%.0f,%.0f speed=%.1f dPos=%.1f t=%.2f"),
+				Pos.X, Pos.Y, Pos.Z, Speed2D, Moved, NowS));
+			LastBlockedLogS = NowS;
+		}
+		bMoveBlocked = false;
+		BlockedFrameCount = 0;
+	}
+	else
+	{
+		++BlockedFrameCount;
+		// Tre frame consecutivi evitano falsi positivi all'avvio (velocita'
+		// ancora bassa e primo frame di integrazione). Dopo, l'azione e'
+		// per-frame: la velocita' non ha il tempo di risalire a 190.
+		if (BlockedFrameCount >= 3)
+		{
+			const bool bJustEntered = !bMoveBlocked;
+			bMoveBlocked = true;
+
+			// Azzera SOLO XY: Z e' gestita da UpdateVerticalMovement.
+			Move->Velocity.X = 0.f;
+			Move->Velocity.Y = 0.f;
+
+			if (bJustEntered || (NowS - LastBlockedLogS) > 0.7)
+			{
+				LastBlockedLogS = NowS;
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[BLOCKED] %s pos=%.0f,%.0f,%.0f in=(%.2f,%.2f) "
+						"velBefore=(%.1f,%.1f) speed=%.1f dPos=%.1f frames=%d dt=%.3f t=%.2f"),
+					bJustEntered ? TEXT("start") : TEXT("hold"),
+					Pos.X, Pos.Y, Pos.Z, LastMoveForward, LastMoveRight,
+					VelocityXY.X, VelocityXY.Y, Speed2D, Moved, BlockedFrameCount,
+					FrameDt, NowS));
+			}
+		}
+	}
+
+	LastFramePos = Pos;
+	LastFrameTime = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0);
 }
 
 bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
