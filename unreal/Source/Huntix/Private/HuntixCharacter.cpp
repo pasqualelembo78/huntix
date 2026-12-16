@@ -320,6 +320,23 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 		{
 			bManualLookOverride = true;
 		}
+		{
+			const double NowS = FPlatformTime::Seconds();
+			if (NowS - LastFaceRotLogS > 0.25)
+			{
+				LastFaceRotLogS = NowS;
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[FaceRot] ctrlYaw=%.1f targetYaw=%.1f bodyYaw=%.1f "
+						"moveInputYaw=%.1f joy=(%.2f,%.2f) inputActive=%d look=%d "
+						"bodyToCtrl=%.1f velYaw=%.1f"),
+					NewControlRotation.Yaw, TargetYaw, BodyRotation.Yaw,
+					MoveInputYaw, LastMoveForward, LastMoveRight,
+					bMoveInputActive ? 1 : 0, bLookInputThisFrame ? 1 : 0,
+					FMath::Abs(FMath::FindDeltaAngleDegrees(
+						BodyRotation.Yaw, NewControlRotation.Yaw)),
+					Velocity2D.Rotation().Yaw));
+			}
+		}
 		BodyRotation.Yaw = FMath::FixedTurn(
 			BodyRotation.Yaw, TargetYaw, 240.f * FMath::Max(0.f, DeltaTime));
 		SetActorRotation(BodyRotation);
@@ -573,14 +590,29 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			const FVector Pos = GetActorLocation();
 			const FVector PosDelta = bHasLastTracePos ? (Pos - LastTracePos) : FVector::ZeroVector;
 			const float Dt = (bHasLastTracePos && LastTraceTime > 0.f) ? (Time - LastTraceTime) : 0.f;
-			const FVector ExpectedDelta = Velocity * Dt;
-			const float Drift = FVector(PosDelta.X - ExpectedDelta.X, PosDelta.Y - ExpectedDelta.Y, 0.f).Size();
+			// Velocita' MEDIA fra i due campioni: usare solo quella finale faceva
+			// sembrare "drift" enorme ogni accelerazione/frenata (falso allarme).
+			const FVector AvgVel = bHasLastTracePos ? (LastTraceVel + Velocity) * 0.5f : Velocity;
+			const FVector ExpectedDelta = AvgVel * Dt;
+			const FVector DriftVec(PosDelta.X - ExpectedDelta.X, PosDelta.Y - ExpectedDelta.Y, 0.f);
+			const float Drift = DriftVec.Size();
+			// Backstep: spostamento reale che va CONTRO la direzione d'input
+			// (o contro la velocita' se l'input e' a zero). E' il segnale che
+			// distingue un'inversione vera da una semplice frenata.
+			FVector RefDir = InputDirection;
+			RefDir.Z = 0.f;
+			if (RefDir.IsNearlyZero()) RefDir = Velocity;
+			RefDir.Z = 0.f;
+			const bool bBackstep = bHasLastTracePos && !RefDir.IsNearlyZero()
+				&& PosDelta.SizeSquared() > FMath::Square(3.f)
+				&& FVector::DotProduct(PosDelta.GetSafeNormal(), RefDir.GetSafeNormal()) < -0.3f;
 			const bool bRootMotion = GetMesh() ? GetMesh()->IsPlayingRootMotion() : false;
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[MoveTrace] t=%.2f in=(fwd=%.2f,right=%.2f) inYaw=%.1f "
 					"vel=(%.1f,%.1f,%.1f) spd=%.1f velYaw=%.1f actorYaw=%.1f ctrlYaw=%.1f "
 					"inVelD=%.1f velActD=%.1f dotAct=%.2f dotMesh=%.2f meshYaw=%.1f "
-					"anim=%u animPos=%.2f rootMotion=%d pos=(%.0f,%.0f,%.0f) dPos=(%.1f,%.1f) drift=%.1f"),
+					"anim=%u animPos=%.2f rootMotion=%d pos=(%.0f,%.0f,%.0f) dPos=(%.1f,%.1f) "
+					"drift=%.1f backstep=%d"),
 				Time, LastMoveForward, LastMoveRight, InputYaw,
 				Velocity.X, Velocity.Y, Velocity.Z, Speed2D, VelocityYaw,
 				GetActorRotation().Yaw, ControlRotation.Yaw,
@@ -589,8 +621,10 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				MoveDotActor, MoveDotMesh, MeshYaw,
 				static_cast<uint32>(CurrentAnimState), AnimPosition,
 				bRootMotion ? 1 : 0,
-				Pos.X, Pos.Y, Pos.Z, PosDelta.X, PosDelta.Y, Drift));
+				Pos.X, Pos.Y, Pos.Z, PosDelta.X, PosDelta.Y, Drift,
+				bBackstep ? 1 : 0));
 			LastTracePos = Pos;
+			LastTraceVel = Velocity;
 			LastTraceTime = Time;
 			bHasLastTracePos = true;
 		}
@@ -899,6 +933,7 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 				&& FMath::Abs(VerticalVelocity) < 50.f;
 			if (bSunkInFloor)
 			{
+				DiagSetActorLocationXY(GetActorLocation(), Loc, TEXT("sunk-in-floor"));
 				Loc.Z = GroundCenterZ;
 				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
 				VerticalVelocity = 0.f;
@@ -951,6 +986,7 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 						DeltaZ, Loc.Z, GroundCenterZ, FloorZ, static_cast<float>(GroundZ),
 						bPhysicalFloor ? 1 : 0, bPhysicalFloor ? *FloorHit : TEXT("none")));
 				}
+				DiagSetActorLocationXY(GetActorLocation(), Loc, TEXT("snap-z"));
 				Loc.Z = GroundCenterZ;
 				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
 			}
@@ -1006,6 +1042,7 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		const bool bDemRise = !bPhysicalFloor && GroundCenterZ > Loc.Z + MaxStepUp;
 		if (!bDemRise)
 		{
+			DiagSetActorLocationXY(GetActorLocation(), Loc, TEXT("landing"));
 			Loc.Z = GroundCenterZ;
 			SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
 		}
@@ -1233,6 +1270,24 @@ void AHuntixCharacter::LogMovementAudit()
 		Move != nullptr ? Move->MaxFlySpeed : -1.f,
 		Move != nullptr ? Move->MaxAcceleration : -1.f,
 		(Move != nullptr && Move->bRunPhysicsWithNoController) ? 1 : 0));
+}
+
+void AHuntixCharacter::DiagSetActorLocationXY(const FVector& OldLoc,
+	const FVector& NewLoc, const TCHAR* Tag)
+{
+	const float XYDelta = FVector(NewLoc.X - OldLoc.X, NewLoc.Y - OldLoc.Y, 0.f).Size();
+	if (XYDelta <= 0.5f) return; // solo Z: normale, non loggare
+	const double NowS = FPlatformTime::Seconds();
+	if (NowS - LastXYRewriteLogS < 0.25) return;
+	LastXYRewriteLogS = NowS;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[XY-REWRITE] tag=%s old=(%.1f,%.1f,%.1f) new=(%.1f,%.1f,%.1f) dXY=%.1f "
+			"vel=(%.1f,%.1f,%.1f) joy=(%.2f,%.2f) mode=%d grounded=%d"),
+		Tag, OldLoc.X, OldLoc.Y, OldLoc.Z, NewLoc.X, NewLoc.Y, NewLoc.Z, XYDelta,
+		V.X, V.Y, V.Z, LastMoveForward, LastMoveRight,
+		Move ? (int32)Move->MovementMode : -1, bGrounded ? 1 : 0));
 }
 
 void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)

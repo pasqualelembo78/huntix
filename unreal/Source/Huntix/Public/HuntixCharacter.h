@@ -294,6 +294,9 @@ private:
 	/** Diagnostica una tantum: pawn/controller/CMC effettivamente usati. */
 	void LogMovementAudit();
 
+	/** Diagnostica: logga (throttled) un SetActorLocation che cambia XY. */
+	void DiagSetActorLocationXY(const FVector& OldLoc, const FVector& NewLoc, const TCHAR* Tag);
+
 	bool bThirdPerson = false;
 	uint8 CurrentAnimState = 255;
 	float TurnAnimYawRate = 0.f;
@@ -320,8 +323,11 @@ private:
 	bool bPrevGrounded = false;
 	FString PrevFloorHit;
 	FVector LastTracePos = FVector::ZeroVector;
+	FVector LastTraceVel = FVector::ZeroVector;
 	float LastTraceTime = -1.f;
 	bool bHasLastTracePos = false;
+	double LastXYRewriteLogS = -100.0;
+	double LastFaceRotLogS = -100.0;
 	float LastMoveForward = 0.f;
 	float LastMoveRight = 0.f;
 	float MoveInputYaw = 0.f;
