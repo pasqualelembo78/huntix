@@ -242,19 +242,22 @@ class ProfileSetupActivity : BaseNavActivity() {
         profile.gpsLat = chosenGpsLat
         profile.gpsLng = chosenGpsLng
         profile.profileCompleted = true
-        PlayerProfileManager.persistMyProfile()
         Toast.makeText(this, "Profilo completato! Personaggio: $gameAge anni", Toast.LENGTH_SHORT).show()
-        setResult(Activity.RESULT_OK)
-        try {
-            startActivity(Intent(this, HomeActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            })
-            finish()
-        } catch (e: Exception) {
-            Sentry.captureException(e)
-            android.util.Log.e("ProfileSetup", "Failed to start HomeActivity: ${e.message}")
-            if (!isFinishing && !isDestroyed) {
-                Toast.makeText(this, "Errore di avvio. Riavvia l'app.", Toast.LENGTH_LONG).show()
+        // Salva il profilo (Firestore/Google) e solo dopo il salvataggio
+        // passa alla Home: i dati sono pronti e non verrà più chiesto.
+        PlayerProfileManager.persistMyProfile {
+            setResult(Activity.RESULT_OK)
+            try {
+                startActivity(Intent(this, HomeActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                })
+                finish()
+            } catch (e: Exception) {
+                Sentry.captureException(e)
+                android.util.Log.e("ProfileSetup", "Failed to start HomeActivity: ${e.message}")
+                if (!isFinishing && !isDestroyed) {
+                    Toast.makeText(this, "Errore di avvio. Riavvi l'app.", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

@@ -206,56 +206,17 @@ class HomeActivity : BaseNavActivity() {
                     return true
                 }
             }
+            // Stesso caricamento del Guardaroba (che su device funziona): niente
+            // timeout/fallback aggressivo che dopo 12s nasconde il modello.
             loadDataWithBaseURL(
                 AvatarAssetWebView.BASE_URL,
                 """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <script type="module" src="model-viewer/model-viewer.min.js"></script>
-<style>*{margin:0;padding:0}body{background:transparent;overflow:hidden}
+<style>*{margin:0;padding:0}html,body{width:100%;height:100%;background:transparent;overflow:hidden}
 model-viewer{width:100%;height:100%;background:transparent;--poster-color:transparent}
-model-viewer::part(default-progress-bar){display:none}
-#ld{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;transition:opacity .4s}
-#ld .s{width:28px;height:28px;border:3px solid rgba(167,139,250,.25);border-top-color:#A78BFA;border-radius:50%;animation:sp .8s linear infinite}
-@keyframes sp{to{transform:rotate(360deg)}}
-#fb{display:none;position:absolute;top:0;left:0;width:100%;height:100%;flex-direction:column;align-items:center;justify-content:center;color:#A78BFA;font-family:sans-serif}
-</style>
+model-viewer::part(default-progress-bar){display:none}</style>
 </head><body>
 <model-viewer src="$glbPath" alt="Character" camera-controls auto-rotate camera-orbit="0deg 75deg $cameraDistance" min-camera-orbit="auto auto 1.5m" max-camera-orbit="auto auto 6m" field-of-view="30deg" autoplay shadow-intensity="1" exposure="1.2" environment-image="neutral" style="width:100%;height:100%;"></model-viewer>
-<div id="ld"><div class="s"></div></div>
-<div id="fb"><span style="font-size:40px;">&#x1F464;</span><div style="margin-top:2px;font-size:13px;">Avatar offline</div></div>
-<script>
-try {
-  var loaded = false, retries = 0, maxRetries = 2;
-  function onLoad() { loaded = true; var ld = document.getElementById('ld'); if (ld) ld.style.opacity = '0'; setTimeout(function(){ if (ld) ld.remove(); }, 500); }
-  function showFallback() {
-    var ld = document.getElementById('ld'); if (ld) ld.style.opacity = '0';
-    var fb = document.getElementById('fb'); if (fb) fb.style.display = 'flex';
-  }
-  function retryLoad() {
-    if (retries >= maxRetries) { showFallback(); return; }
-    retries++;
-    var mv = document.querySelector('model-viewer');
-    if (mv) {
-      mv.style.display = 'none';
-      setTimeout(function(){ mv.style.display = ''; mv.setAttribute('src', mv.getAttribute('src')); }, 100);
-    }
-    setupTimeout();
-  }
-  function setupTimeout() {
-    setTimeout(function(){ if (!loaded) retryLoad(); }, 5000);
-  }
-  var mv = document.querySelector('model-viewer');
-  if (mv) {
-    mv.addEventListener('load', onLoad);
-    mv.addEventListener('error', function(){ if (!loaded) retryLoad(); });
-  }
-  if (window.customElements) {
-    window.customElements.whenDefined('model-viewer').then(function(){
-      if (!loaded) setupTimeout();
-    }).catch(function(){ if (!loaded) retryLoad(); });
-  } else setupTimeout();
-  setTimeout(function(){ if (!loaded) showFallback(); }, 12000);
-} catch (e) { var fb = document.getElementById('fb'); if (fb) fb.style.display = 'flex'; }
-</script>
 </body></html>""".trimIndent(),
                 "text/html", "UTF-8", null
             )
@@ -292,6 +253,48 @@ try {
             layoutParams = LinearLayout.LayoutParams(LP_MW, LP_WW).also { it.topMargin = dp(2) }
         })
         root.addView(avatarCard)
+
+        // ═══ SELETTORE PERSONAGGIO (la lista in PlayerProfileTabs resta) ═══
+        // Scegli il tuo avatar: Remy + i 4 personaggi Kenney disponibili.
+        val charRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        val currentChar = PlayerCharacterAssets.selectedId(this, profile?.cityCharacterId)
+        val charOptions = listOf(
+            "remy" to "\uD83D\uDC40 Remy",
+            "humanMaleA" to "\uD83E\uDD65\u200D\u2642\uFE0F Uomo",
+            "humanFemaleA" to "\uD83E\uDD65\u200D\u2640\uFE0F Donna",
+            "zombieMaleA" to "\uD83E\uDD5F\u200D\u2642\uFE0F Zombie M",
+            "zombieFemaleA" to "\uD83E\uDD5F\u200D\u2640\uFE0F Zombie F"
+        )
+        for ((id, label) in charOptions) {
+            val selected = id == currentChar
+            val b = Button(this).apply {
+                text = label
+                textSize = 10f
+                setTextColor(if (selected) Color.BLACK else Color.WHITE)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(if (selected) Color.parseColor("#00E5FF") else Color.parseColor("#1A1A3E"))
+                    setStroke(1, if (selected) Color.parseColor("#00E5FF") else Color.parseColor("#334466"))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(64), dp(36)).also { it.marginEnd = dp(4) }
+                setOnClickListener {
+                    // Seleziona l'avatar e ricostruisce la Home con il nuovo modello.
+                    val prof = PlayerProfileManager.myProfile
+                    if (prof == null) return@setOnClickListener
+                    PlayerProfileManager.updateCityCharacter(id, this@HomeActivity,
+                        onComplete = { },
+                        onError = { })
+                    recreate()
+                }
+            }
+            charRow.addView(b)
+        }
+        root.addView(charRow)
         root.addView(createHomeEggShowcase())
 
         // ═══ 3. LIVE EVENT BANNER ═══

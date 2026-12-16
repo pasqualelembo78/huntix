@@ -213,6 +213,19 @@ class LoginActivity : AppCompatActivity() {
 
     private fun safeGoToProfile() {
         if (isFinishing || isDestroyed) return
+        // Se il profilo è già completato (es. dopo il primo login con
+        // Google), non mostriamo più la schermata di setup: si va direttamente
+        // alla Home con i dati salvati su Google.
+        val profile = PlayerProfileManager.myProfile
+        if (profile != null && profile.profileCompleted) {
+            try {
+                startActivity(Intent(this, HomeActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                })
+                finish()
+            } catch (e: Exception) { Sentry.captureException(e) }
+            return
+        }
         try {
             startActivity(Intent(this, ProfileSetupActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
