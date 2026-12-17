@@ -315,6 +315,9 @@ private:
 
 	/** Diagnostica: logga (throttled) un SetActorLocation che cambia XY. */
 	void DiagSetActorLocationXY(const FVector& OldLoc, const FVector& NewLoc, const TCHAR* Tag);
+	/** Diagnostica temporanea: una riga per frame, confronto coordinate reali. */
+	void LogPositionDiagFrame(float DeltaSeconds);
+	void DiagMarkPositionCorrection(const FVector& From, const FVector& To, const TCHAR* Reason);
 
 	bool bThirdPerson = false;
 	uint8 CurrentAnimState = 255;
@@ -362,6 +365,22 @@ private:
 	int32 BlockedFrameCount = 0;
 	bool bMoveBlocked = false;
 	double LastBlockedLogS = -100.0;
+
+	// ── Diagnostica temporanea POSITION-JUMP (non altera movimento/fisica) ──
+	FVector DiagPrevCapsulePos = FVector::ZeroVector;
+	FVector DiagPrevVelocity = FVector::ZeroVector;
+	bool bDiagHasPrevPos = false;
+	double DiagReleaseWindowUntil = -1.0;
+	double DiagLastReleaseTime = -100.0;
+	bool bDiagPrevMoveInputActive = false;
+	bool bDiagPosCorrectedThisFrame = false;
+	FString DiagCorrectionReason;
+	FVector DiagCorrectionFrom = FVector::ZeroVector;
+	FVector DiagCorrectionTo = FVector::ZeroVector;
+	int32 DiagCorrectionCountThisFrame = 0;
+	FVector DiagPreTickPos = FVector::ZeroVector;
+	TArray<double> DiagFrameTimes;
+	TArray<FString> DiagFrameLines;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AHuntixPropActor> HeldProp;

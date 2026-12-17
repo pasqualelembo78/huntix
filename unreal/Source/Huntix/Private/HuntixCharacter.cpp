@@ -21,11 +21,24 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/IConsoleManager.h"
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	/**
+	 * Diagnostica temporanea POSITION-JUMP (sola lettura: non tocca movimento,
+	 * animazioni o fisica). 0 = disattivata, 1 = una riga [POSFRAME] per frame.
+	 * Disattivarla a caldo con `huntix.PositionDiag 0` se serve ridurre il log.
+	 */
+	static TAutoConsoleVariable<int32> CVarHuntixPositionDiag(
+		TEXT("huntix.PositionDiag"), 1,
+		TEXT("Huntix: log per-frame delle coordinate della capsule (diagnosi scatti)."));
+}
 
 AHuntixCharacter::AHuntixCharacter()
 {
@@ -251,6 +264,7 @@ void AHuntixCharacter::BeginPlay()
 							DemDelta, Loc.Z, DemCenterZ));
 					}
 				}
+				DiagMarkPositionCorrection(GetActorLocation(), Loc, TEXT("beginplay-align"));
 				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
 				VerticalVelocity = 0.f;
 				const UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -383,6 +397,10 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 void AHuntixCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// Diagnostica: posizione ALL'INIZIO del frame, prima delle eventuali
+	// correzioni SetActorLocation fatte qui sotto (snap-Z/landing/teleport).
+	DiagPreTickPos = GetActorLocation();
 
 	const bool bFrozen = IsSeatedOrSleeping() || bInteractionLocked;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -677,6 +695,11 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			LastMoveForward, LastMoveRight,
 			bDiagRM ? 1 : 0));
 	}
+
+	// Diagnostica per-frame: SEMPRE alla fine del Tick, dopo ogni aggiornamento
+	// di movimento/collisione, cosi' le coordinate confrontate sono quelle reali
+	// finali del frame. Non modifica movimento/animazioni/fisica.
+	LogPositionDiagFrame(DeltaSeconds);
 }
 
 void AHuntixCharacter::Jump()
@@ -1395,19 +1418,195 @@ void AHuntixCharacter::LogMovementAudit()
 void AHuntixCharacter::DiagSetActorLocationXY(const FVector& OldLoc,
 	const FVector& NewLoc, const TCHAR* Tag)
 {
+	// Registra SEMPRE la correzione (usata dalla diagnostica per-frame).
+	bDiagPosCorrectedThisFrame = true;
+	DiagCorrectionCountThisFrame++;
+	DiagCorrectionReason = Tag ? FString(Tag) : FString(TEXT("unknown"));
+	DiagCorrectionFrom = OldLoc;
+	DiagCorrectionTo = NewLoc;
+
 	const float XYDelta = FVector(NewLoc.X - OldLoc.X, NewLoc.Y - OldLoc.Y, 0.f).Size();
-	if (XYDelta <= 0.5f) return; // solo Z: normale, non loggare
 	const double NowS = FPlatformTime::Seconds();
-	if (NowS - LastXYRewriteLogS < 0.25) return;
-	LastXYRewriteLogS = NowS;
+	// Log immediato della correzione (posizione + velocita' + motivo), anche se
+	// solo Z: e' una prova esplicita di SetActorLocation/correzione posizione.
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
+	const bool bXY = XYDelta > 0.5f;
+	if (bXY && (NowS - LastXYRewriteLogS) < 0.25) return; // anti-spam XY
+	if (bXY) LastXYRewriteLogS = NowS;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[POS-CORRECT] tag=%s xy=%d old=(%.1f,%.1f,%.1f) new=(%.1f,%.1f,%.1f) dXY=%.1f dZ=%.1f "
+			"vel=(%.1f,%.1f,%.1f) joy=(%.2f,%.2f) mode=%d grounded=%d t=%.2f"),
+		Tag ? Tag : TEXT("?"), bXY ? 1 : 0,
+		OldLoc.X, OldLoc.Y, OldLoc.Z, NewLoc.X, NewLoc.Y, NewLoc.Z, XYDelta,
+		NewLoc.Z - OldLoc.Z, V.X, V.Y, V.Z, LastMoveForward, LastMoveRight,
+		Move ? (int32)Move->MovementMode : -1, bGrounded ? 1 : 0, NowS));
+}
+
+void AHuntixCharacter::DiagMarkPositionCorrection(const FVector& From, const FVector& To, const TCHAR* Reason)
+{
+	bDiagPosCorrectedThisFrame = true;
+	DiagCorrectionCountThisFrame++;
+	DiagCorrectionReason = Reason ? FString(Reason) : FString(TEXT("SetActorLocation"));
+	DiagCorrectionFrom = From;
+	DiagCorrectionTo = To;
+	const double NowS = FPlatformTime::Seconds();
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[XY-REWRITE] tag=%s old=(%.1f,%.1f,%.1f) new=(%.1f,%.1f,%.1f) dXY=%.1f "
-			"vel=(%.1f,%.1f,%.1f) joy=(%.2f,%.2f) mode=%d grounded=%d"),
-		Tag, OldLoc.X, OldLoc.Y, OldLoc.Z, NewLoc.X, NewLoc.Y, NewLoc.Z, XYDelta,
-		V.X, V.Y, V.Z, LastMoveForward, LastMoveRight,
-		Move ? (int32)Move->MovementMode : -1, bGrounded ? 1 : 0));
+		TEXT("[POS-CORRECT] tag=%s xy=%d old=(%.1f,%.1f,%.1f) new=(%.1f,%.1f,%.1f) d=(%.1f,%.1f,%.1f) dist=%.1f vel=(%.1f,%.1f,%.1f) joy=(%.2f,%.2f) t=%.3f"),
+		Reason ? Reason : TEXT("?"),
+		(FMath::Abs(To.X-From.X) > 0.5f || FMath::Abs(To.Y-From.Y) > 0.5f) ? 1 : 0,
+		From.X, From.Y, From.Z, To.X, To.Y, To.Z,
+		To.X-From.X, To.Y-From.Y, To.Z-From.Z, FVector(To-From).Size(),
+		V.X, V.Y, V.Z, LastMoveForward, LastMoveRight, NowS));
+}
+
+void AHuntixCharacter::LogPositionDiagFrame(float DeltaSeconds)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	UWorld* World = GetWorld();
+	const double NowS = World ? World->GetTimeSeconds() : FPlatformTime::Seconds();
+	const UCapsuleComponent* Cap = GetCapsuleComponent();
+	const FVector Pos = Cap ? Cap->GetComponentLocation() : GetActorLocation(); // capsula (centro)
+	const FVector ActorPos = GetActorLocation();
+	const FVector Prev = bDiagHasPrevPos ? DiagPrevCapsulePos : Pos;
+	const FVector Delta = Pos - Prev;
+	const float Dist = Delta.Size();
+	const FVector Vel = Move ? Move->Velocity : FVector::ZeroVector;
+	const FVector Accel = Move ? Move->GetCurrentAcceleration() : FVector::ZeroVector;
+	const float Speed2D = FVector(Vel.X, Vel.Y, 0.f).Size();
+
+	const bool bHasInput = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
+		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
+	const bool bReleaseEdge = bDiagPrevMoveInputActive && !bHasInput;
+	bDiagPrevMoveInputActive = bHasInput;
+
+	// Finestra "2s prima + 3s dopo" il rilascio del joystick.
+	if (bReleaseEdge)
+	{
+		DiagLastReleaseTime = NowS;
+		DiagReleaseWindowUntil = NowS + 3.0;
+		// Svuota il ring pre-rilascio nel log come contesto (>=2s prima).
+		for (const FString& Line : DiagFrameLines)
+		{
+			FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[POS-PRE] %s"), *Line));
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[POS-RELEASE] t=%.3f pos=(%.1f,%.1f,%.1f) vel=(%.1f,%.1f,%.1f) speed2D=%.1f joy=(%.2f,%.2f) reason=joystick-release"),
+			NowS, Pos.X, Pos.Y, Pos.Z, Vel.X, Vel.Y, Vel.Z, Speed2D, LastMoveForward, LastMoveRight));
+	}
+
+	const bool bInWindow = (NowS <= DiagReleaseWindowUntil);
+
+	// Distingui movimento normale da correzione/teletrasporto:
+	// - "correction": SetActorLocation/teleport esplicito marcato questo frame.
+	// - "collision/dep": delta reale >> movimento atteso da velocita' senza correzione esplicita.
+	// - "normal": coerente con velocita'/input.
+	const float ExpectedDist = Vel.Size() * FMath::Max(DeltaSeconds, 0.f);
+	const float Unexpected = Dist - FMath::Max(ExpectedDist, 2.0f); // tolleranza 2cm
+	const bool bBigMove = Dist > 5.0f;
+	const bool bSudden = bBigMove && (Unexpected > 8.0f || (bDiagPosCorrectedThisFrame && Dist > 2.0f) || (!bHasInput && Dist > 3.0f && Unexpected > 3.0f));
+	const TCHAR* MoveKind = TEXT("normal");
+	if (bDiagPosCorrectedThisFrame) MoveKind = TEXT("correction/teleport");
+	else if (bSudden) MoveKind = TEXT("collision-or-unexpected");
+	else if (!bHasInput && Speed2D < 1.f && Dist <= 1.0f) MoveKind = TEXT("idle");
+
+	// Actor / Controller / Camera
+	const FRotator ActorRot = GetActorRotation();
+	const AController* C = GetController();
+	const FVector CtrlPos = C ? C->GetPawn() ? C->GetPawn()->GetActorLocation() : Pos : FVector::ZeroVector;
+	const FRotator CtrlRot = C ? C->GetControlRotation() : FRotator::ZeroRotator;
+	const FVector CamPos = Camera ? Camera->GetComponentLocation() : FVector::ZeroVector;
+	const FRotator CamRot = Camera ? Camera->GetComponentRotation() : FRotator::ZeroRotator;
+
+	const int32 Mode = Move ? static_cast<int32>(Move->MovementMode) : -1;
+	const FString ModeName = Move ? Move->GetMovementName() : FString(TEXT("none"));
+	const uint8 MoveFlags = (Move && Move->IsMovingOnGround() ? 1 : 0)
+		| (Move && Move->IsFalling() ? 2 : 0)
+		| (Move && Move->IsFlying() ? 4 : 0)
+		| (Move && Move->IsSwimming() ? 8 : 0);
+
+	const FString Line = FString::Printf(
+		TEXT("t=%.3f dt=%.4f cap=(%.2f,%.2f,%.2f) prev=(%.2f,%.2f,%.2f) d=(%.2f,%.2f,%.2f) dist=%.2f preTick=(%.1f,%.1f,%.1f) vel=(%.2f,%.2f,%.2f) acc=(%.2f,%.2f,%.2f) joy=(%.3f,%.3f) input=%d mode=%s(%d) flags=%u grounded=%d corr=%d corrN=%d corrReason=%s corrFrom=(%.1f,%.1f,%.1f) corrTo=(%.1f,%.1f,%.1f) actorPos=(%.1f,%.1f,%.1f) actorRot=(%.1f,%.1f,%.1f) ctrlPos=(%.1f,%.1f,%.1f) ctrlRot=(%.1f,%.1f,%.1f) camPos=(%.1f,%.1f,%.1f) camRot=(%.1f,%.1f,%.1f) kind=%s"),
+		NowS, DeltaSeconds,
+		Pos.X, Pos.Y, Pos.Z, Prev.X, Prev.Y, Prev.Z,
+		Delta.X, Delta.Y, Delta.Z, Dist,
+		DiagPreTickPos.X, DiagPreTickPos.Y, DiagPreTickPos.Z,
+		Vel.X, Vel.Y, Vel.Z, Accel.X, Accel.Y, Accel.Z,
+		LastMoveForward, LastMoveRight, bHasInput ? 1 : 0,
+		*ModeName, Mode, static_cast<uint32>(MoveFlags), bGrounded ? 1 : 0,
+		bDiagPosCorrectedThisFrame ? 1 : 0, DiagCorrectionCountThisFrame,
+		bDiagPosCorrectedThisFrame ? *DiagCorrectionReason : TEXT("-"),
+		DiagCorrectionFrom.X, DiagCorrectionFrom.Y, DiagCorrectionFrom.Z,
+		DiagCorrectionTo.X, DiagCorrectionTo.Y, DiagCorrectionTo.Z,
+		ActorPos.X, ActorPos.Y, ActorPos.Z,
+		ActorRot.Pitch, ActorRot.Yaw, ActorRot.Roll,
+		CtrlPos.X, CtrlPos.Y, CtrlPos.Z,
+		CtrlRot.Pitch, CtrlRot.Yaw, CtrlRot.Roll,
+		CamPos.X, CamPos.Y, CamPos.Z,
+		CamRot.Pitch, CamRot.Yaw, CamRot.Roll,
+		MoveKind);
+
+	// Evidenzia scatto improvviso (anche a joystick a zero).
+	if (bSudden)
+	{
+		const TCHAR* Dir = TEXT("sideways");
+		if (bDiagHasPrevPos)
+		{
+			const FVector VelDir = DiagPrevVelocity.Size2D() > 1.f ? FVector(DiagPrevVelocity.X, DiagPrevVelocity.Y, 0.f).GetSafeNormal() : FVector::ZeroVector;
+			if (!VelDir.IsNearlyZero())
+			{
+				const float Dot = FVector::DotProduct(FVector(Delta.X, Delta.Y, 0.f).GetSafeNormal(), VelDir);
+				if (Dot < -0.3f) Dir = TEXT("BACKWARD");
+				else if (Dot > 0.3f) Dir = TEXT("forward");
+			}
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[POSITION-JUMP] dir=%s dist=%.2f d=(%.2f,%.2f,%.2f) input=%d joy=(%.3f,%.3f) corrected=%d reason=%s t=%.3f | %s"),
+			Dir, Dist, Delta.X, Delta.Y, Delta.Z, bHasInput ? 1 : 0,
+			LastMoveForward, LastMoveRight, bDiagPosCorrectedThisFrame ? 1 : 0,
+			bDiagPosCorrectedThisFrame ? *DiagCorrectionReason : MoveKind, NowS, *Line));
+	}
+
+	// Log per-frame (richiesto): sempre attivo con cvar=1.
+	const bool bDoFrameLog = (CVarHuntixPositionDiag.GetValueOnGameThread() != 0);
+	if (bDoFrameLog)
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[POSFRAME] %s"), *Line));
+	}
+
+	// Ring buffer ~2.5s (cap a 180 frame per sicurezza memoria).
+	DiagFrameTimes.Add(NowS);
+	DiagFrameLines.Add(Line);
+	while (DiagFrameTimes.Num() > 0 && (NowS - DiagFrameTimes[0]) > 2.5)
+	{
+		DiagFrameTimes.RemoveAt(0);
+		DiagFrameLines.RemoveAt(0);
+	}
+	while (DiagFrameLines.Num() > 180)
+	{
+		DiagFrameTimes.RemoveAt(0);
+		DiagFrameLines.RemoveAt(0);
+	}
+
+	// Marca fine finestra post-rilascio (solo log informativo una volta).
+	if (!bInWindow && DiagReleaseWindowUntil > 0.0 && DiagLastReleaseTime > 0.0
+		&& NowS > DiagReleaseWindowUntil && NowS < DiagReleaseWindowUntil + 0.1)
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[POS-WINDOW-END] t=%.3f releaseT=%.3f (+3s completati)"), NowS, DiagLastReleaseTime));
+	}
+
+	// Stato per frame successivo.
+	DiagPrevCapsulePos = Pos;
+	DiagPrevVelocity = Vel;
+	bDiagHasPrevPos = true;
+	bDiagPosCorrectedThisFrame = false;
+	DiagCorrectionCountThisFrame = 0;
+	DiagCorrectionReason.Reset();
+	DiagCorrectionFrom = FVector::ZeroVector;
+	DiagCorrectionTo = FVector::ZeroVector;
 }
 
 void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -2691,6 +2890,7 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 			// senza callback se l'asset non e' compatibile o non parte.
 			bSeatedDown = false;
 			bSitTransitionActive = false;
+			DiagMarkPositionCorrection(GetActorLocation(), Anchor, TEXT("sleep-fallback-anchor"));
 			SetActorLocation(Anchor, false, nullptr, ETeleportType::TeleportPhysics);
 		}
 	}
@@ -2699,6 +2899,7 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 		// Nessuna clip: posa finale immediata, senza bloccare il gioco.
 		bSeatedDown = false;
 		bSitTransitionActive = false;
+		DiagMarkPositionCorrection(GetActorLocation(), Anchor, TEXT("sleep-noclip-anchor"));
 		SetActorLocation(Anchor, false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	NotifyAnimationEvent(TEXT("start"));
@@ -2755,6 +2956,7 @@ void AHuntixCharacter::LieOnInternal(AActor* Bed)
 	// = 43.5 cm sopra l'origine mesh posta a -88 cm, quindi -44.5) cade sulla
 	// superficie del letto.
 	NewLoc.Z = BedSurfaceZ + 44.f;
+	DiagMarkPositionCorrection(GetActorLocation(), NewLoc, TEXT("teleport-street"));
 	SetActorLocation(NewLoc, false, nullptr, ETeleportType::TeleportPhysics);
 	SetActorRotation(Fwd.Rotation());
 	SetInteractionLocked(true);
@@ -2805,7 +3007,9 @@ void AHuntixCharacter::StandUp()
 		if (!Seq || !InteractionAnim)
 		{
 			// Nessuna clip: rialza subito la capsula.
-			SetActorLocation(GetActorLocation() + FVector(0,0,50.f), false, nullptr, ETeleportType::TeleportPhysics);
+			{ const FVector _From = GetActorLocation(); const FVector _To = _From + FVector(0,0,50.f);
+			DiagMarkPositionCorrection(_From, _To, TEXT("respawn-nudge"));
+			SetActorLocation(_To, false, nullptr, ETeleportType::TeleportPhysics); }
 			FinishStandUp();
 			return;
 		}
@@ -2891,6 +3095,7 @@ void AHuntixCharacter::FinishStandUp()
 	{
 		FVector StandingLocation = GetActorLocation();
 		StandingLocation.Z = SitExitZ;
+		DiagMarkPositionCorrection(GetActorLocation(), StandingLocation, TEXT("interact-stand"));
 		SetActorLocation(StandingLocation, false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	if (bSeatCapsuleReduced)
@@ -2972,6 +3177,7 @@ void AHuntixCharacter::HandleInteractionAnimFinished()
 			{
 				FVector AlignedLocation = GetActorLocation();
 				AlignedLocation.Z += CorrectionZ;
+				DiagMarkPositionCorrection(GetActorLocation(), AlignedLocation, TEXT("sit-align"));
 				SetActorLocation(AlignedLocation, false, nullptr, ETeleportType::TeleportPhysics);
 			}
 			else
@@ -3074,6 +3280,7 @@ void AHuntixCharacter::AlignToInteractable(AActor* Target)
 	{
 		FVector Anchor = TargetLoc + ToMe * Distance;
 		Anchor.Z = Mine.Z;
+		DiagMarkPositionCorrection(GetActorLocation(), Anchor, TEXT("interact-anchor"));
 		SetActorLocation(Anchor, false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	// Guarda l'oggetto: -ToMe e' la direzione dal player verso il target.
