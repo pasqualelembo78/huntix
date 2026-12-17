@@ -3544,13 +3544,14 @@ void AHuntixCharacter::SetWardrobePreviewMode(bool bEnable)
 		ApplyCameraMode();
 		if (CameraBoom)
 		{
-			CameraBoom->TargetArmLength = 260.f;
-			CameraBoom->SocketOffset = FVector(0.f, 0.f, 20.f);
+			// Figura intera centrata (più distante per non tagliare testa/piedi).
+			CameraBoom->TargetArmLength = 360.f;
+			CameraBoom->SocketOffset = FVector(0.f, 0.f, 10.f);
 		}
 		// Piazza la camera davanti al personaggio (control rotation opposta al facing).
 		if (AController* C = GetController())
 		{
-			C->SetControlRotation(FRotator(-8.f, WardrobePreviewYaw + 180.f, 0.f));
+			C->SetControlRotation(FRotator(-5.f, WardrobePreviewYaw + 180.f, 0.f));
 		}
 		SetActorRotation(FRotator(0.f, WardrobePreviewYaw, 0.f));
 
@@ -3603,6 +3604,6 @@ void AHuntixCharacter::AddWardrobePreviewYaw(float DeltaYaw)
 	// Mantieni la camera frontale mentre il personaggio ruota.
 	if (AController* C = GetController())
 	{
-		C->SetControlRotation(FRotator(-8.f, WardrobePreviewYaw + 180.f, 0.f));
+		C->SetControlRotation(FRotator(-5.f, WardrobePreviewYaw + 180.f, 0.f));
 	}
 }
