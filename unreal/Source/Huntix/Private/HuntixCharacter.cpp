@@ -1894,6 +1894,10 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (!MeshComp || !Move) return;
 
+	// In guardaroba l'Idle e' forzato (vedi SetWardrobePreviewMode): non
+	// sovrascriverlo con la locomozione/il layer di interazione.
+	if (bWardrobePreviewMode) return;
+
 	// Durante una clip di interazione il layer dedicato possiede la mesh:
 	// la locomozione non deve sovrascriverla.
 	if (bInteractionLocked || bSeated || bSleeping) return;
@@ -2284,10 +2288,19 @@ void AHuntixCharacter::TouchMoveAt(const FVector2D& ScreenPos)
 		const float TouchSensitivity = 0.12f;
 		if (!FMath::IsNearlyZero(Delta.X))
 		{
-			AddControllerYawInput(Delta.X * TouchSensitivity);
+			// In guardaroba il drag orizzontale ruota il personaggio a 360°
+			// (camera frontale fissa); in gameplay resta il normale look.
+			if (bWardrobePreviewMode)
+			{
+				AddWardrobePreviewYaw(Delta.X * TouchSensitivity);
+			}
+			else
+			{
+				AddControllerYawInput(Delta.X * TouchSensitivity);
+			}
 			bLookInputThisFrame = true;
 		}
-		if (!FMath::IsNearlyZero(Delta.Y))
+		if (!FMath::IsNearlyZero(Delta.Y) && !bWardrobePreviewMode)
 		{
 			AddControllerPitchInput(-Delta.Y * TouchSensitivity);
 			bLookInputThisFrame = true;
@@ -3540,6 +3553,33 @@ void AHuntixCharacter::SetWardrobePreviewMode(bool bEnable)
 			C->SetControlRotation(FRotator(-8.f, WardrobePreviewYaw + 180.f, 0.f));
 		}
 		SetActorRotation(FRotator(0.f, WardrobePreviewYaw, 0.f));
+
+		// Guardaroba: animazione Idle di Remy in loop (stessa clip usata in gameplay,
+		// nessuna duplicazione, nessun Animation Blueprint nuovo).
+		if (GetMesh())
+		{
+			GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			GetMesh()->SetPlayRate(1.f);
+			GetMesh()->SetPosition(0.f);
+			if (IdleAnim)
+			{
+				GetMesh()->PlayAnimation(IdleAnim, true);
+				CurrentAnimState = 0;
+			}
+			if (UAnimSingleNodeInstance* Single = GetMesh()->GetSingleNodeInstance())
+			{
+				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+			}
+		}
+		// Un'eventuale clip di interazione in hold non deve bloccare la posa in T/rest.
+		if (InteractionAnim && InteractionAnim->IsActive())
+		{
+			InteractionAnim->StopPlayback();
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Wardrobe] preview idle active=%d idleAnim=%s"),
+			IdleAnim ? 1 : 0, IdleAnim ? *IdleAnim->GetName() : TEXT("none")));
+
 		// Blocca input movimento mentre si prova l'outfit.
 		if (UCharacterMovementComponent* Move = GetCharacterMovement())
 		{
@@ -3549,7 +3589,8 @@ void AHuntixCharacter::SetWardrobePreviewMode(bool bEnable)
 	}
 	else
 	{
-		// Ripristina camera/movimento normale.
+		// Ripristina camera/movimento normale. La locomozione riprende la sua animazione.
+		CurrentAnimState = 255;
 		ApplyCameraMode();
 	}
 }
