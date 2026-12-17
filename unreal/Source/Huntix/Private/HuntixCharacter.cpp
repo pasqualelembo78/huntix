@@ -937,6 +937,10 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 				&& FMath::Abs(VerticalVelocity) < 50.f;
 			if (bSunkInFloor)
 			{
+				const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Ground] CORRECT reason=sunk-in-floor before=(%.0f,%.0f,%.0f) afterZ=%.0f floorZ=%.0f hit=%s vel=(%.1f,%.1f,%.1f)"),
+					Loc.X, Loc.Y, Loc.Z, GroundCenterZ, FloorZ, *FloorHit, V.X, V.Y, V.Z));
 				DiagSetActorLocationXY(GetActorLocation(), Loc, TEXT("sunk-in-floor"));
 				Loc.Z = GroundCenterZ;
 				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
@@ -985,10 +989,12 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			{
 				if (FMath::Abs(DeltaZ) > 2.0f)
 				{
+					const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
 					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Ground] SNAP-Z deltaZ=%.1f beforeZ=%.0f afterZ=%.0f floorZ=%.0f demZ=%.0f phys=%d hit=%s"),
-						DeltaZ, Loc.Z, GroundCenterZ, FloorZ, static_cast<float>(GroundZ),
-						bPhysicalFloor ? 1 : 0, bPhysicalFloor ? *FloorHit : TEXT("none")));
+						TEXT("[Ground] SNAP-Z reason=snap-z deltaZ=%.1f before=(%.0f,%.0f,%.0f) afterZ=%.0f floorZ=%.0f demZ=%.0f phys=%d hit=%s vel=(%.1f,%.1f,%.1f)"),
+						DeltaZ, Loc.X, Loc.Y, Loc.Z, GroundCenterZ, FloorZ, static_cast<float>(GroundZ),
+						bPhysicalFloor ? 1 : 0, bPhysicalFloor ? *FloorHit : TEXT("none"),
+						V.X, V.Y, V.Z));
 				}
 				DiagSetActorLocationXY(GetActorLocation(), Loc, TEXT("snap-z"));
 				Loc.Z = GroundCenterZ;
@@ -1046,6 +1052,11 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		const bool bDemRise = !bPhysicalFloor && GroundCenterZ > Loc.Z + MaxStepUp;
 		if (!bDemRise)
 		{
+			const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Ground] CORRECT reason=landing before=(%.0f,%.0f,%.0f) afterZ=%.0f floorZ=%.0f phys=%d hit=%s vel=(%.1f,%.1f,%.1f)"),
+				Loc.X, Loc.Y, Loc.Z, GroundCenterZ, FloorZ, bPhysicalFloor ? 1 : 0,
+				bPhysicalFloor ? *FloorHit : TEXT("none"), V.X, V.Y, V.Z));
 			DiagSetActorLocationXY(GetActorLocation(), Loc, TEXT("landing"));
 			Loc.Z = GroundCenterZ;
 			SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
@@ -1546,6 +1557,8 @@ void AHuntixCharacter::MoveForward(float Value)
 		return;
 	}
 	const bool bWasZero = FMath::IsNearlyZero(LastMoveForward);
+	const float PrevMoveForward = LastMoveForward;
+	const float PrevMoveRight = LastMoveRight;
 	if (!bMoveInputActive && !FMath::IsNearlyZero(Value, 0.05f))
 	{
 		MoveInputYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
@@ -1555,7 +1568,18 @@ void AHuntixCharacter::MoveForward(float Value)
 	bMoveInputActive = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
 		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
 	LogMoveAxis(TEXT("MoveForward"), Value, LastLoggedMoveForward);
-	if (FMath::IsNearlyZero(Value)) return;
+	if (FMath::IsNearlyZero(Value))
+	{
+		// Rilascio del joystick (transizione input attivo -> 0): ferma
+		// subito il moto XY residuo solo quando ENTRAMBI gli assi sono a
+		// zero (vero rilascio), non quando un asse torna a zero mentre
+		// l'altro e' ancora premuto.
+		if (!bWasZero && !bMoveInputActive)
+		{
+			StopOnInputRelease(PrevMoveForward, PrevMoveRight);
+		}
+		return;
+	}
 	const float InputYaw = bMoveInputActive ? MoveInputYaw
 		: (Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw);
 	const FRotator Yaw(0.f, InputYaw, 0.f);
@@ -1579,6 +1603,8 @@ void AHuntixCharacter::MoveRight(float Value)
 		return;
 	}
 	const bool bWasZero = FMath::IsNearlyZero(LastMoveRight);
+	const float PrevMoveForward = LastMoveForward;
+	const float PrevMoveRight = LastMoveRight;
 	if (!bMoveInputActive && !FMath::IsNearlyZero(Value, 0.05f))
 	{
 		MoveInputYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
@@ -1588,7 +1614,16 @@ void AHuntixCharacter::MoveRight(float Value)
 	bMoveInputActive = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
 		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
 	LogMoveAxis(TEXT("MoveRight"), Value, LastLoggedMoveRight);
-	if (FMath::IsNearlyZero(Value)) return;
+	if (FMath::IsNearlyZero(Value))
+	{
+		// Rilascio del joystick: ferma il moto XY residuo solo quando
+		// entrambi gli assi sono a zero (vero rilascio).
+		if (!bWasZero && !bMoveInputActive)
+		{
+			StopOnInputRelease(PrevMoveForward, PrevMoveRight);
+		}
+		return;
+	}
 	const float InputYaw = bMoveInputActive ? MoveInputYaw
 		: (Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw);
 	const FRotator Yaw(0.f, InputYaw, 0.f);
@@ -1601,6 +1636,34 @@ void AHuntixCharacter::MoveRight(float Value)
 			Value, Right.X, Right.Y, Right.Z));
 	}
 	AddMovementInput(Right, Value);
+}
+
+void AHuntixCharacter::StopOnInputRelease(float PrevMoveForward, float PrevMoveRight)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	const FVector VelBefore = Move ? Move->Velocity : FVector::ZeroVector;
+	const float SpeedBefore = FVector(VelBefore.X, VelBefore.Y, 0.f).Size();
+	const FVector Pos = GetActorLocation();
+
+	// Azzera SOLO XY: Z e' gestita da UpdateVerticalMovement (gravita'/snap).
+	// Lo stop e' "pulito": il pawn resta dove si trova al frame del rilascio,
+	// senza il glide residuo che faceva deviare la posizione (scatto indietro)
+	// e senza rilasciare tutta la velocita' in un frame successivo.
+	if (Move)
+	{
+		Move->Velocity.X = 0.f;
+		Move->Velocity.Y = 0.f;
+	}
+
+	const double NowS = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Stop-Rel] reason=input-released prevFwd=%.2f prevRight=%.2f "
+			"pos=(%.0f,%.0f,%.0f) velBefore=(%.1f,%.1f,%.1f) speedBefore=%.1f "
+			"mode=%d grounded=%d t=%.2f"),
+		PrevMoveForward, PrevMoveRight, Pos.X, Pos.Y, Pos.Z,
+		VelBefore.X, VelBefore.Y, VelBefore.Z, SpeedBefore,
+		Move ? static_cast<int32>(Move->MovementMode) : -1,
+		bGrounded ? 1 : 0, NowS));
 }
 
 void AHuntixCharacter::Turn(float Value)

@@ -193,6 +193,12 @@ protected:
 	void MoveRight(float Value);
 	void Turn(float Value);
 	void LookUp(float Value);
+	/**
+	 * Rilascio del joystick (transizione input attivo -> 0): ferma
+	 * immediatamente il moto XY residuo (zero velocity, niente glide
+	 * e nessun scatto indietro dopo il rilascio).
+	 */
+	void StopOnInputRelease(float PrevMoveForward, float PrevMoveRight);
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
