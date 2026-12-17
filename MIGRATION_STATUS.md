@@ -1,8 +1,8 @@
 # HUNTIX — STATO MIGRAZIONE A UNREAL ENGINE
 
-> Riepilogo del lavoro svolto e prossimi passi. Aggiornato: **02/12/2026**.
-> Branch corrente: `unreal` (pushato su `origin/unreal`, ultimo commit di
-> milestone `2ef978bb`). Documento canonico del motore: **`unreal/README.md`**.
+> Riepilogo del lavoro svolto e prossimi passi. Aggiornato: **17/12/2026**.
+> Branch corrente: `unreal` (pushato su `origin/unreal`, HEAD `7c19606a`).
+> Documento canonico del motore: **`unreal/README.md`**.
 > Regola sovraordinata: `HUNTIX_MANDATO.md` (Costituzione del gioco). Ogni nuova
 > feature va proposta con il suo **Riflesso della caccia alle uova** e con il
 > **bridge bidirezionale obbligatorio** da/per Android.
@@ -25,6 +25,23 @@ storia Git.
 
 ---
 
+
+## AGGIORNAMENTO (14–17/12/2026)
+
+### Movimento / camera / animazioni (Unreal)
+- **Camera snap-back**: rimossa la correzione forzata camera/boom verso `ControlRotation` che causava \"torna indietro\" (`e08d9492`); fix disallineamento camera durante look input (`2ac0fbc3`).
+- **Movimento**: stop immediato al rilascio joystick (niente scatto indietro, `0c3dfd09`); niente accumulo velocità quando il movimento è bloccato (`752a1f6d`); diag per-frame posizione/capsula (`039d5bb8`).
+- **Seduta/turn**: importate clip Mixamo (senza skin) su scheletro Remy e cablate (`1998c17a`) — `SitIdle_Mixamo` per seduta/TV watch, `TurnLeft90/TurnRight90` per turn-in-place idle; fix flapping trottola (`5688c559`).
+
+### Avatar / Home / Guardaroba (Android + Unreal)
+- Selettore avatar in Home (Remy + 4 Kenney) e profilo completato non richiesto al login (`caca693e`).
+- Guardaroba 3D modulare Remy (LeaderPose, `a489978d`) con asset modulari body/hair/top/pants/shoes (`1541c609`).
+- UI guardaroba stile Sims, idle Remy nel guardaroba e rotazione touch 360° (`82c3c25f`).
+- Inquadratura camera più larga per Remy (home/guardaroba/terza persona) (`6bb61758`, `7c19606a`).
+
+### Note operative
+- Build: `HUNTIX_MANDATO.md` impone copia APK su `huntix.it` ad ogni build (`6dc70504`).
+- Sul server resta untracked `fix/` (backup/patch locali, non committato).
 ## STATO ATTUALE (02/12/2026)
 
 ### Motore Unreal — funzionante
