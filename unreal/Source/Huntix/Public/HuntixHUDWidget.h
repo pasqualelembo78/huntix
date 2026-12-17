@@ -56,6 +56,7 @@ protected:
 	UFUNCTION() void OnWardrobeRotateLeft();
 	UFUNCTION() void OnWardrobeRotateRight();
 	UFUNCTION() void OnWardrobeSave();
+	UFUNCTION() void OnWardrobeBack();
 	UFUNCTION() void OnWardrobeSlotClicked();
 	UFUNCTION() void OnWardrobeItemClicked();
 	UFUNCTION() void OnWardrobeColorClicked();
@@ -106,12 +107,15 @@ private:
 
 	/** Guardaroba 3D (personalizzazione avatar). */
 	UCanvasPanel* WardrobePanel = nullptr;
+	UCanvasPanel* WardrobeLeftPanel = nullptr;
+	UCanvasPanel* WardrobeRightPanel = nullptr;
 	UVerticalBox* WardrobeSlotList = nullptr;
 	UVerticalBox* WardrobeItemList = nullptr;
 	UTextBlock* WardrobeTitleText = nullptr;
 	UTextBlock* WardrobeStatusText = nullptr;
-	int32 WardrobeSelectedSlot = 0; /* EHuntixAvatarSlot */
+	int32 WardrobeSelectedCategory = 0;
 	bool bWardrobeOpen = false;
+	FString WardrobeSnapshotJson;
 	void BuildWardrobePanel();
 	void RefreshWardrobeSlots();
 	void RefreshWardrobeItems();

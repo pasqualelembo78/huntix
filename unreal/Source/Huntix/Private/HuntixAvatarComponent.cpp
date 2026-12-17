@@ -20,15 +20,15 @@
 namespace
 {
 	static const TCHAR* GSlotKeys[] = {
-		TEXT("hair"), TEXT("beard"), TEXT("head_accessory"), TEXT("top"), TEXT("jacket"),
+		TEXT("hair"), TEXT("beard"), TEXT("head_accessory"), TEXT("top"), TEXT("hoodie"), TEXT("jacket"),
 		TEXT("pants"), TEXT("shoes"), TEXT("hat"), TEXT("glasses"), TEXT("accessory")
 	};
 	static const TCHAR* GSlotNames[] = {
-		TEXT("Capelli"), TEXT("Barba"), TEXT("Accessori testa"), TEXT("Maglietta"), TEXT("Felpa/Giacca"),
+		TEXT("Acconciatura"), TEXT("Barba"), TEXT("Accessorio testa"), TEXT("Maglietta"), TEXT("Felpa"), TEXT("Giacca"),
 		TEXT("Pantaloni"), TEXT("Scarpe"), TEXT("Cappello"), TEXT("Occhiali"), TEXT("Accessorio")
 	};
 	static const TCHAR* GSlotFolders[] = {
-		TEXT("Hair"), TEXT("Beard"), TEXT("HeadAccessory"), TEXT("Top"), TEXT("Jacket"),
+		TEXT("Hair"), TEXT("Beard"), TEXT("HeadAccessory"), TEXT("Top"), TEXT("Hoodie"), TEXT("Jacket"),
 		TEXT("Pants"), TEXT("Shoes"), TEXT("Hat"), TEXT("Glasses"), TEXT("Accessory")
 	};
 

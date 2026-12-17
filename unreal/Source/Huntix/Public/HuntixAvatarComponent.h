@@ -15,6 +15,7 @@ enum class EHuntixAvatarSlot : uint8
 	Beard,
 	HeadAccessory,
 	Top,
+	Hoodie,
 	Jacket,
 	Pants,
 	Shoes,
