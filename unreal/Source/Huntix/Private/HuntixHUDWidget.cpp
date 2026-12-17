@@ -1,6 +1,7 @@
 #include "HuntixHUDWidget.h"
 
 #include "HuntixAndroidBridge.h"
+#include "HuntixAvatarComponent.h"
 #include "HuntixCharacter.h"
 #include "HuntixEggSubsystem.h"
 #include "HuntixEggTypes.h"
@@ -549,6 +550,10 @@ void UHuntixHUDWidget::BuildHamburgerEntries(TArray<FMenuEntry>& Out) const
 	Out.Add({TEXT("Garage (freccia)"), [Nav]() { Nav(TEXT("garage"), TEXT("Garage")); }});
 	Out.Add({TEXT("Ospedale (freccia)"), [Nav]() { Nav(TEXT("hospital"), TEXT("Ospedale")); }});
 	Out.Add({TEXT("Scuola (freccia)"), [Nav]() { Nav(TEXT("school"), TEXT("Scuola")); }});
+	Out.Add({TEXT("Guardaroba (3D)"), [this]() {
+		const_cast<UHuntixHUDWidget*>(this)->SetHamburgerOpen(false);
+		const_cast<UHuntixHUDWidget*>(this)->OpenWardrobe();
+	}});
 	Out.Add({TEXT("Note legali"), [this]() {
 		const_cast<UHuntixHUDWidget*>(this)->OnLegalClicked();
 	}});
@@ -1236,5 +1241,250 @@ void UHuntixHUDWidget::HandlePendingMessage(const FString& Msg)
 		}
 		return;
 	}
+	if (Msg == TEXT("@wardrobe:open"))
+	{
+		OpenWardrobe();
+		return;
+	}
 	ShowToast(Msg);
 }
+
+// ── Guardaroba 3D (avatar modulare) ─────────────────────────────────────────
+
+void UHuntixHUDWidget::BuildWardrobePanel()
+{
+	if (WardrobePanel || !RootCanvas) return;
+	WardrobePanel = AddPanel(RootCanvas, TEXT("WardrobePanel"),
+		FVector2D(0.f, 0.f), FVector2D(980.f, 620.f),
+		FAnchors(0.5f, 0.5f, 0.5f, 0.5f), FVector2D(0.5f, 0.5f),
+		FLinearColor(0.06f, 0.07f, 0.10f, 0.96f), false);
+	if (!WardrobePanel) return;
+
+	WardrobeTitleText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("WardrobeTitle"));
+	WardrobeTitleText->SetText(FText::FromString(TEXT("GUARDAROBA 3D - REMY")));
+	WardrobeTitleText->SetFont(HudFont(30));
+	WardrobeTitleText->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, 0.92f, 0.65f, 1.f)));
+	{ UCanvasPanelSlot* S = WardrobePanel->AddChildToCanvas(WardrobeTitleText); SetupCanvasSlot(S, FVector2D(24.f, 16.f), FVector2D(700.f, 40.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f)); }
+
+	WardrobeStatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("WardrobeStatus"));
+	WardrobeStatusText->SetText(FText::FromString(TEXT("Seleziona una categoria. Remy resta il personaggio principale.")));
+	WardrobeStatusText->SetFont(HudFont(18));
+	WardrobeStatusText->SetColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.9f, 0.95f, 1.f)));
+	{ UCanvasPanelSlot* S = WardrobePanel->AddChildToCanvas(WardrobeStatusText); SetupCanvasSlot(S, FVector2D(24.f, 56.f), FVector2D(920.f, 28.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f)); }
+
+	// Colonna sinistra: slot
+	UTextBlock* SlotHdr = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("WardrobeSlotHdr"));
+	SlotHdr->SetText(FText::FromString(TEXT("CATEGORIA")));
+	SlotHdr->SetFont(HudFont(20));
+	SlotHdr->SetColorAndOpacity(FSlateColor(FLinearColor(0.8f,0.85f,1.f,1.f)));
+	{ UCanvasPanelSlot* S = WardrobePanel->AddChildToCanvas(SlotHdr); SetupCanvasSlot(S, FVector2D(24.f, 96.f), FVector2D(260.f, 28.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f)); }
+
+	UScrollBox* SlotScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("WardrobeSlotScroll"));
+	{ UCanvasPanelSlot* S = WardrobePanel->AddChildToCanvas(SlotScroll); SetupCanvasSlot(S, FVector2D(24.f, 128.f), FVector2D(280.f, 400.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f)); }
+	WardrobeSlotList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("WardrobeSlotList"));
+	SlotScroll->AddChild(WardrobeSlotList);
+
+	// Colonna destra: item/azioni
+	UTextBlock* ItemHdr = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("WardrobeItemHdr"));
+	ItemHdr->SetText(FText::FromString(TEXT("CAPI / COLORI")));
+	ItemHdr->SetFont(HudFont(20));
+	ItemHdr->SetColorAndOpacity(FSlateColor(FLinearColor(0.8f,0.85f,1.f,1.f)));
+	{ UCanvasPanelSlot* S = WardrobePanel->AddChildToCanvas(ItemHdr); SetupCanvasSlot(S, FVector2D(330.f, 96.f), FVector2D(300.f, 28.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f)); }
+
+	UScrollBox* ItemScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("WardrobeItemScroll"));
+	{ UCanvasPanelSlot* S = WardrobePanel->AddChildToCanvas(ItemScroll); SetupCanvasSlot(S, FVector2D(330.f, 128.f), FVector2D(360.f, 400.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f)); }
+	WardrobeItemList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("WardrobeItemList"));
+	ItemScroll->AddChild(WardrobeItemList);
+
+	// Pannello destro: controlli
+	{ UButton* B = AddButton(WardrobePanel, TEXT("BtnWardrobeRotL"), TEXT("Ruota <"), FLinearColor(0.20f,0.22f,0.28f,1.f), FVector2D(720.f, 140.f), FVector2D(110.f, 58.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f), nullptr, 22); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnWardrobeRotateLeft); }
+	{ UButton* B = AddButton(WardrobePanel, TEXT("BtnWardrobeRotR"), TEXT("Ruota >"), FLinearColor(0.20f,0.22f,0.28f,1.f), FVector2D(840.f, 140.f), FVector2D(110.f, 58.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f), nullptr, 22); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnWardrobeRotateRight); }
+	{ UButton* B = AddButton(WardrobePanel, TEXT("BtnWardrobeSave"), TEXT("Salva outfit"), FLinearColor(0.16f,0.42f,0.22f,1.f), FVector2D(720.f, 220.f), FVector2D(230.f, 58.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f), nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnWardrobeSave); }
+	{ UButton* B = AddButton(WardrobePanel, TEXT("BtnWardrobeClose"), TEXT("Chiudi"), FLinearColor(0.45f,0.16f,0.16f,1.f), FVector2D(720.f, 292.f), FVector2D(230.f, 58.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f), nullptr, 24); B->OnClicked.AddDynamic(this, &UHuntixHUDWidget::OnWardrobeClose); }
+
+	UTextBlock* Hint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("WardrobeHint"));
+	Hint->SetText(FText::FromString(TEXT("Anteprima 3D: usa Ruota per girare Remy 360°.\nI capi modulari compatibili con lo scheletro\nRemy vengono caricati dagli slot.\nSe un capo non è presente, il sistema\nè pronto per importarlo (nessun asset inventato).")));
+	Hint->SetFont(HudFont(17));
+	Hint->SetAutoWrapText(true);
+	Hint->SetColorAndOpacity(FSlateColor(FLinearColor(0.78f,0.82f,0.86f,1.f)));
+	{ UCanvasPanelSlot* S = WardrobePanel->AddChildToCanvas(Hint); SetupCanvasSlot(S, FVector2D(720.f, 370.f), FVector2D(240.f, 180.f), FAnchors(0.f,0.f), FVector2D(0.f,0.f)); }
+}
+
+void UHuntixHUDWidget::OpenWardrobe()
+{
+	BuildWardrobePanel();
+	if (!WardrobePanel) return;
+	bWardrobeOpen = true;
+	WardrobePanel->SetVisibility(ESlateVisibility::Visible);
+	SetHamburgerOpen(false);
+	SetActionOpen(false);
+	RefreshWardrobeSlots();
+	RefreshWardrobeItems();
+	if (AHuntixCharacter* C = Cast<AHuntixCharacter>(GetOwningPlayerPawn()))
+	{
+		C->SetWardrobePreviewMode(true);
+	}
+	ShowToast(TEXT("Guardaroba 3D aperto"));
+}
+
+void UHuntixHUDWidget::CloseWardrobe(bool bSave)
+{
+	if (AHuntixCharacter* C = Cast<AHuntixCharacter>(GetOwningPlayerPawn()))
+	{
+		if (bSave && C->GetAvatar()) { C->GetAvatar()->SaveOutfit(); }
+		C->SetWardrobePreviewMode(false);
+	}
+	bWardrobeOpen = false;
+	if (WardrobePanel) WardrobePanel->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UHuntixHUDWidget::OnWardrobeClose() { CloseWardrobe(false); }
+void UHuntixHUDWidget::OnWardrobeSave()
+{
+	if (AHuntixCharacter* C = Cast<AHuntixCharacter>(GetOwningPlayerPawn()))
+	{
+		if (C->GetAvatar() && C->GetAvatar()->SaveOutfit())
+		{
+			ShowToast(TEXT("Outfit salvato"));
+			if (WardrobeStatusText) WardrobeStatusText->SetText(FText::FromString(TEXT("Outfit salvato. Verrà ricaricato al riavvio.")));
+			return;
+		}
+	}
+	ShowToast(TEXT("Errore salvataggio outfit"));
+}
+
+void UHuntixHUDWidget::OnWardrobeRotateLeft()
+{
+	if (AHuntixCharacter* C = Cast<AHuntixCharacter>(GetOwningPlayerPawn())) C->AddWardrobePreviewYaw(-30.f);
+}
+void UHuntixHUDWidget::OnWardrobeRotateRight()
+{
+	if (AHuntixCharacter* C = Cast<AHuntixCharacter>(GetOwningPlayerPawn())) C->AddWardrobePreviewYaw(30.f);
+}
+
+void UHuntixHUDWidget::OnWardrobeSlotClicked() {}
+void UHuntixHUDWidget::OnWardrobeItemClicked() {}
+void UHuntixHUDWidget::OnWardrobeColorClicked() {}
+
+void UHuntixHUDWidget::RefreshWardrobeSlots()
+{
+	if (!WardrobeSlotList) return;
+	WardrobeSlotList->ClearChildren();
+	for (uint8 i = 0; i < static_cast<uint8>(EHuntixAvatarSlot::Count); ++i)
+	{
+		const EHuntixAvatarSlot Slot = static_cast<EHuntixAvatarSlot>(i);
+		const FString Label = UHuntixAvatarComponent::SlotDisplayName(Slot);
+		UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), FName(*FString::Printf(TEXT("WardrobeSlot_%d"), i)));
+		FButtonStyle Style = Btn->GetStyle();
+		FSlateBrush Brush; Brush.DrawAs = ESlateBrushDrawType::RoundedBox; Brush.OutlineSettings.CornerRadii = FVector4(6.f,6.f,6.f,6.f); Brush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+		const bool bSel = (static_cast<int32>(i) == WardrobeSelectedSlot);
+		Brush.TintColor = FSlateColor(bSel ? FLinearColor(0.22f,0.40f,0.70f,1.f) : FLinearColor(0.16f,0.18f,0.22f,1.f));
+		Style.SetNormal(Brush); Style.SetHovered(Brush); Style.SetPressed(Brush);
+		Btn->SetStyle(Style);
+		UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		Txt->SetText(FText::FromString((bSel ? TEXT("> ") : TEXT("  ")) + Label));
+		Txt->SetFont(HudFont(20));
+		Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+		Btn->AddChild(Txt);
+		UHuntixMenuActionProxy* Proxy = NewObject<UHuntixMenuActionProxy>(this);
+		Proxy->Action = [this, i]() { WardrobeSelectedSlot = static_cast<int32>(i); RefreshWardrobeSlots(); RefreshWardrobeItems(); };
+		ActionProxies.Add(Proxy);
+		Btn->OnClicked.AddDynamic(Proxy, &UHuntixMenuActionProxy::HandleClick);
+		UVerticalBoxSlot* V = WardrobeSlotList->AddChildToVerticalBox(Btn);
+		V->SetPadding(FMargin(2.f,3.f,2.f,3.f));
+	}
+}
+
+void UHuntixHUDWidget::RefreshWardrobeItems()
+{
+	if (!WardrobeItemList) return;
+	WardrobeItemList->ClearChildren();
+	AHuntixCharacter* C = Cast<AHuntixCharacter>(GetOwningPlayerPawn());
+	UHuntixAvatarComponent* Av = C ? C->GetAvatar() : nullptr;
+	const EHuntixAvatarSlot Slot = static_cast<EHuntixAvatarSlot>(FMath::Clamp(WardrobeSelectedSlot, 0, (int32)EHuntixAvatarSlot::Count - 1));
+	const FString SlotName = UHuntixAvatarComponent::SlotDisplayName(Slot);
+	if (WardrobeStatusText)
+	{
+		const FString Cur = Av ? Av->GetSlotMesh(Slot) : FString();
+		WardrobeStatusText->SetText(FText::FromString(FString::Printf(TEXT("%s  |  Attuale: %s"), *SlotName, Cur.IsEmpty() ? TEXT("nessuno") : *Cur)));
+	}
+
+	// Azione: nessuno
+	{
+		UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), FName(*FString::Printf(TEXT("WardrobeNone_%d"), WardrobeSelectedSlot)));
+		FButtonStyle Style = Btn->GetStyle(); FSlateBrush Brush; Brush.DrawAs=ESlateBrushDrawType::RoundedBox; Brush.OutlineSettings.CornerRadii=FVector4(6,6,6,6); Brush.OutlineSettings.RoundingType=ESlateBrushRoundingType::FixedRadius; Brush.TintColor=FSlateColor(FLinearColor(0.18f,0.18f,0.20f,1.f)); Style.SetNormal(Brush); Style.SetHovered(Brush); Style.SetPressed(Brush); Btn->SetStyle(Style);
+		UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass()); Txt->SetText(FText::FromString(TEXT("Nessuno (rimuovi)"))); Txt->SetFont(HudFont(20)); Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White)); Btn->AddChild(Txt);
+		UHuntixMenuActionProxy* Proxy = NewObject<UHuntixMenuActionProxy>(this);
+		Proxy->Action = [this, Av, Slot]() { if (Av) { Av->ClearSlot(Slot); Av->SaveOutfit(); RefreshWardrobeItems(); ShowToast(TEXT("Slot svuotato")); } };
+		ActionProxies.Add(Proxy); Btn->OnClicked.AddDynamic(Proxy, &UHuntixMenuActionProxy::HandleClick);
+		WardrobeItemList->AddChildToVerticalBox(Btn)->SetPadding(FMargin(2,3,2,3));
+	}
+
+	// Catalogo convenzionale (asset compatibili scheletro Remy da importare in Content).
+	// Nessun asset inventato: questi path funzionano solo se importati nel progetto.
+	TArray<FString> Candidates;
+	const FString Base = FString::Printf(TEXT("/Game/Huntix/Characters/Remy/Modular/%s/"), *UHuntixAvatarComponent::SlotFolder(Slot));
+	// Nomi convenzionali (placeholder di catalogo, non mesh fittizie).
+	const TCHAR* Names[] = { TEXT("Default"), TEXT("StyleA"), TEXT("StyleB"), TEXT("StyleC") };
+	for (const TCHAR* N : Names)
+	{
+		Candidates.Add(Base + N + TEXT(".") + N);
+	}
+	// Mostra i candidati: al click prova a caricare; se manca, avvisa (sistema pronto).
+	for (const FString& Path : Candidates)
+	{
+		const FString Short = FPaths::GetBaseFilename(Path);
+		UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		FButtonStyle Style = Btn->GetStyle(); FSlateBrush Brush; Brush.DrawAs=ESlateBrushDrawType::RoundedBox; Brush.OutlineSettings.CornerRadii=FVector4(6,6,6,6); Brush.OutlineSettings.RoundingType=ESlateBrushRoundingType::FixedRadius; Brush.TintColor=FSlateColor(FLinearColor(0.14f,0.16f,0.20f,1.f)); Style.SetNormal(Brush); Style.SetHovered(Brush); Style.SetPressed(Brush); Btn->SetStyle(Style);
+		UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass()); Txt->SetText(FText::FromString(Short)); Txt->SetFont(HudFont(20)); Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White)); Btn->AddChild(Txt);
+		UHuntixMenuActionProxy* Proxy = NewObject<UHuntixMenuActionProxy>(this);
+		Proxy->Action = [this, Av, Slot, Path, Short]() {
+			if (!Av) return;
+			Av->SetSlotMesh(Slot, Path);
+			// Verifica: se la mesh non è stata caricata, il componente resta invisibile.
+			USkeletalMeshComponent* Comp = Av->GetSlotComponent(Slot);
+			if (Comp && Comp->GetSkeletalMeshAsset())
+			{
+				Av->SaveOutfit();
+				ShowToast(FString::Printf(TEXT("Applicato: %s"), *Short));
+			}
+			else
+			{
+				ShowToast(FString::Printf(TEXT("Asset non presente: %s (importalo nello slot)"), *Short));
+				if (WardrobeStatusText) WardrobeStatusText->SetText(FText::FromString(TEXT("Asset non trovato. Importa una mesh compatibile con lo scheletro Remy in: ") + Path));
+			}
+			RefreshWardrobeItems();
+		};
+		ActionProxies.Add(Proxy); Btn->OnClicked.AddDynamic(Proxy, &UHuntixMenuActionProxy::HandleClick);
+		WardrobeItemList->AddChildToVerticalBox(Btn)->SetPadding(FMargin(2,3,2,3));
+	}
+
+	// Colori
+	UTextBlock* ColorHdr = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	ColorHdr->SetText(FText::FromString(TEXT("COLORE CAPO")));
+	ColorHdr->SetFont(HudFont(20)); ColorHdr->SetColorAndOpacity(FSlateColor(FLinearColor(0.9f,0.85f,0.6f,1.f)));
+	WardrobeItemList->AddChildToVerticalBox(ColorHdr)->SetPadding(FMargin(4,14,4,4));
+
+	struct FCol { const TCHAR* Name; FLinearColor C; };
+	const FCol Colors[] = {
+		{TEXT("Bianco"), FLinearColor::White}, {TEXT("Nero"), FLinearColor(0.05f,0.05f,0.05f,1.f)},
+		{TEXT("Rosso"), FLinearColor(0.85f,0.15f,0.12f,1.f)}, {TEXT("Blu"), FLinearColor(0.12f,0.28f,0.85f,1.f)},
+		{TEXT("Verde"), FLinearColor(0.15f,0.6f,0.2f,1.f)}, {TEXT("Giallo"), FLinearColor(0.95f,0.8f,0.1f,1.f)},
+		{TEXT("Rosa"), FLinearColor(0.95f,0.45f,0.65f,1.f)}, {TEXT("Arancione"), FLinearColor(0.95f,0.45f,0.1f,1.f)},
+	};
+	for (const FCol& Col : Colors)
+	{
+		UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		FButtonStyle Style = Btn->GetStyle(); FSlateBrush Brush; Brush.DrawAs=ESlateBrushDrawType::RoundedBox; Brush.OutlineSettings.CornerRadii=FVector4(6,6,6,6); Brush.OutlineSettings.RoundingType=ESlateBrushRoundingType::FixedRadius;
+		Brush.TintColor = FSlateColor(FLinearColor(Col.C.R*0.35f, Col.C.G*0.35f, Col.C.B*0.35f, 1.f));
+		Style.SetNormal(Brush); Style.SetHovered(Brush); Style.SetPressed(Brush); Btn->SetStyle(Style);
+		UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass()); Txt->SetText(FText::FromString(Col.Name)); Txt->SetFont(HudFont(18)); Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White)); Btn->AddChild(Txt);
+		UHuntixMenuActionProxy* Proxy = NewObject<UHuntixMenuActionProxy>(this);
+		const FLinearColor Tint = Col.C;
+		const FString Name = Col.Name;
+		Proxy->Action = [this, Av, Slot, Tint, Name]() { if (Av) { Av->SetSlotTint(Slot, Tint); Av->SaveOutfit(); ShowToast(FString::Printf(TEXT("Colore: %s"), *Name)); } };
+		ActionProxies.Add(Proxy); Btn->OnClicked.AddDynamic(Proxy, &UHuntixMenuActionProxy::HandleClick);
+		WardrobeItemList->AddChildToVerticalBox(Btn)->SetPadding(FMargin(2,2,2,2));
+	}
+}
+

@@ -7,6 +7,7 @@
 #include "HuntixInteractionSubsystem.h"
 #include "HuntixStarterHouse.h"
 #include "HuntixNeedsComponent.h"
+#include "HuntixAvatarComponent.h"
 #include "HuntixPropActor.h"
 #include "HuntixTileSubsystem.h"
 #include "Animation/AnimSequence.h"
@@ -45,6 +46,9 @@ AHuntixCharacter::AHuntixCharacter()
 	GetCapsuleComponent()->InitCapsuleSize(34.f, 88.f);
 
 	Needs = CreateDefaultSubobject<UHuntixNeedsComponent>(TEXT("Needs"));
+
+	// Avatar modulare (slot SkeletalMesh con LeaderPose su Remy).
+	Avatar = CreateDefaultSubobject<UHuntixAvatarComponent>(TEXT("Avatar"));
 
 	// Layer animazioni domestiche: una clip alla volta, intervalli ritagliati e
 	// continuita' del bacino. Separato dal Character per riusarlo su NPC.
@@ -132,6 +136,12 @@ void AHuntixCharacter::BeginPlay()
 	{
 		InteractionAnim->SetSkeletalMesh(GetMesh());
 		InteractionAnim->OnFinished.AddDynamic(this, &AHuntixCharacter::HandleInteractionAnimFinished);
+	}
+
+	// Inizializza avatar modulare (leader = mesh Remy) e carica outfit salvato.
+	if (Avatar)
+	{
+		Avatar->Initialize(GetMesh());
 	}
 
 	// Il CMC parte in MOVE_Flying: il movimento orizzontale non dipende dal
@@ -402,7 +412,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 	// correzioni SetActorLocation fatte qui sotto (snap-Z/landing/teleport).
 	DiagPreTickPos = GetActorLocation();
 
-	const bool bFrozen = IsSeatedOrSleeping() || bInteractionLocked;
+	const bool bFrozen = IsSeatedOrSleeping() || bInteractionLocked || bWardrobePreviewMode;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (Move != nullptr)
 	{
@@ -1749,7 +1759,7 @@ void AHuntixCharacter::LogMoveAxis(const TCHAR* AxisName, float Value, float& La
 
 void AHuntixCharacter::MoveForward(float Value)
 {
-	if (IsSeatedOrSleeping() || bInteractionLocked)
+	if (IsSeatedOrSleeping() || bInteractionLocked || bWardrobePreviewMode)
 	{
 		LastMoveForward = LastMoveRight = 0.f;
 		bMoveInputActive = false;
@@ -1795,7 +1805,7 @@ void AHuntixCharacter::MoveForward(float Value)
 
 void AHuntixCharacter::MoveRight(float Value)
 {
-	if (IsSeatedOrSleeping() || bInteractionLocked)
+	if (IsSeatedOrSleeping() || bInteractionLocked || bWardrobePreviewMode)
 	{
 		LastMoveForward = LastMoveRight = 0.f;
 		bMoveInputActive = false;
@@ -3508,4 +3518,50 @@ void AHuntixCharacter::QueueToast(const FString& Msg)
 void AHuntixCharacter::ApplyMovementPenalty()
 {
 	// L'energia viene applicata nel Tick (MaxFlySpeed): qui nessuna azione extra.
+}
+
+void AHuntixCharacter::SetWardrobePreviewMode(bool bEnable)
+{
+	bWardrobePreviewMode = bEnable;
+	if (bWardrobePreviewMode)
+	{
+		WardrobePreviewYaw = GetActorRotation().Yaw;
+		// Camera frontale a figura intera (terza persona, davanti al personaggio).
+		bThirdPerson = true;
+		ApplyCameraMode();
+		if (CameraBoom)
+		{
+			CameraBoom->TargetArmLength = 260.f;
+			CameraBoom->SocketOffset = FVector(0.f, 0.f, 20.f);
+		}
+		// Piazza la camera davanti al personaggio (control rotation opposta al facing).
+		if (AController* C = GetController())
+		{
+			C->SetControlRotation(FRotator(-8.f, WardrobePreviewYaw + 180.f, 0.f));
+		}
+		SetActorRotation(FRotator(0.f, WardrobePreviewYaw, 0.f));
+		// Blocca input movimento mentre si prova l'outfit.
+		if (UCharacterMovementComponent* Move = GetCharacterMovement())
+		{
+			Move->StopMovementImmediately();
+			Move->Velocity = FVector::ZeroVector;
+		}
+	}
+	else
+	{
+		// Ripristina camera/movimento normale.
+		ApplyCameraMode();
+	}
+}
+
+void AHuntixCharacter::AddWardrobePreviewYaw(float DeltaYaw)
+{
+	if (!bWardrobePreviewMode) return;
+	WardrobePreviewYaw = FMath::UnwindDegrees(WardrobePreviewYaw + DeltaYaw);
+	SetActorRotation(FRotator(0.f, WardrobePreviewYaw, 0.f));
+	// Mantieni la camera frontale mentre il personaggio ruota.
+	if (AController* C = GetController())
+	{
+		C->SetControlRotation(FRotator(-8.f, WardrobePreviewYaw + 180.f, 0.f));
+	}
 }

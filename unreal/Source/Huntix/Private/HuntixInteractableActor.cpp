@@ -774,7 +774,9 @@ FString AHuntixInteractableActor::ExecuteInteractAction(const FString& ActionId,
 	else if (ActionId == TEXT("store")) { Msg = TEXT("Oggetto riposto"); }
 	else if (ActionId == TEXT("change_clothes"))
 	{
+		// Apri guardaroba 3D in-game (Unreal). Manteniamo anche il bridge Android.
 		FHuntixAndroidBridge::SendToAndroid(TEXT("OpenAvatarWardrobe"), TEXT("{}"));
+		if (User) { User->QueueToast(TEXT("@wardrobe:open")); }
 		Msg = TEXT("Guardaroba Remy aperto");
 	}
 	else if (ActionId == TEXT("take_drink"))

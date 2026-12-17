@@ -52,6 +52,13 @@ protected:
 	UFUNCTION() void OnJobsClose();
 	UFUNCTION() void OnMapClose();
 	UFUNCTION() void OnPanelClose();
+	UFUNCTION() void OnWardrobeClose();
+	UFUNCTION() void OnWardrobeRotateLeft();
+	UFUNCTION() void OnWardrobeRotateRight();
+	UFUNCTION() void OnWardrobeSave();
+	UFUNCTION() void OnWardrobeSlotClicked();
+	UFUNCTION() void OnWardrobeItemClicked();
+	UFUNCTION() void OnWardrobeColorClicked();
 
 private:
 	struct FMenuEntry
@@ -96,6 +103,20 @@ private:
 	UTextBlock* FocusTitleText = nullptr;
 	bool bFocusMenuOpen = false;
 	int32 LastFocusMenuSerial = 0;
+
+	/** Guardaroba 3D (personalizzazione avatar). */
+	UCanvasPanel* WardrobePanel = nullptr;
+	UVerticalBox* WardrobeSlotList = nullptr;
+	UVerticalBox* WardrobeItemList = nullptr;
+	UTextBlock* WardrobeTitleText = nullptr;
+	UTextBlock* WardrobeStatusText = nullptr;
+	int32 WardrobeSelectedSlot = 0; /* EHuntixAvatarSlot */
+	bool bWardrobeOpen = false;
+	void BuildWardrobePanel();
+	void RefreshWardrobeSlots();
+	void RefreshWardrobeItems();
+	void OpenWardrobe();
+	void CloseWardrobe(bool bSave);
 
 	/** Pannello informativo generico (@panel:) e keypad cassaforte (@keypad:). */
 	UCanvasPanel* InfoPanel = nullptr;

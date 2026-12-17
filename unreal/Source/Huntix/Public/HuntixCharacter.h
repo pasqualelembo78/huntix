@@ -11,6 +11,7 @@ class USpringArmComponent;
 class UAnimSequence;
 class AHuntixPropActor;
 class UHuntixNeedsComponent;
+class UHuntixAvatarComponent;
 
 /**
  * Pedone giocabile: cammina davvero (gravita, collisioni, capsule) e guarda
@@ -58,6 +59,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Huntix|Interact")
 	bool IsHoldingProp() const { return HeldProp != nullptr; }
 
+	UFUNCTION(BlueprintPure, Category = "Huntix|Avatar")
+	UHuntixAvatarComponent* GetAvatar() const { return Avatar; }
+
+	/** Modalita' guardaroba 3D: camera frontale + rotazione personaggio. */
+	void SetWardrobePreviewMode(bool bEnable);
+	bool IsWardrobePreviewMode() const { return bWardrobePreviewMode; }
+	void AddWardrobePreviewYaw(float DeltaYaw);
+
 	UFUNCTION(BlueprintPure, Category = "Huntix|Interact")
 	FString GetInteractPrompt() const;
 
@@ -84,6 +93,8 @@ public:
 	/** Messaggio pendente da mostrare (toast/pannello), consumato dall'HUD. */
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Interact")
 	FString ConsumePendingToast();
+
+	void QueueToast(const FString& Msg);
 
 	/** Codice inserito nel keypad per la cassaforte sotto focus. */
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Interact")
@@ -395,6 +406,12 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Needs")
 	TObjectPtr<UHuntixNeedsComponent> Needs;
 
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Avatar")
+	TObjectPtr<UHuntixAvatarComponent> Avatar;
+
+	bool bWardrobePreviewMode = false;
+	float WardrobePreviewYaw = 0.f;
+
 	float InteractTraceCooldown = 0.f;
 
 	bool bSeated = false;
@@ -449,7 +466,6 @@ private:
 	int32 AppliedSnapshotVersion = -1;
 	int32 FocusMenuSerial = 0;
 	FString PendingToast;
-	void QueueToast(const FString& Msg);
 
 	// Tap/long-press su oggetto (Opzione 1)
 	bool bTouchDown = false;
