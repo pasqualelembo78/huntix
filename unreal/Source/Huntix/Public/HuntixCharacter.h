@@ -222,14 +222,14 @@ protected:
 
 	/** Braccio piu' corto: negli interni (stanze 330 cm) evita di incastrarsi. */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
-	float ThirdPersonArmLength = 320.0f;
+	float ThirdPersonArmLength = 380.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
 	FVector FirstPersonCameraOffset = FVector(0.f, 0.f, 64.f);
 
 	/** Pivot appena sopra la capsula: camera all'altezza degli occhi, stabile. */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
-	FVector ThirdPersonSocketOffset = FVector(0.f, 0.f, 40.f);
+	FVector ThirdPersonSocketOffset = FVector(0.f, 0.f, 30.f);
 
 	/** Distanza in cm tra i piedi e il pavimento (0 = piedi a contatto). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
