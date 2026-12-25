@@ -1,7 +1,7 @@
 # HUNTIX — STATO MIGRAZIONE A UNREAL ENGINE
 
-> Riepilogo del lavoro svolto e prossimi passi. Aggiornato: **17/12/2026**.
-> Branch corrente: `unreal` (pushato su `origin/unreal`, HEAD `7c19606a`).
+> Riepilogo del lavoro svolto e prossimi passi. Aggiornato: **25/12/2026**.
+> Branch corrente: `unreal` (HEAD `eede8f7a`), pubblicato anche su `origin/main`.
 > Documento canonico del motore: **`unreal/README.md`**.
 > Regola sovraordinata: `HUNTIX_MANDATO.md` (Costituzione del gioco). Ogni nuova
 > feature va proposta con il suo **Riflesso della caccia alle uova** e con il
@@ -25,6 +25,22 @@ storia Git.
 
 ---
 
+
+## AGGIORNAMENTO (25/12/2026)
+
+### Joystick virtuali duali (Unreal)
+- **Left stick** = movimento (`Gamepad_LeftX/Y` → `MoveForward`/`MoveRight`),
+  **Right stick** = camera (`Gamepad_RightX/Y` → `TurnRate`/`LookUpRate`),
+  configurati in `AHuntixPlayerController::ActivateTouchInterface` e
+  `ConfigureDualJoysticks` (`eede8f7a`).
+- Dead zone software (`MoveStickDeadZone=0.25`, `LookStickDeadZone=0.15`),
+  sensibilità e inversione verticale regolabili via CVar
+  (`huntix.LookSensitivity`, `huntix.InvertLookY`); movimento sempre relativo
+  alla visuale corrente, nessun drag-camera manuale che interferisca con la
+  levetta destra e zone joystick escluse da tap/interazione.
+- `DefaultInput.ini` ripulito (solo assi gamepad/mouse) e sincronizzato nella
+  cartella Android. Deliverable: entrambi gli APK integrati (Shipping + Development)
+  copiati in `app/build/outputs/apk/release/` e in `/var/www/huntix.it/apk/`.
 
 ## AGGIORNAMENTO (14–17/12/2026)
 
