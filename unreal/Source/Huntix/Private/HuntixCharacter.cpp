@@ -32,6 +32,24 @@
 namespace
 {
 	/**
+	 * AddControllerYawInput/PitchInput moltiplicano il valore per gli scale
+	 * legacy di configurazione (InputYawScale=2.5, InputPitchScale=-2.5 con
+	 * bEnableLegacyInputScales=True). Dividiamo per il modulo di tale scala
+	 * affinche' LookYawRate/LookPitchRate esprimano gradi/sec reali, senza
+	 * alterare il segno (e quindi la direzione) dello sguardo corrente.
+	 */
+	static float GetLegacyLookScaleDivisor(const AController* ForController, bool bPitch)
+	{
+		const APlayerController* LookPC = Cast<APlayerController>(ForController);
+		if (!LookPC) return 1.f;
+		PRAGMA_DISABLE_DEPRECATION_WARNINGS
+		const float Scale = bPitch ? LookPC->GetDeprecatedInputPitchScale()
+		                           : LookPC->GetDeprecatedInputYawScale();
+		PRAGMA_ENABLE_DEPRECATION_WARNINGS
+		return FMath::Max(FMath::Abs(Scale), 0.001f);
+	}
+
+	/**
 	 * Diagnostica temporanea POSITION-JUMP (sola lettura: non tocca movimento,
 	 * animazioni o fisica). 0 = disattivata, 1 = una riga [POSFRAME] per frame.
 	 * Disattivarla a caldo con `huntix.PositionDiag 0` se serve ridurre il log.
@@ -340,9 +358,12 @@ void AHuntixCharacter::BeginPlay()
 
 void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
 {
-	// Durante una spinta, mantieni fisso il riferimento del joystick mentre
-	// personaggio e visuale ruotano insieme: usare lo yaw aggiornato della
-	// camera qui creerebbe un feedback che curva continuamente la traiettoria.
+	// La levetta sinistra comanda SOLO il personaggio: ruota il corpo verso la
+	// direzione di movimento senza mai toccare il control rotation, che e' la
+	// rotazione della camera (CameraBoom->bUsePawnControlRotation=true).
+	// La camera resta quindi ferma finche' non viene mossa con la levetta
+	// destra o il mouse; il movimento resta relativo alla visuale corrente
+	// (MoveInputYaw = ControlRotation.Yaw), stabilmente e senza feedback.
 	if (bThirdPerson)
 	{
 		if (IsSeatedOrSleeping() || bInteractionLocked)
@@ -374,10 +395,6 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 			TargetYaw = Velocity2D.Rotation().Yaw;
 		}
 
-		if (bMoveInputActive && bLookInputThisFrame)
-		{
-			bManualLookOverride = true;
-		}
 		{
 			const double NowS = FPlatformTime::Seconds();
 			if (NowS - LastFaceRotLogS > 0.25)
@@ -398,40 +415,8 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 		BodyRotation.Yaw = FMath::FixedTurn(
 			BodyRotation.Yaw, TargetYaw, 240.f * FMath::Max(0.f, DeltaTime));
 		SetActorRotation(BodyRotation);
-		if (!bManualLookOverride && !bLookInputThisFrame
-			&& (bMoveInputActive || Velocity2D.SizeSquared() > FMath::Square(1.f)))
-		{
-			// Il boom usa il control rotation: sincronizzalo con il corpo per
-			// impedire che il movimento del pawn lo trascini fuori asse.
-			// MAI forzare uno snap: se il corpo sta ancora raggiungendo la
-			// direzione di input (camera guardava altrove quando e' partito il
-			// movimento) riallineare il control yaw al body farebbe "tornare
-			// indietro" la visuale. Si sincronizza solo quando gia' allineati;
-			// in decelerazione (niente input) si riavvicina dolcemente.
-			const float BodyToCtrl = FMath::Abs(FMath::FindDeltaAngleDegrees(
-				BodyRotation.Yaw, NewControlRotation.Yaw));
-			if (BodyToCtrl < 5.f)
-			{
-				NewControlRotation.Yaw = BodyRotation.Yaw;
-				if (AController* CurrentController = GetController())
-				{
-					CurrentController->SetControlRotation(NewControlRotation);
-				}
-				bMoveTurnAppliedThisFrame = true;
-			}
-			else if (!bMoveInputActive)
-			{
-				NewControlRotation.Yaw = FMath::FixedTurn(
-					NewControlRotation.Yaw, BodyRotation.Yaw,
-					240.f * FMath::Max(0.f, DeltaTime));
-				if (AController* CurrentController = GetController())
-				{
-					CurrentController->SetControlRotation(NewControlRotation);
-				}
-				bMoveTurnAppliedThisFrame = true;
-			}
-			// else: input attivo ma corpo non ancora allineato -> non toccare il control yaw.
-		}
+		// Nessun SetControlRotation: il control rotation (e quindi la camera)
+		// cambia solo per input di sguardo o teleport espliciti.
 		return;
 	}
 
@@ -563,7 +548,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		const float DYaw = FMath::FindDeltaAngleDegrees(LastCtrlYaw, Ctrl.Yaw);
 		const float DPitch = FMath::Abs(FMath::FindDeltaAngleDegrees(LastCtrlPitch, Ctrl.Pitch));
 		TurnAnimYawRate = (DeltaSeconds > 0.001f) ? (DYaw / DeltaSeconds) : 0.f;
-		if (!bLookInputThisFrame && !bMoveTurnAppliedThisFrame
+		if (!bLookInputThisFrame
 			&& (FMath::Abs(DYaw) > 0.5f || FMath::Abs(DPitch) > 0.5f))
 		{
 			FHuntixAndroidBridge::Diag(FString::Printf(
@@ -584,7 +569,6 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		LastCtrlYaw = Ctrl.Yaw;
 		LastCtrlPitch = Ctrl.Pitch;
 		bLookInputThisFrame = false;
-		bMoveTurnAppliedThisFrame = false;
 
 		// La vista della camera (figlia del socket del boom) deve seguire il
 		// control rotation: con bInheritYaw/Pitch=true e rotazione relativa
@@ -1815,17 +1799,9 @@ void AHuntixCharacter::MoveForward(float Value)
 	const bool bWasZero = FMath::IsNearlyZero(LastMoveForward);
 	const float PrevMoveForward = LastMoveForward;
 	const float PrevMoveRight = LastMoveRight;
-	const bool bMoveInputWasActive = bMoveInputActive;
 	LastMoveForward = Value;
 	bMoveInputActive = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
 		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
-	// Un nuovo input di movimento (transizione da "nessun input" a "input")
-	// riattiva il controllo "relativo alla visuale": senza questo, una volta
-	// impostato bManualLookOverride non torna mai a false.
-	if (!bMoveInputWasActive && bMoveInputActive)
-	{
-		bManualLookOverride = false;
-	}
 	// Movimento sempre relativo alla visuale corrente (joystick destro = camera).
 	MoveInputYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
 	LogMoveAxis(TEXT("MoveForward"), Value, LastLoggedMoveForward);
@@ -1870,16 +1846,9 @@ void AHuntixCharacter::MoveRight(float Value)
 	const bool bWasZero = FMath::IsNearlyZero(LastMoveRight);
 	const float PrevMoveForward = LastMoveForward;
 	const float PrevMoveRight = LastMoveRight;
-	const bool bMoveInputWasActive = bMoveInputActive;
 	LastMoveRight = Value;
 	bMoveInputActive = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
 		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
-	// Un nuovo input di movimento (transizione da "nessun input" a "input")
-	// riattiva il controllo "relativo alla visuale" (vedi MoveForward).
-	if (!bMoveInputWasActive && bMoveInputActive)
-	{
-		bManualLookOverride = false;
-	}
 	// Movimento sempre relativo alla visuale corrente (joystick destro = camera).
 	MoveInputYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
 	LogMoveAxis(TEXT("MoveRight"), Value, LastLoggedMoveRight);
@@ -1966,7 +1935,7 @@ void AHuntixCharacter::TurnRate(float Value)
 	}
 	else
 	{
-		AddControllerYawInput(DeltaYaw);
+		AddControllerYawInput(DeltaYaw / GetLegacyLookScaleDivisor(GetController(), false));
 	}
 }
 
@@ -1984,7 +1953,9 @@ void AHuntixCharacter::LookUpRate(float Value)
 	const float Dt = GetWorld() ? FMath::Min(GetWorld()->GetDeltaSeconds(), 0.05f) : (1.f / 60.f);
 	const float Sensitivity = FMath::Clamp(CVarHuntixLookSensitivity.GetValueOnGameThread(), 0.1f, 5.0f);
 	const float Invert = CVarHuntixInvertLookY.GetValueOnGameThread() != 0 ? -1.f : 1.f;
-	AddControllerPitchInput(Sign * Invert * Normalized * LookPitchRate * Sensitivity * Dt);
+	AddControllerPitchInput(
+		(Sign * Invert * Normalized * LookPitchRate * Sensitivity * Dt)
+		/ GetLegacyLookScaleDivisor(GetController(), true));
 }
 
 

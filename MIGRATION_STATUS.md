@@ -1,7 +1,7 @@
 # HUNTIX — STATO MIGRAZIONE A UNREAL ENGINE
 
 > Riepilogo del lavoro svolto e prossimi passi. Aggiornato: **25/12/2026**.
-> Branch corrente: `unreal` (HEAD `eede8f7a`), pubblicato anche su `origin/main`.
+> Branch corrente: `unreal`, pubblicato anche su `origin/main`.
 > Documento canonico del motore: **`unreal/README.md`**.
 > Regola sovraordinata: `HUNTIX_MANDATO.md` (Costituzione del gioco). Ogni nuova
 > feature va proposta con il suo **Riflesso della caccia alle uova** e con il
@@ -41,6 +41,13 @@ storia Git.
 - `DefaultInput.ini` ripulito (solo assi gamepad/mouse) e sincronizzato nella
   cartella Android. Deliverable: entrambi gli APK integrati (Shipping + Development)
   copiati in `app/build/outputs/apk/release/` e in `/var/www/huntix.it/apk/`.
+- **Rifinitura (25/12 pomeriggio)**: `AHuntixCharacter::FaceRotation` non tocca
+  più `SetControlRotation` durante il movimento, quindi la levetta sinistra
+  ruota solo il corpo e la camera resta ferma (il movimento resta relativo
+  all'orientamento della visuale impostato dalla levetta destra/mouse).
+  Velocità della levetta destra ridotta a ~140°/s yaw e ~110°/s pitch reali,
+  normalizzando gli scale legacy `InputYawScale`/`InputPitchScale` senza
+  alterare la direzione dello sguardo. APK ricostruiti e ripubblicati.
 
 ## AGGIORNAMENTO (14–17/12/2026)
 

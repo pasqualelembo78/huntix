@@ -224,13 +224,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
 	float LookSensitivity = 2.0f;
 
-	/** Velocita' yaw camera per joystick analogico destro (gradi/sec a deflessione piena). */
+	/** Velocita' yaw camera per joystick analogico destro (gradi/sec reali a deflessione piena). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
-	float LookYawRate = 180.0f;
+	float LookYawRate = 140.0f;
 
-	/** Velocita' pitch camera per joystick analogico destro (gradi/sec a deflessione piena). */
+	/** Velocita' pitch camera per joystick analogico destro (gradi/sec reali a deflessione piena). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
-	float LookPitchRate = 140.0f;
+	float LookPitchRate = 110.0f;
 
 	/**
 	 * Dead zone software per il look analogico (0..1). Deve essere >= la dead
@@ -374,7 +374,6 @@ private:
 	float LastCtrlYaw = 0.f;
 	float LastCtrlPitch = 0.f;
 	bool bLookInputThisFrame = false;
-	bool bMoveTurnAppliedThisFrame = false;
 	bool bCameraDiagPrimed = false;
 	double CameraDesyncLogTime = 0.0;
 	// Sorgente di verita' per Z: PhysFlying azzera/attenua Velocity.Z con la
@@ -395,7 +394,6 @@ private:
 	float LastMoveRight = 0.f;
 	float MoveInputYaw = 0.f;
 	bool bMoveInputActive = false;
-	bool bManualLookOverride = false;
 	float LastLoggedMoveForward = 0.f;
 	float LastLoggedMoveRight = 0.f;
 
