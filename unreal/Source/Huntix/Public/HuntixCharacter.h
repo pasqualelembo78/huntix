@@ -204,6 +204,9 @@ protected:
 	void MoveRight(float Value);
 	void Turn(float Value);
 	void LookUp(float Value);
+	/** Camera da joystick analogico destro (valore continuo -1..1, scalato per dt). */
+	void TurnRate(float Value);
+	void LookUpRate(float Value);
 	/**
 	 * Rilascio del joystick (transizione input attivo -> 0): ferma
 	 * immediatamente il moto XY residuo (zero velocity, niente glide
@@ -217,8 +220,35 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Camera")
 	TObjectPtr<UCameraComponent> Camera;
 
-	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
+	/** Sensibilita' look da mouse (delta). */
+	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
 	float LookSensitivity = 2.0f;
+
+	/** Velocita' yaw camera per joystick analogico destro (gradi/sec a deflessione piena). */
+	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
+	float LookYawRate = 180.0f;
+
+	/** Velocita' pitch camera per joystick analogico destro (gradi/sec a deflessione piena). */
+	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
+	float LookPitchRate = 140.0f;
+
+	/**
+	 * Dead zone software per il look analogico (0..1). Deve essere >= la dead
+	 * zone dell'asse nel DefaultInput.ini (0.15 per Gamepad_RightX/Y) per non
+	 * essere effettivamente inefficace: il valore reale e' la piu' alta tra
+	 * le due.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
+	float LookStickDeadZone = 0.15f;
+
+	/**
+	 * Dead zone software per i joystick di movimento (0..1). Deve essere
+	 * >= la dead zone dell'asse nel DefaultInput.ini (0.25 per
+	 * Gamepad_LeftX/Y) cosi' le micro-deflessioni vicino al centro non
+	 * generano movimento.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
+	float MoveStickDeadZone = 0.25f;
 
 	/** Braccio piu' corto: negli interni (stanze 330 cm) evita di incastrarsi. */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Camera")
@@ -471,6 +501,8 @@ private:
 	bool bTouchDown = false;
 	bool bLongPressGrabbed = false;
 	bool bTouchLookDrag = false;
+	/** Il tocco e' iniziato su una zona joystick virtuale: ignora interazione/tap. */
+	bool bTouchIsJoystickZone = false;
 	FVector2D TouchDownScreenPos = FVector2D::ZeroVector;
 	/** Ultima posizione del dito (Android non ha posizione mouse). */
 	FVector2D TouchCurrentScreenPos = FVector2D::ZeroVector;

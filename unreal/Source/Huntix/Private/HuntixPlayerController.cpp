@@ -3,9 +3,14 @@
 #include "HuntixAndroidBridge.h"
 #include "HuntixCharacter.h"
 
+#include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
+#include "GameFramework/TouchInterface.h"
 #include "Input/Events.h"
 #include "Input/Reply.h"
 #include "Layout/Geometry.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Slate/DeferredCleanupSlateBrush.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 
 #include <cmath>
@@ -13,13 +18,11 @@
 namespace
 {
 	/**
-	 * SVirtualJoystick standard + log dei punti esatti della catena touch:
-	 * - OnTouchStarted: il tocco Android e' arrivato a Slate/joystick;
-	 * - HandleTouch: coordinate del dito e assi normalizzati che il widget
-	 *   sta per inviare come Gamepad_LeftX / Gamepad_LeftY;
-	 * - OnTouchEnded: rilascio e azzeramento assi.
+	 * Joystick virtuale strumentato (diagnostica) con supporto a 2 levette:
+	 * - sinistra: movimento (Gamepad_LeftX/Y)
+	 * - destra: camera (Gamepad_RightX/Y)
 	 *
-	 * Non cambia il comportamento del joystick: chiama sempre Super.
+	 * Non cambia la logica di movimento/camera: solo inoltra gli assi UE.
 	 */
 	class SHuntixVirtualJoystick : public SVirtualJoystick
 	{
@@ -79,13 +82,12 @@ namespace
 			if (Control.CorrectedVisualSize.X > 1.f && Control.CorrectedVisualSize.Y > 1.f)
 			{
 				AxisX = FMath::Clamp(Control.ThumbPosition.X * 2.f / Control.CorrectedVisualSize.X, -1.f, 1.f);
-				// Il joystick Slate inverte Y quando invia Gamepad_LeftY.
 				AxisY = FMath::Clamp(-Control.ThumbPosition.Y * 2.f / Control.CorrectedVisualSize.Y, -1.f, 1.f);
 			}
 
 			FHuntixAndroidBridge::Diag(FString::Printf(
-				TEXT("[Joy] ASSI touch=%d local=%.0f,%.0f axisX=%.2f axisY=%.2f -> Gamepad_LeftX/LeftY"),
-				ControlIndex, LocalCoord.X, LocalCoord.Y, AxisX, AxisY));
+				TEXT("[Joy] ASSI ctrl=%d touch=%d local=%.0f,%.0f axisX=%.2f axisY=%.2f"),
+				ControlIndex, Control.CapturedPointerIndex, LocalCoord.X, LocalCoord.Y, AxisX, AxisY));
 			return bHandled;
 		}
 
@@ -93,12 +95,106 @@ namespace
 		double LastMoveLogTime = 0.0;
 		double LastAxisLogTime = 0.0;
 	};
+
+	static void ConfigureStickControl(SVirtualJoystick::FControlInfo& Out,
+		const FVector2D& Center, const FVector2D& VisualSize, const FKey& MainKey, const FKey& AltKey,
+		const UTouchInterface* TouchIface)
+	{
+		Out.Center = Center;
+		Out.VisualSize = VisualSize;
+		Out.ThumbSize = VisualSize * 0.42f;
+		Out.InteractionSize = FVector2D(VisualSize.X * 1.35f, VisualSize.Y * 1.35f);
+		Out.InputScale = FVector2D(1.f, 1.f);
+		Out.MainInputKey = MainKey;
+		Out.AltInputKey = AltKey;
+		Out.bTreatAsButton = false;
+
+		// Riusa le immagini del touch interface di default (sfondo + thumb).
+		if (TouchIface && TouchIface->Controls.Num() > 0)
+		{
+			const FTouchInputControl& Src = TouchIface->Controls[0];
+			Out.Image1 = Src.Image1
+				? StaticCastSharedRef<ISlateBrushSource>(FDeferredCleanupSlateBrush::CreateBrush(Src.Image1))
+				: TSharedPtr<ISlateBrushSource>();
+			Out.Image2 = Src.Image2
+				? StaticCastSharedRef<ISlateBrushSource>(FDeferredCleanupSlateBrush::CreateBrush(Src.Image2))
+				: TSharedPtr<ISlateBrushSource>();
+		}
+	}
+}
+
+void ConfigureDualJoysticks(const TSharedPtr<SVirtualJoystick>& Joy,
+	const UTouchInterface* TouchIface)
+{
+	if (!Joy.IsValid()) return;
+
+	// Parametri globali: opacità visibile ma discreta, nessun reset aggressivo,
+	// attivazione immediata per risposta naturale su touch.
+	Joy->SetGlobalParameters(
+		0.55f,  // ActiveOpacity
+		0.18f,  // InactiveOpacity
+		0.6f,   // TimeUntilDeactive
+		0.6f,   // TimeUntilReset
+		0.0f,   // ActivationDelay (nessun ritardo: risposta immediata)
+		false,  // bPreventReCenter (il centro segue il primo tocco nell'area)
+		0.0f);  // StartupDelay
+
+	// Dimensioni/posizioni in coordinate Slate normalizzate (0..1, Y verso il basso).
+	// Calcoliamo il diametro dal lato corto dello schermo per avere levette
+	// circolari (non ovali) sia in landscape sia in portrait su smartphone.
+	FVector2D ViewportSize(2400.f, 1080.f);
+	if (GEngine && GEngine->GameViewport)
+	{
+		FVector2D RealSize(0.f, 0.f);
+		GEngine->GameViewport->GetViewportSize(RealSize);
+		if (RealSize.X > 100.f && RealSize.Y > 100.f) ViewportSize = RealSize;
+	}
+	const float ShortSide = FMath::Min(ViewportSize.X, ViewportSize.Y);
+	const float DiameterPx = FMath::Clamp(ShortSide * 0.23f, 140.f, 250.f);
+	const FVector2D StickSize(DiameterPx / ViewportSize.X, DiameterPx / ViewportSize.Y);
+	const float CenterY = 1.f - (DiameterPx * 0.85f) / ViewportSize.Y;
+
+	// Sinistra = movimento, destra = camera; area di presa generosa per il pollice.
+	SVirtualJoystick::FControlInfo Left;
+	ConfigureStickControl(Left, FVector2D(0.16f, CenterY), StickSize,
+		EKeys::Gamepad_LeftX, EKeys::Gamepad_LeftY, TouchIface);
+	Left.InteractionSize = StickSize * 1.45f;
+
+	SVirtualJoystick::FControlInfo Right;
+	ConfigureStickControl(Right, FVector2D(0.84f, CenterY), StickSize,
+		EKeys::Gamepad_RightX, EKeys::Gamepad_RightY, TouchIface);
+	Right.InteractionSize = StickSize * 1.45f;
+
+	TArray<SVirtualJoystick::FControlInfo> Controls;
+	Controls.Add(Left);
+	Controls.Add(Right);
+	Joy->SetControls(Controls);
 }
 
 TSharedPtr<SVirtualJoystick> AHuntixPlayerController::CreateVirtualJoystick()
 {
-	FHuntixAndroidBridge::Diag(TEXT("[Joy] creazione joystick virtuale strumentato"));
+	FHuntixAndroidBridge::Diag(TEXT("[Joy] creazione joystick virtuale DUAL (move sx + camera dx)"));
 	return SNew(SHuntixVirtualJoystick);
+}
+
+void AHuntixPlayerController::ActivateTouchInterface(UTouchInterface* NewTouchInterface)
+{
+	Super::ActivateTouchInterface(NewTouchInterface);
+
+	// UTouchInterface::Activate (chiamato da Super) sovrascrive i controlli con
+	// quelli dell'asset di default (una sola levetta): riponiamo qui la
+	// configurazione DUAL, che e' l'unica valida per il gioco 3D.
+	const UTouchInterface* TouchIface = CurrentTouchInterface != nullptr
+		? CurrentTouchInterface.Get() : NewTouchInterface;
+	if (!TouchIface)
+	{
+		TouchIface = LoadObject<UTouchInterface>(nullptr,
+			TEXT("/Engine/MobileResources/HUD/DefaultVirtualJoysticks.DefaultVirtualJoysticks"));
+	}
+	ConfigureDualJoysticks(VirtualJoystick, TouchIface);
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Joy] DUAL applicato: controls=%d"),
+		VirtualJoystick.IsValid() ? 2 : 0));
 }
 
 bool AHuntixPlayerController::InputTouch(uint32 Handle, ETouchType::Type Type,
@@ -108,27 +204,31 @@ bool AHuntixPlayerController::InputTouch(uint32 Handle, ETouchType::Type Type,
 	const bool bResult = Super::InputTouch(Handle, Type, TouchLocation, Force,
 		DeviceTimestamp, TouchpadIndex);
 
-	// Primo dito: inoltra al character la posizione reale sullo schermo.
+	// Inoltra i tocchi al character per tap/interazione oggetti.
+	// - Handle 0: comportamento storico (tap su oggetti/arredi).
+	// - Handle >= 1: inoltrato solo per aggiornare posizione/drag detection,
+	//   senza avviare nuove interazioni (evita conflitti con il secondo joystick).
+	AHuntixCharacter* Character = Cast<AHuntixCharacter>(GetPawn());
+	if (!Character) return bResult;
+
 	if (Handle == 0)
 	{
-		AHuntixCharacter* Character = Cast<AHuntixCharacter>(GetPawn());
 		switch (Type)
 		{
 		case ETouchType::Began:
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Touch] begin screen=%.0f,%.0f force=%.2f"),
 				TouchLocation.X, TouchLocation.Y, Force));
-			if (Character) Character->TouchBeginAt(TouchLocation);
+			Character->TouchBeginAt(TouchLocation);
 			break;
 		case ETouchType::Moved:
-		case ETouchType::FirstMove:
-			if (Character) Character->TouchMoveAt(TouchLocation);
+			Character->TouchMoveAt(TouchLocation);
 			break;
 		case ETouchType::Ended:
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Touch] end screen=%.0f,%.0f type=%d"),
 				TouchLocation.X, TouchLocation.Y, (int32)Type));
-			if (Character) Character->TouchEndAt(TouchLocation);
+			Character->TouchEndAt(TouchLocation);
 			break;
 		default:
 			break;

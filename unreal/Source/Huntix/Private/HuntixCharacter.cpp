@@ -39,6 +39,40 @@ namespace
 	static TAutoConsoleVariable<int32> CVarHuntixPositionDiag(
 		TEXT("huntix.PositionDiag"), 1,
 		TEXT("Huntix: log per-frame delle coordinate della capsule (diagnosi scatti)."));
+
+	// Sensibilita' e inversione del joystick destro, regolabili a runtime
+	// (es. `huntix.LookSensitivity 0.7`, `huntix.InvertLookY 1` via UECommandLine.txt).
+	static TAutoConsoleVariable<float> CVarHuntixLookSensitivity(
+		TEXT("huntix.LookSensitivity"), 1.0f,
+		TEXT("Huntix: moltiplicatore di sensibilita' della camera da joystick destro (default 1.0)."));
+	static TAutoConsoleVariable<int32> CVarHuntixInvertLookY(
+		TEXT("huntix.InvertLookY"), 0,
+		TEXT("Huntix: inverte l'asse verticale del joystick destro (0 = naturale, 1 = invertito)."));
+
+	/**
+	 * Zona di interazione delle due levette virtuali. Replica la geometria
+	 * di ConfigureDualJoysticks (HuntixPlayerController.cpp): le due
+	 * levette hanno centro x=0.16 (sinistra, movimento) e x=0.84 (destra,
+	 * camera), entrambe a y=CenterY, con half-extent di InterSize =
+	 * StickSize * 1.45 / 2. Serve per non confondere un tocco nelle zone
+	 * delle levette con tap/interazione sugli oggetti.
+	 */
+	bool IsVirtualJoystickZone(const FVector2D& ScreenPos, const FVector2D& ViewportSize)
+	{
+		if (ViewportSize.X <= 100.f || ViewportSize.Y <= 100.f) return false;
+		const float ShortSide = FMath::Min(ViewportSize.X, ViewportSize.Y);
+		const float DiameterPx = FMath::Clamp(ShortSide * 0.23f, 140.f, 250.f);
+		const float CenterY = 1.f - (DiameterPx * 0.85f) / ViewportSize.Y;
+		const FVector2D StickSize(DiameterPx / ViewportSize.X, DiameterPx / ViewportSize.Y);
+		const FVector2D InterHalf(StickSize.X * 1.45f * 0.5f, StickSize.Y * 1.45f * 0.5f);
+		const float Nx = ScreenPos.X / ViewportSize.X;
+		const float Ny = ScreenPos.Y / ViewportSize.Y;
+		const bool bLeft = FMath::Abs(Nx - 0.16f) <= InterHalf.X
+			&& Ny >= CenterY - InterHalf.Y && Ny <= CenterY + InterHalf.Y;
+		const bool bRight = FMath::Abs(Nx - 0.84f) <= InterHalf.X
+			&& Ny >= CenterY - InterHalf.Y && Ny <= CenterY + InterHalf.Y;
+		return bLeft || bRight;
+	}
 }
 
 AHuntixCharacter::AHuntixCharacter()
@@ -1630,6 +1664,10 @@ void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		TEXT("Turn"), this, &AHuntixCharacter::Turn);
 	PlayerInputComponent->BindAxis(
 		TEXT("LookUp"), this, &AHuntixCharacter::LookUp);
+	PlayerInputComponent->BindAxis(
+		TEXT("TurnRate"), this, &AHuntixCharacter::TurnRate);
+	PlayerInputComponent->BindAxis(
+		TEXT("LookUpRate"), this, &AHuntixCharacter::LookUpRate);
 
 	// Interazione casa (desktop/test): E prendi/posa, F lancia, R ruota, G posa.
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AHuntixCharacter::Interact);
@@ -1765,17 +1803,31 @@ void AHuntixCharacter::MoveForward(float Value)
 		bMoveInputActive = false;
 		return;
 	}
+	// Dead zone software del joystick di movimento: valori sotto la
+	// soglia (es. micro-deflessioni vicino al centro) vengono trattati
+	// come zero, cosi' il personaggio non "scivola" appena si tocca
+	// il bordo della levetta.
+	const float MoveDeadZone = FMath::Clamp(MoveStickDeadZone, 0.f, 0.9f);
+	if (FMath::Abs(Value) <= MoveDeadZone)
+	{
+		Value = 0.f;
+	}
 	const bool bWasZero = FMath::IsNearlyZero(LastMoveForward);
 	const float PrevMoveForward = LastMoveForward;
 	const float PrevMoveRight = LastMoveRight;
-	if (!bMoveInputActive && !FMath::IsNearlyZero(Value, 0.05f))
-	{
-		MoveInputYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
-		bManualLookOverride = false;
-	}
+	const bool bMoveInputWasActive = bMoveInputActive;
 	LastMoveForward = Value;
 	bMoveInputActive = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
 		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
+	// Un nuovo input di movimento (transizione da "nessun input" a "input")
+	// riattiva il controllo "relativo alla visuale": senza questo, una volta
+	// impostato bManualLookOverride non torna mai a false.
+	if (!bMoveInputWasActive && bMoveInputActive)
+	{
+		bManualLookOverride = false;
+	}
+	// Movimento sempre relativo alla visuale corrente (joystick destro = camera).
+	MoveInputYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
 	LogMoveAxis(TEXT("MoveForward"), Value, LastLoggedMoveForward);
 	if (FMath::IsNearlyZero(Value))
 	{
@@ -1789,9 +1841,7 @@ void AHuntixCharacter::MoveForward(float Value)
 		}
 		return;
 	}
-	const float InputYaw = bMoveInputActive ? MoveInputYaw
-		: (Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw);
-	const FRotator Yaw(0.f, InputYaw, 0.f);
+	const FRotator Yaw(0.f, MoveInputYaw, 0.f);
 	const FVector Forward = FRotationMatrix(Yaw).GetUnitAxis(EAxis::X);
 	if (!bLoggedMoveInput || bWasZero)
 	{
@@ -1811,17 +1861,27 @@ void AHuntixCharacter::MoveRight(float Value)
 		bMoveInputActive = false;
 		return;
 	}
+	// Dead zone software del joystick di movimento (vedi MoveForward).
+	const float MoveDeadZone = FMath::Clamp(MoveStickDeadZone, 0.f, 0.9f);
+	if (FMath::Abs(Value) <= MoveDeadZone)
+	{
+		Value = 0.f;
+	}
 	const bool bWasZero = FMath::IsNearlyZero(LastMoveRight);
 	const float PrevMoveForward = LastMoveForward;
 	const float PrevMoveRight = LastMoveRight;
-	if (!bMoveInputActive && !FMath::IsNearlyZero(Value, 0.05f))
-	{
-		MoveInputYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
-		bManualLookOverride = false;
-	}
+	const bool bMoveInputWasActive = bMoveInputActive;
 	LastMoveRight = Value;
 	bMoveInputActive = !FMath::IsNearlyZero(LastMoveForward, 0.05f)
 		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f);
+	// Un nuovo input di movimento (transizione da "nessun input" a "input")
+	// riattiva il controllo "relativo alla visuale" (vedi MoveForward).
+	if (!bMoveInputWasActive && bMoveInputActive)
+	{
+		bManualLookOverride = false;
+	}
+	// Movimento sempre relativo alla visuale corrente (joystick destro = camera).
+	MoveInputYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
 	LogMoveAxis(TEXT("MoveRight"), Value, LastLoggedMoveRight);
 	if (FMath::IsNearlyZero(Value))
 	{
@@ -1833,9 +1893,7 @@ void AHuntixCharacter::MoveRight(float Value)
 		}
 		return;
 	}
-	const float InputYaw = bMoveInputActive ? MoveInputYaw
-		: (Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw);
-	const FRotator Yaw(0.f, InputYaw, 0.f);
+	const FRotator Yaw(0.f, MoveInputYaw, 0.f);
 	const FVector Right = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
 	if (!bLoggedMoveInput || bWasZero)
 	{
@@ -1885,6 +1943,48 @@ void AHuntixCharacter::LookUp(float Value)
 {
 	if (!FMath::IsNearlyZero(Value, 0.001f)) bLookInputThisFrame = true;
 	AddControllerPitchInput(Value * LookSensitivity);
+}
+
+void AHuntixCharacter::TurnRate(float Value)
+{
+	const float DeadZone = FMath::Clamp(LookStickDeadZone, 0.f, 0.9f);
+	const float AbsValue = FMath::Abs(Value);
+	if (AbsValue <= DeadZone) return;
+
+	const float Sign = Value > 0.f ? 1.f : -1.f;
+	// Normalizza su [0,1]: la deflessione piena e' 1.0 (valori oltre 1,
+	// se presenti, vengono saturati).
+	const float Normalized = FMath::Clamp((AbsValue - DeadZone) / (1.f - DeadZone), 0.f, 1.f);
+	bLookInputThisFrame = true;
+	const float Dt = GetWorld() ? FMath::Min(GetWorld()->GetDeltaSeconds(), 0.05f) : (1.f / 60.f);
+	const float Sensitivity = FMath::Clamp(CVarHuntixLookSensitivity.GetValueOnGameThread(), 0.1f, 5.0f);
+	const float DeltaYaw = Sign * Normalized * LookYawRate * Sensitivity * Dt;
+	if (bWardrobePreviewMode)
+	{
+		// In guardaroba la levetta destra ruota il personaggio a 360° (camera frontale).
+		AddWardrobePreviewYaw(DeltaYaw);
+	}
+	else
+	{
+		AddControllerYawInput(DeltaYaw);
+	}
+}
+
+void AHuntixCharacter::LookUpRate(float Value)
+{
+	if (bWardrobePreviewMode) return;
+	const float DeadZone = FMath::Clamp(LookStickDeadZone, 0.f, 0.9f);
+	const float AbsValue = FMath::Abs(Value);
+	if (AbsValue <= DeadZone) return;
+
+	const float Sign = Value > 0.f ? 1.f : -1.f;
+	// Normalizza su [0,1] e satura i valori oltre 1 (deflessione piena = 1).
+	const float Normalized = FMath::Clamp((AbsValue - DeadZone) / (1.f - DeadZone), 0.f, 1.f);
+	bLookInputThisFrame = true;
+	const float Dt = GetWorld() ? FMath::Min(GetWorld()->GetDeltaSeconds(), 0.05f) : (1.f / 60.f);
+	const float Sensitivity = FMath::Clamp(CVarHuntixLookSensitivity.GetValueOnGameThread(), 0.1f, 5.0f);
+	const float Invert = CVarHuntixInvertLookY.GetValueOnGameThread() != 0 ? -1.f : 1.f;
+	AddControllerPitchInput(Sign * Invert * Normalized * LookPitchRate * Sensitivity * Dt);
 }
 
 
@@ -2227,10 +2327,29 @@ void AHuntixCharacter::TouchBeginAt(const FVector2D& ScreenPos)
 	bTouchDown = true;
 	bLongPressGrabbed = false;
 	bTouchLookDrag = false;
+	bTouchIsJoystickZone = false;
+
+	// Le due levette virtuali occupano gli angoli bassi (stessa geometria di
+	// ConfigureDualJoysticks): un tocco che nasce lì appartiene al
+	// joystick (movimento/camera), non a tap/interazione.
+	FVector2D ViewportSize(0.f, 0.f);
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->GetViewportSize(ViewportSize);
+	}
+	bTouchIsJoystickZone = IsVirtualJoystickZone(ScreenPos, ViewportSize);
 
 	// Se sto gia' tenendo un oggetto (o spostando un arredo), il tap/release
 	// gestira' la posa: nessun grab nuovo.
 	if (HeldProp || MovingInteractable.IsValid())
+	{
+		TouchDownProp = nullptr;
+		TouchDownInteractable = nullptr;
+		return;
+	}
+
+	// Tocco su joystick: non fare trace interazione (evita falsi focus/tap).
+	if (bTouchIsJoystickZone)
 	{
 		TouchDownProp = nullptr;
 		TouchDownInteractable = nullptr;
@@ -2256,9 +2375,10 @@ void AHuntixCharacter::TouchBeginAt(const FVector2D& ScreenPos)
 		TouchDownInteractable = nullptr;
 	}
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[Touch] begin screen=%.0f,%.0f prop=%s interactable=%s"),
+		TEXT("[Touch] begin screen=%.0f,%.0f prop=%s interactable=%s joyZone=%d"),
 		ScreenPos.X, ScreenPos.Y,
-		*GetNameSafe(TouchDownProp.Get()), *GetNameSafe(TouchDownInteractable.Get())));
+		*GetNameSafe(TouchDownProp.Get()), *GetNameSafe(TouchDownInteractable.Get()),
+		bTouchIsJoystickZone ? 1 : 0));
 }
 
 void AHuntixCharacter::TouchMoveAt(const FVector2D& ScreenPos)
@@ -2267,42 +2387,39 @@ void AHuntixCharacter::TouchMoveAt(const FVector2D& ScreenPos)
 	const FVector2D Prev = TouchCurrentScreenPos;
 	TouchCurrentScreenPos = ScreenPos;
 
-	// Drag per guardarsi intorno (mobile: touch non genera MouseX/MouseY).
-	// Non attivo durante spostamento arredo / long-press grab.
+	// Durante spostamento arredo / long-press grab non gestire drag.
 	if (MovingInteractable.IsValid() || HeldProp || bLongPressGrabbed) return;
 
 	const float TotalDist = FVector2D::Distance(TouchCurrentScreenPos, TouchDownScreenPos);
-	const bool bStartedRightSide = TouchDownScreenPos.X > 400.f; // evita joystick sinistro
+
+	// I due joystick virtuali gestiscono movimento (sinistro) e camera (destro).
+	// Qui NON applichiamo più il drag-camera manuale: eviterebbe interferenze e
+	// doppio input con la levetta destra. Teniamo solo il tracciamento distanza
+	// per distinguere tap da drag.
+	if (bTouchIsJoystickZone)
+	{
+		if (TotalDist > 18.f) bTouchLookDrag = true; // marca come "non tap"
+		return;
+	}
+
+	// Fuori dalle zone joystick: manteniamo il drag solo per casi speciali
+	// (es. anteprima guardaroba), senza controllare la camera di gameplay.
 	if (!bTouchLookDrag)
 	{
-		if (bStartedRightSide && TotalDist > 18.f)
+		if (TotalDist > 18.f)
 		{
 			bTouchLookDrag = true;
 			TouchLastLookPos = Prev;
 		}
 	}
-	if (bTouchLookDrag)
+	if (bTouchLookDrag && bWardrobePreviewMode)
 	{
 		const FVector2D Delta = TouchCurrentScreenPos - TouchLastLookPos;
 		TouchLastLookPos = TouchCurrentScreenPos;
 		const float TouchSensitivity = 0.12f;
 		if (!FMath::IsNearlyZero(Delta.X))
 		{
-			// In guardaroba il drag orizzontale ruota il personaggio a 360°
-			// (camera frontale fissa); in gameplay resta il normale look.
-			if (bWardrobePreviewMode)
-			{
-				AddWardrobePreviewYaw(Delta.X * TouchSensitivity);
-			}
-			else
-			{
-				AddControllerYawInput(Delta.X * TouchSensitivity);
-			}
-			bLookInputThisFrame = true;
-		}
-		if (!FMath::IsNearlyZero(Delta.Y) && !bWardrobePreviewMode)
-		{
-			AddControllerPitchInput(-Delta.Y * TouchSensitivity);
+			AddWardrobePreviewYaw(Delta.X * TouchSensitivity);
 			bLookInputThisFrame = true;
 		}
 	}
@@ -2310,7 +2427,7 @@ void AHuntixCharacter::TouchMoveAt(const FVector2D& ScreenPos)
 
 void AHuntixCharacter::HandleTouchHold()
 {
-	if (!bTouchDown || bLongPressGrabbed) return;
+	if (!bTouchDown || bLongPressGrabbed || bTouchIsJoystickZone) return;
 	if (HeldProp || MovingInteractable.IsValid()) return;
 	AHuntixPropActor* Prop = TouchDownProp.Get();
 
@@ -2405,6 +2522,16 @@ void AHuntixCharacter::TouchEndAt(const FVector2D& ScreenPos)
 	if (bLongPressGrabbed)
 	{
 		bLongPressGrabbed = false;
+		TouchDownProp = nullptr;
+		TouchDownInteractable = nullptr;
+		return;
+	}
+
+	// Tocco nato su una levetta virtuale: mai trattarlo come tap/interazione.
+	if (bTouchIsJoystickZone)
+	{
+		bTouchIsJoystickZone = false;
+		bTouchLookDrag = false;
 		TouchDownProp = nullptr;
 		TouchDownInteractable = nullptr;
 		return;

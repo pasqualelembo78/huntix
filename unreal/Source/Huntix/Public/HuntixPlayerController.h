@@ -18,6 +18,7 @@ class HUNTIX_API AHuntixPlayerController : public APlayerController
 
 public:
 	virtual TSharedPtr<SVirtualJoystick> CreateVirtualJoystick() override;
+	virtual void ActivateTouchInterface(UTouchInterface* NewTouchInterface) override;
 
 	/**
 	 * I tocchi Android arrivano qui (SceneViewport -> ViewportClient ->
