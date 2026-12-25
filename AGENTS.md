@@ -9,19 +9,33 @@
 > uova"** (ogni nuova funzionalità va proposta con la sua integrazione uova).
 > In caso di conflitto, il Mandato prevale sul resto di questo file.
 >
-> **Unity non è più il motore del gioco** (§15 del Mandato): `unity-project/`,
-> `unityLibrary/` e i riferimenti storici restano archivio non operativo.
+> ## VINCOLO ASSOLUTO — SEMPRE UNREAL ENGINE 5, MAI UNITY (§15 Mandato)
+> **Unreal Engine 5 è l'UNICO motore grafico di HUNTIX.** Unity **non deve MAI**
+> essere usato, modificato, compilato, esteso, importato o ripristinato come
+> motore: ogni lavoro 3D/AR, ogni nuova feature, asset, animazione, build e
+> deliverable va fatto **sempre in Unreal Engine 5** (`unreal/Huntix.uproject`)
+> con il bridge bidirezionale Android ↔ Unreal. `unity-project/`,
+> `unityLibrary/`, `origin/unity` e i nomi storici `Unity*` sono **solo archivio
+> non operativo** (§15): si leggono per memoria storica, non si eseguono né si
+> toccano. Nessuna richiesta, nemmeno se cita Unity, autorizza a tornare a Unity.
 
 ## Repository
 - Root: `/root/giochi/huntix` (git). Backend preprocessing in `backend/preprocessing`,
   tile/POI server in `backend/traffic/tile_server.py`, app Android in `app/`,
-  **motore di gioco Unreal Engine 5 in `unreal/`**. `unity-project/` è archivio
-  storico (recuperabile da `origin/unity`), non va esteso né usato come motore.
+  **motore di gioco Unreal Engine 5 in `unreal/`** (unico motore ammesso, §15).
+  `unity-project/` è archivio storico (recuperabile da `origin/unity`): **MAI**
+  usarlo, estenderlo, compilarlo o ripristinarlo come motore.
 - UI/messaggi in italiano. Check attuali: build editor Unreal
   (`Build.sh HuntixEditor Linux Development -project=unreal/Huntix.uproject`) e
   build Gradle Android (`:app:compileDebugJavaWithJavac` / `:app:assembleRelease`).
   `./check.sh` in `backend/preprocessing/cscheck` è il check dei preprocessing
   (modalità completa con `-define:HUNTIX_FULL`), non del motore grafico.
+
+> [!CAUTION]
+> **Prima di qualunque comando o modifica:** motore = **Unreal Engine 5**,
+> sempre e comunque. **Unity è bandito come motore** (§15 Mandato): non esistono
+> comandi di build Unity, né nuovi asset/script Unity. Se una richiesta sembra
+> riguardare Unity, si tratta solo di archivio storico: si implementa in Unreal 5.
 
 ## Comandi convenzionali (frasi dell'utente → azione)
 - **"aggiorna tile italia"** (o "fai l'aggiornamento completo dei POI") → esegui:
@@ -78,6 +92,8 @@
   ripulisce la cartella release. Non basta la sola compilazione (`Build.sh Huntix Android
   Development` o `:app:compileDebugJavaWithJavac`) e non va consegnato il solo
   APK standalone del motore: serve sempre l'APK dell'app completa.
+  **MAI usare script/export Unity** (`build_release.sh`, `unity-export.gradle`,
+  `unity-project/`): l'unica build valida è `./build-unreal.sh`, con motore Unreal 5.
 - **"aggiorna nazione <slug>"** (anche "aggiorna il paese <slug>", es. germania,
   francia, spagna, austria, portogallo, usa...) → esegui l'autopilota
   `nohup ./mondo_tile.sh <slug> > /tmp/mondo_tile.log 2>&1 &`. In un colpo solo:
@@ -194,8 +210,8 @@
 > memoria dei bug: i principi (mai l'hit più alto, niente proxy altimetrici,
 > passo mesh coerente col DEM, collider solo vicino, mondo che non finisce) vanno
 > riletti in chiave Unreal quando si tocca altitudine/terreno/spawn in
-> `unreal/Source/Huntix`. Non è una guida al codice Unity, che non è più
-> operativo.
+> `unreal/Source/Huntix`. **Unity non è più operativo e non va MAI usato né
+> modificato**: questa è solo memoria dei bug, non una guida al codice.
 
 Regole non negoziabili emerse dal confronto `origin/unity` (funzionante, mondo
 piatto) vs `origin/altitudine` (DEM, "player sospeso/sprofondato"). **Ogni volta
@@ -246,7 +262,8 @@ che si tocca altitudine, terreno o spawn, rileggere questa sezione.**
 > riguardano il vecchio client Unity e servono solo come lezione di scala (kit
 > edifici, numero veicoli, decorazione per edificio sono leve sul frame rate).
 > Nel client Unreal le stesse leve vanno misurate con Unreal Insights /
-> `stat unit` prima di alzare qualunque valore.
+> `stat unit` prima di alzare qualunque valore. **MAI riportare o applicare
+> codice/strumenti Unity**: valgono solo le misure in chiave Unreal Engine 5.
 
 Il ramo `unity` girava senza lag. Tre differenze misurabili spiegano la
 regressione; due sono già corrette nel codice, la terza è una **decisione di
@@ -285,3 +302,21 @@ prodotto** e va presa di proposito.
 **Regola:** quando si tocca il kit edifici o il numero di veicoli, ricordare che
 sono le due leve principali sul frame rate. Prima di alzare qualcosa, misurare
 con i dati (`tools/`), non a occhio.
+
+---
+
+## VINCOLO FINALE — UNREAL ENGINE 5 SEMPRE, UNITY MAI (§15 Mandato)
+
+Riepilogo ripetuto a chiusura del file perché nessuna modifica lo dimentichi:
+
+1. **Sempre Unreal Engine 5**: progetto `unreal/Huntix.uproject`, codice in
+   `unreal/Source/Huntix/`, build `./build-unreal.sh`, deliverable entrambi gli
+   APK integrati (Shipping + Development).
+2. **Mai Unity**: niente nuove cartelle `unity*`, niente asset o script per
+   Unity, niente compilazione/export Unity, nessun ripristino del ramo
+   `origin/unity` come motore attivo.
+3. **Archivio intatto**: i residui `Unity*` nel profilo Android e in
+   `unity-project/` restano solo compatibilità/storia; non si estendono e non
+   si eliminano senza richiesta esplicita del proprietario (§7/§15).
+4. **Ogni feature Unreal** va con il **bridge bidirezionale obbligatorio**
+   da/per Android e con il **Riflesso della caccia alle uova** (§3, §4).
