@@ -2023,8 +2023,9 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	{
 		const float Speed2D = GetVelocity().Size2D();
 		const bool bAirborne = !bGrounded;
-		const bool bTurningRight = !bAirborne && Speed2D <= 10.f && TurnAnimYawRate > 60.f && TurnRightAnim != nullptr;
-		const bool bTurningLeft = !bAirborne && Speed2D <= 10.f && TurnAnimYawRate < -60.f && TurnLeftAnim != nullptr;
+		const bool bHasMoveInput = !FMath::IsNearlyZero(LastMoveForward, 0.05f) || !FMath::IsNearlyZero(LastMoveRight, 0.05f);
+		const bool bTurningRight = !bAirborne && !bHasMoveInput && Speed2D <= 3.f && TurnAnimYawRate > 90.f && TurnRightAnim != nullptr;
+		const bool bTurningLeft = !bAirborne && !bHasMoveInput && Speed2D <= 3.f && TurnAnimYawRate < -90.f && TurnLeftAnim != nullptr;
 		const bool bTurning = bTurningRight || bTurningLeft;
 		if (bTurning)
 		{
@@ -2046,11 +2047,25 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 			{
 				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
 			}
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Anim] TURN_START dir=%s yawRate=%.1f spd=%.1f in=(%.2f,%.2f)"),
+				bTurningRight ? TEXT("R") : TEXT("L"), TurnAnimYawRate, Speed2D, LastMoveForward, LastMoveRight));
 			return;
 		}
 		if ((CurrentAnimState == 4 || CurrentAnimState == 5) && MeshComp->IsPlaying())
 		{
-			return;
+			if (bHasMoveInput || Speed2D > 3.f)
+			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Anim] TURN_CANCEL reason=%s spd=%.1f in=(%.2f,%.2f)"),
+					bHasMoveInput ? TEXT("input") : TEXT("speed"), Speed2D, LastMoveForward, LastMoveRight));
+				MeshComp->Stop();
+				CurrentAnimState = 255;
+			}
+			else
+			{
+				return;
+			}
 		}
 
 		if (bUsesLocomotionBlendSpace && LocomotionBlendSpace)
@@ -2064,6 +2079,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 					MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 					MeshComp->PlayAnimation(JumpAnim, false);
 					Single = MeshComp->GetSingleNodeInstance();
+					FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE jump"));
 				}
 				if (Single) { Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion); }
 				MeshComp->SetPlayRate(1.f);
@@ -2075,6 +2091,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 				MeshComp->PlayAnimation(LocomotionBlendSpace, true);
 				Single = MeshComp->GetSingleNodeInstance();
+				FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE locomotion-blendspace"));
 			}
 			if (Single)
 			{
@@ -2083,7 +2100,15 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				Single->SetBlendSpacePosition(FVector(TargetSpeed, 0.f, 0.f));
 			}
 			MeshComp->SetPlayRate(1.f);
-			CurrentAnimState = (Speed2D > 10.f) ? 1 : 0;
+			const uint8 NewState = (Speed2D > 10.f) ? 1 : 0;
+			if (CurrentAnimState != NewState)
+			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Anim] LOCOMOTION state=%s spd=%.1f in=(%.2f,%.2f) velYaw=%.1f actorYaw=%.1f"),
+					NewState == 0 ? TEXT("idle") : TEXT("move"), Speed2D, LastMoveForward, LastMoveRight,
+					GetVelocity().Rotation().Yaw, GetActorRotation().Yaw));
+			}
+			CurrentAnimState = NewState;
 			return;
 		}
 
