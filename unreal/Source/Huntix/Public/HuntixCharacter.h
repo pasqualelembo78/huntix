@@ -232,8 +232,18 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<class UBlendSpace1D> LocomotionBlendSpace;
 
+	/** BlendSpace2D locomozione direzionale (avanti/indietro/strafe/diagonali). */
+	UPROPERTY(Transient)
+	TObjectPtr<class UBlendSpace> LocomotionBlendSpace2D;
+
 	/** True quando la locomozione usa direttamente il BlendSpace1D (bypass AnimBP). */
 	bool bUsesLocomotionBlendSpace = false;
+
+	/** True quando la locomozione usa il BlendSpace2D direzionale. */
+	bool bUsesLocomotionBlendSpace2D = false;
+
+	int32 DirSectorLogged = -1;
+	double DirDiagLogS = 0.0;
 
 	/** Velocita' yaw camera per joystick analogico destro (gradi/sec reali a deflessione piena). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Character")

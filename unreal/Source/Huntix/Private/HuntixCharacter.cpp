@@ -14,6 +14,7 @@
 #include "HuntixTileSubsystem.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/BlendSpace.h"
 #include "Animation/BlendSpace1D.h"
 #include "Animation/AnimEnums.h"
 #include "Camera/CameraComponent.h"
@@ -177,6 +178,7 @@ AHuntixCharacter::AHuntixCharacter()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnRightObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnRight90_Mixamo.TurnRight90_Mixamo"));
 	static ConstructorHelpers::FClassFinder<UAnimInstance> LocoBPObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_AnimBP.Remy_Locomotion_AnimBP_C"));
 	static ConstructorHelpers::FObjectFinder<UBlendSpace1D> LocoBSObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_1D.Remy_Locomotion_1D"));
+	static ConstructorHelpers::FObjectFinder<UBlendSpace> LocoBS2DObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_2D.Remy_Locomotion_2D"));
 	if (IdleObj.Succeeded()) IdleAnim = IdleObj.Object;
 	if (WalkObj.Succeeded()) WalkAnim = WalkObj.Object;
 	if (RunObj.Succeeded()) RunAnim = RunObj.Object;
@@ -185,6 +187,7 @@ AHuntixCharacter::AHuntixCharacter()
 	if (TurnRightObj.Succeeded()) TurnRightAnim = TurnRightObj.Object;
 	if (LocoBPObj.Succeeded()) LocomotionAnimClass = LocoBPObj.Class;
 	if (LocoBSObj.Succeeded()) LocomotionBlendSpace = LocoBSObj.Object;
+	if (LocoBS2DObj.Succeeded()) LocomotionBlendSpace2D = LocoBS2DObj.Object;
 }
 
 void AHuntixCharacter::BeginPlay()
@@ -230,11 +233,29 @@ void AHuntixCharacter::BeginPlay()
 	}
 	if (GetMesh())
 	{
+		if (!LocomotionBlendSpace2D)
+		{
+			LocomotionBlendSpace2D = LoadObject<UBlendSpace>(nullptr, TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_2D.Remy_Locomotion_2D"));
+		}
 		if (!LocomotionBlendSpace)
 		{
 			LocomotionBlendSpace = LoadObject<UBlendSpace1D>(nullptr, TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_1D.Remy_Locomotion_1D"));
 		}
-		if (LocomotionBlendSpace)
+		if (LocomotionBlendSpace2D)
+		{
+			GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			GetMesh()->PlayAnimation(LocomotionBlendSpace2D, true);
+			bUsesLocomotionBlendSpace2D = true;
+			CurrentAnimState = 255;
+			if (UAnimSingleNodeInstance* Single = GetMesh()->GetSingleNodeInstance())
+			{
+				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+				Single->SetBlendSpacePosition(FVector::ZeroVector);
+			}
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Character] locomotion BlendSpace2D=%s"), *GetNameSafe(LocomotionBlendSpace2D)));
+		}
+		else if (LocomotionBlendSpace)
 		{
 			GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 			GetMesh()->PlayAnimation(LocomotionBlendSpace, true);
@@ -248,11 +269,11 @@ void AHuntixCharacter::BeginPlay()
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Character] locomotion BlendSpace=%s"), *GetNameSafe(LocomotionBlendSpace)));
 		}
-		else if (!LocomotionAnimClass)
+		if (!bUsesLocomotionBlendSpace2D && !bUsesLocomotionBlendSpace && !LocomotionAnimClass)
 		{
 			LocomotionAnimClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_AnimBP.Remy_Locomotion_AnimBP_C"));
 		}
-		if (!bUsesLocomotionBlendSpace && LocomotionAnimClass)
+		if (!bUsesLocomotionBlendSpace2D && !bUsesLocomotionBlendSpace && LocomotionAnimClass)
 		{
 			GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 			GetMesh()->SetAnimInstanceClass(LocomotionAnimClass);
@@ -404,12 +425,11 @@ void AHuntixCharacter::BeginPlay()
 
 void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
 {
-	// La levetta sinistra comanda SOLO il personaggio: ruota il corpo verso la
-	// direzione di movimento senza mai toccare il control rotation, che e' la
-	// rotazione della camera (CameraBoom->bUsePawnControlRotation=true).
-	// La camera resta quindi ferma finche' non viene mossa con la levetta
-	// destra o il mouse; il movimento resta relativo alla visuale corrente
-	// (MoveInputYaw = ControlRotation.Yaw), stabilmente e senza feedback.
+	// Terza persona stile Fortnite: la camera (control rotation) determina
+	// l'orientamento di riferimento del corpo. La levetta sinistra comanda
+	// solo la direzione di movimento (camera-relative): strafe e retromarcia
+	// non ruotano il corpo. Nessun SetControlRotation qui, perche' la camera
+	// non deve mai dipendere dalla rotazione del pawn.
 	if (bThirdPerson)
 	{
 		if (IsSeatedOrSleeping() || bInteractionLocked)
@@ -418,51 +438,24 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 		}
 
 		FRotator BodyRotation = GetActorRotation();
-		const FVector Velocity2D = FVector(GetVelocity().X, GetVelocity().Y, 0.f);
-		const float MoveInputMagnitude =
-			FMath::Sqrt(FMath::Square(LastMoveForward) + FMath::Square(LastMoveRight));
-		float TargetYaw = NewControlRotation.Yaw;
-
-		if (bMoveInputActive && MoveInputMagnitude > 0.05f)
-		{
-			const FRotator ControlYaw(0.f, MoveInputYaw, 0.f);
-			FVector InputDirection =
-				FRotationMatrix(ControlYaw).GetUnitAxis(EAxis::X) * LastMoveForward
-				+ FRotationMatrix(ControlYaw).GetUnitAxis(EAxis::Y) * LastMoveRight;
-			if (!InputDirection.IsNearlyZero())
-			{
-				TargetYaw = InputDirection.Rotation().Yaw;
-			}
-		}
-		else if (Velocity2D.SizeSquared() > FMath::Square(1.f))
-		{
-			// Dopo il rilascio del joystick continua a seguire l'inerzia residua,
-			// ma senza il salto causato dalla soglia dei 10 cm/s.
-			TargetYaw = Velocity2D.Rotation().Yaw;
-		}
-
-		{
-			const double NowS = FPlatformTime::Seconds();
-			if (NowS - LastFaceRotLogS > 0.25)
-			{
-				LastFaceRotLogS = NowS;
-				FHuntixAndroidBridge::Diag(FString::Printf(
-					TEXT("[FaceRot] ctrlYaw=%.1f targetYaw=%.1f bodyYaw=%.1f "
-						"moveInputYaw=%.1f joy=(%.2f,%.2f) inputActive=%d look=%d "
-						"bodyToCtrl=%.1f velYaw=%.1f"),
-					NewControlRotation.Yaw, TargetYaw, BodyRotation.Yaw,
-					MoveInputYaw, LastMoveForward, LastMoveRight,
-					bMoveInputActive ? 1 : 0, bLookInputThisFrame ? 1 : 0,
-					FMath::Abs(FMath::FindDeltaAngleDegrees(
-						BodyRotation.Yaw, NewControlRotation.Yaw)),
-					Velocity2D.Rotation().Yaw));
-			}
-		}
-		BodyRotation.Yaw = FMath::FixedTurn(
-			BodyRotation.Yaw, TargetYaw, 240.f * FMath::Max(0.f, DeltaTime));
+		const UCharacterMovementComponent* Move = GetCharacterMovement();
+		const float YawRate = Move ? Move->RotationRate.Yaw : 540.f;
+		const float DeltaYaw = FMath::FindDeltaAngleDegrees(BodyRotation.Yaw, NewControlRotation.Yaw);
+		BodyRotation.Yaw = FMath::FixedTurn(BodyRotation.Yaw, NewControlRotation.Yaw,
+			YawRate * FMath::Max(0.f, DeltaTime));
 		SetActorRotation(BodyRotation);
-		// Nessun SetControlRotation: il control rotation (e quindi la camera)
-		// cambia solo per input di sguardo o teleport espliciti.
+
+		const double NowS = FPlatformTime::Seconds();
+		if (NowS - LastFaceRotLogS > 0.25 || FMath::Abs(DeltaYaw) > 5.f)
+		{
+			LastFaceRotLogS = NowS;
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[FaceRot] ctrlYaw=%.1f targetYaw=%.1f bodyYaw=%.1f delta=%.1f rate=%.0f ")
+				TEXT("joy=(%.2f,%.2f) inputActive=%d look=%d velYaw=%.1f"),
+				NewControlRotation.Yaw, NewControlRotation.Yaw, BodyRotation.Yaw, DeltaYaw, YawRate,
+				LastMoveForward, LastMoveRight, bMoveInputActive ? 1 : 0,
+				bLookInputThisFrame ? 1 : 0, GetVelocity().Rotation().Yaw));
+		}
 		return;
 	}
 
@@ -1742,17 +1735,15 @@ void AHuntixCharacter::ApplyCameraMode()
 
 	if (bThirdPerson)
 	{
-		// In terza persona il corpo segue lo yaw del controller anche da fermo.
-		// Il movimento resta relativo alla control rotation (MoveForward/MoveRight).
-		bUseControllerRotationYaw = true;
+		// Terza persona: FaceRotation e' l'unico proprietario dello yaw del
+		// corpo e lo porta gradualmente verso il control rotation (telecamera).
+		// I tre flag engine restano false per evitare conflitti: nessuna
+		// rotazione implicita da controller, da velocita' o da desired rotation.
+		bUseControllerRotationYaw = false;
 		if (Move)
 		{
-			// Non ruotare il corpo verso il movimento, nemmeno in piedi:
-			// la rotazione della capsula (bOrientRotationToMovement) trascina
-			// il boom (agnostato alla capsula) e con essa la vista della
-			// camera, spezzando l'invariante "la vista segue il control
-			// rotation" (vedi sorveglianza camera nel Tick).
 			Move->bOrientRotationToMovement = false;
+			Move->bUseControllerDesiredRotation = false;
 			Move->RotationRate = FRotator(0.f, 540.f, 0.f);
 		}
 		// Da seduto manteniamo quasi la stessa distanza della visuale in piedi:
@@ -2019,7 +2010,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	// la locomozione non deve sovrascriverla.
 	if (bInteractionLocked || bSeated || bSleeping) return;
 
-	if (bUsesLocomotionBlendSpace || bUsesLocomotionAnimBP)
+	if (bUsesLocomotionBlendSpace2D || bUsesLocomotionBlendSpace || bUsesLocomotionAnimBP)
 	{
 		const float Speed2D = GetVelocity().Size2D();
 		const bool bAirborne = !bGrounded;
@@ -2066,6 +2057,68 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 			{
 				return;
 			}
+		}
+
+		if (bUsesLocomotionBlendSpace2D && LocomotionBlendSpace2D)
+		{
+			UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance();
+			UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
+			if (bAirborne && JumpAnim)
+			{
+				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != JumpAnim)
+				{
+					MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+					MeshComp->PlayAnimation(JumpAnim, false);
+					Single = MeshComp->GetSingleNodeInstance();
+					FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE jump"));
+				}
+				if (Single) { Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion); }
+				MeshComp->SetPlayRate(1.f);
+				CurrentAnimState = 3;
+				return;
+			}
+			if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != LocomotionBlendSpace2D)
+			{
+				MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+				MeshComp->PlayAnimation(LocomotionBlendSpace2D, true);
+				Single = MeshComp->GetSingleNodeInstance();
+				FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE locomotion-blendspace2D"));
+			}
+			float LocalFwd = 0.f, LocalRight = 0.f;
+			if (Single)
+			{
+				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+				const FVector Vel2D(GetVelocity().X, GetVelocity().Y, 0.f);
+				const FRotator ActorYaw(0.f, GetActorRotation().Yaw, 0.f);
+				LocalFwd = FVector::DotProduct(Vel2D, FRotationMatrix(ActorYaw).GetUnitAxis(EAxis::X));
+				LocalRight = FVector::DotProduct(Vel2D, FRotationMatrix(ActorYaw).GetUnitAxis(EAxis::Y));
+				Single->SetBlendSpacePosition(FVector(
+					FMath::Clamp(LocalRight, -520.f, 520.f),
+					FMath::Clamp(LocalFwd, -520.f, 520.f), 0.f));
+			}
+			MeshComp->SetPlayRate(1.f);
+			const uint8 NewState = (Speed2D > 10.f) ? 1 : 0;
+			static const TCHAR* DirNames[8] = {
+				TEXT("B"), TEXT("BR"), TEXT("R"), TEXT("FR"),
+				TEXT("F"), TEXT("FL"), TEXT("L"), TEXT("BL")
+			};
+			const int32 Sector = Speed2D > 10.f
+				? (FMath::RoundToInt(FMath::FindDeltaAngleDegrees(0.f, FMath::RadiansToDegrees(FMath::Atan2(LocalRight, LocalFwd))) / 45.f) + 8) % 8
+				: 0;
+			const double NowS = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+			if (CurrentAnimState != NewState || DirSectorLogged != Sector || (NowS - DirDiagLogS) > 0.5)
+			{
+				DirSectorLogged = Sector;
+				DirDiagLogS = NowS;
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Anim] DIRECTION dir=%s spd=%.1f local=(fwd=%.1f,right=%.1f) ")
+					TEXT("in=(%.2f,%.2f) actorYaw=%.1f ctrlYaw=%.1f velYaw=%.1f"),
+					Speed2D > 10.f ? DirNames[Sector] : TEXT("IDLE"), Speed2D, LocalFwd, LocalRight,
+					LastMoveForward, LastMoveRight, GetActorRotation().Yaw, MoveInputYaw,
+					GetVelocity().Rotation().Yaw));
+			}
+			CurrentAnimState = NewState;
+			return;
 		}
 
 		if (bUsesLocomotionBlendSpace && LocomotionBlendSpace)

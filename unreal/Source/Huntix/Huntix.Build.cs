@@ -18,7 +18,7 @@ public class Huntix : ModuleRules
 			// Escluso dalle build Android/Shipping.
 			PrivateDependencyModuleNames.AddRange(new string[]
 			{
-				"UnrealEd", "AnimGraph", "BlueprintGraph", "EditorScriptingUtilities"
+				"UnrealEd", "AnimGraph", "BlueprintGraph", "EditorScriptingUtilities", "AnimationDataController"
 			});
 		}
 	}

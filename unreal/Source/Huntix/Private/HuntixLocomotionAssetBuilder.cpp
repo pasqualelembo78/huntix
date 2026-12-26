@@ -3,13 +3,18 @@
 #if WITH_EDITOR
 
 #include "Animation/AnimBlueprint.h"
+#include "Animation/AnimData/AnimDataModel.h"
+#include "Animation/AnimData/IAnimationDataController.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace.h"
 #include "Animation/BlendSpace1D.h"
-#include "EditorAssetLibrary.h"
 #include "AnimGraphNode_AssetPlayerBase.h"
 #include "AnimGraphNode_Base.h"
+#include "AssetToolsModule.h"
 #include "EdGraph/EdGraph.h"
+#include "EditorAssetLibrary.h"
+#include "Factories/BlendSpaceFactoryNew.h"
+#include "IAssetTools.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/Skeleton.h"
@@ -23,7 +28,6 @@ namespace
 		return LoadObject<T>(nullptr, Path);
 	}
 
-	/** Accesso via reflection a campi protected di UBlendSpace (BlendParameters, AxisToScaleAnimation). */
 	void ConfigureBlendSpaceParameter(UBlendSpace* BS)
 	{
 		if (FProperty* ParamProp = FindFProperty<FProperty>(UBlendSpace::StaticClass(), TEXT("BlendParameters")))
@@ -43,12 +47,124 @@ namespace
 		}
 		if (FProperty* AxisProp = FindFProperty<FProperty>(UBlendSpace::StaticClass(), TEXT("AxisToScaleAnimation")))
 		{
-			// BSA_X: la velocita' di riproduzione si scala con la speed campionata
-			// (riduce lo scivolamento dei piedi alle velocita' intermedie).
 			TEnumAsByte<EBlendSpaceAxis>* Axis = AxisProp->ContainerPtrToValuePtr<TEnumAsByte<EBlendSpaceAxis>>(BS);
 			if (Axis) *Axis = BSA_X;
 		}
 		BS->bLoop = true;
+	}
+
+	void ConfigureBlendSpace2DParameter(UBlendSpace* BS)
+	{
+		if (FProperty* ParamProp = FindFProperty<FProperty>(UBlendSpace::StaticClass(), TEXT("BlendParameters")))
+		{
+			FBlendParameter* Params = ParamProp->ContainerPtrToValuePtr<FBlendParameter>(BS);
+			if (Params)
+			{
+				Params[0].DisplayName = TEXT("Strafe");
+				Params[0].Min = -520.f;
+				Params[0].Max = 520.f;
+				Params[0].GridNum = 5;
+				Params[1].DisplayName = TEXT("Forward");
+				Params[1].Min = -520.f;
+				Params[1].Max = 520.f;
+				Params[1].GridNum = 5;
+				Params[2].DisplayName = TEXT("None");
+				Params[2].Min = 0.f;
+				Params[2].Max = 0.f;
+				Params[2].GridNum = 1;
+			}
+		}
+		if (FProperty* AxisProp = FindFProperty<FProperty>(UBlendSpace::StaticClass(), TEXT("AxisToScaleAnimation")))
+		{
+			TEnumAsByte<EBlendSpaceAxis>* Axis = AxisProp->ContainerPtrToValuePtr<TEnumAsByte<EBlendSpaceAxis>>(BS);
+			if (Axis) *Axis = BSA_None;
+		}
+		BS->bLoop = true;
+	}
+
+	FTransform YawAroundPivot(const FTransform& In, const FQuat& YawRot, const FVector& Pivot)
+	{
+		FTransform Out = In;
+		Out.SetLocation(Pivot + YawRot.RotateVector(In.GetLocation() - Pivot));
+		Out.SetRotation(YawRot * In.GetRotation());
+		return Out;
+	}
+
+	bool BuildDirectionalSequence(const TCHAR* DestPath, UAnimSequence* Src, float YawDeg)
+	{
+		UAnimSequence* Dest = Cast<UAnimSequence>(UEditorAssetLibrary::LoadAsset(DestPath));
+		if (!Dest)
+		{
+			const FString SrcPath = Src->GetPathName();
+			if (!UEditorAssetLibrary::DuplicateAsset(SrcPath, DestPath))
+			{
+				return false;
+			}
+			Dest = Cast<UAnimSequence>(UEditorAssetLibrary::LoadAsset(DestPath));
+		}
+		if (!Dest || Dest == Src)
+		{
+			return false;
+		}
+
+		IAnimationDataModel* SrcModel = Src->GetDataModel();
+		IAnimationDataModel* DestModel = Dest->GetDataModel();
+		if (!SrcModel || !DestModel)
+		{
+			return false;
+		}
+
+		TArray<FTransform> Hips, Spine, LeftUpLeg, RightUpLeg;
+		SrcModel->GetBoneTrackTransforms(TEXT("Hips"), Hips);
+		SrcModel->GetBoneTrackTransforms(TEXT("Spine"), Spine);
+		SrcModel->GetBoneTrackTransforms(TEXT("LeftUpLeg"), LeftUpLeg);
+		SrcModel->GetBoneTrackTransforms(TEXT("RightUpLeg"), RightUpLeg);
+		const int32 NumFrames = Hips.Num();
+		if (NumFrames < 2 || Spine.Num() != NumFrames || LeftUpLeg.Num() != NumFrames || RightUpLeg.Num() != NumFrames)
+		{
+			return false;
+		}
+
+		const FQuat FullRot(FVector::UpVector, FMath::DegreesToRadians(YawDeg));
+		const FQuat PelvisRot(FVector::UpVector, FMath::DegreesToRadians(YawDeg * 0.35f));
+
+		TArray<FVector3f> HipsPos, HipsScale, SpinePos, SpineScale, LUpPos, LUpScale, RUpPos, RUpScale;
+		TArray<FQuat4f> HipsRot, SpineRot, LUpRot, RUpRot;
+		HipsPos.Reserve(NumFrames); HipsRot.Reserve(NumFrames); HipsScale.Reserve(NumFrames);
+		SpinePos.Reserve(NumFrames); SpineRot.Reserve(NumFrames); SpineScale.Reserve(NumFrames);
+		LUpPos.Reserve(NumFrames); LUpRot.Reserve(NumFrames); LUpScale.Reserve(NumFrames);
+		RUpPos.Reserve(NumFrames); RUpRot.Reserve(NumFrames); RUpScale.Reserve(NumFrames);
+
+		for (int32 i = 0; i < NumFrames; ++i)
+		{
+			const FTransform& H = Hips[i];
+			const FVector Pivot = H.GetLocation();
+			const FTransform HNew = YawAroundPivot(H, PelvisRot, Pivot);
+			const FTransform SNew = (Spine[i] * H) * HNew.Inverse();
+			const FTransform LNew = YawAroundPivot(LeftUpLeg[i] * H, FullRot, Pivot) * HNew.Inverse();
+			const FTransform RNew = YawAroundPivot(RightUpLeg[i] * H, FullRot, Pivot) * HNew.Inverse();
+
+			HipsPos.Add(FVector3f(HNew.GetLocation())); HipsRot.Add(FQuat4f(HNew.GetRotation())); HipsScale.Add(FVector3f(HNew.GetScale3D()));
+			SpinePos.Add(FVector3f(SNew.GetLocation())); SpineRot.Add(FQuat4f(SNew.GetRotation())); SpineScale.Add(FVector3f(SNew.GetScale3D()));
+			LUpPos.Add(FVector3f(LNew.GetLocation())); LUpRot.Add(FQuat4f(LNew.GetRotation())); LUpScale.Add(FVector3f(LNew.GetScale3D()));
+			RUpPos.Add(FVector3f(RNew.GetLocation())); RUpRot.Add(FQuat4f(RNew.GetRotation())); RUpScale.Add(FVector3f(RNew.GetScale3D()));
+		}
+
+		TScriptInterface<IAnimationDataController> Controller = DestModel->GetController();
+		if (!Controller) return false;
+		Controller->OpenBracket(FText::FromString(FString::Printf(TEXT("Directional locomotion %.0f deg"), YawDeg)), false);
+		const bool bOkH = Controller->SetBoneTrackKeys(TEXT("Hips"), HipsPos, HipsRot, HipsScale, false);
+		const bool bOkS = Controller->SetBoneTrackKeys(TEXT("Spine"), SpinePos, SpineRot, SpineScale, false);
+		const bool bOkL = Controller->SetBoneTrackKeys(TEXT("LeftUpLeg"), LUpPos, LUpRot, LUpScale, false);
+		const bool bOkR = Controller->SetBoneTrackKeys(TEXT("RightUpLeg"), RUpPos, RUpRot, RUpScale, false);
+		Controller->CloseBracket(false);
+		if (!bOkH || !bOkS || !bOkL || !bOkR)
+		{
+			return false;
+		}
+		Dest->Modify();
+		UEditorAssetLibrary::SaveLoadedAsset(Dest, false);
+		return true;
 	}
 }
 
@@ -56,8 +172,6 @@ bool UHuntixLocomotionAssetBuilder::BuildRemyLocomotionAssets(FString& OutReport
 {
 	OutReport.Empty();
 	const TCHAR* RemyDir = TEXT("/Game/Huntix/Characters/Remy/Animations");
-	const TCHAR* SrcAnimDir = TEXT("/Game/Huntix/Characters/Remy/Animations");
-	const TCHAR* MannequinDir = TEXT("/Game/Mannequin/Animations");
 
 	USkeleton* RemySkeleton = FindAsset<USkeleton>(TEXT("/Game/Huntix/Characters/Remy/Remy_Skeleton.Remy_Skeleton"));
 	USkeletalMesh* RemyMesh = FindAsset<USkeletalMesh>(TEXT("/Game/Huntix/Characters/Remy/Remy.Remy"));
@@ -77,7 +191,6 @@ bool UHuntixLocomotionAssetBuilder::BuildRemyLocomotionAssets(FString& OutReport
 		return false;
 	}
 
-	// ── 1. BlendSpace1D su scheletro Remy ──────────────────────────────────
 	const FString BSDest = FString::Printf(TEXT("%s/Remy_Locomotion_1D"), RemyDir);
 	UBlendSpace1D* DestBS = Cast<UBlendSpace1D>(UEditorAssetLibrary::LoadAsset(BSDest));
 	if (!DestBS)
@@ -103,7 +216,6 @@ bool UHuntixLocomotionAssetBuilder::BuildRemyLocomotionAssets(FString& OutReport
 	{
 		DestBS->DeleteSample(0);
 	}
-	// Speed in cm/s, coerente con MaxWalkSpeed (190) e Sprint (520).
 	DestBS->AddSample(Idle, FVector(0.f, 0.f, 0.f));
 	DestBS->AddSample(Walk, FVector(190.f, 0.f, 0.f));
 	DestBS->AddSample(Run, FVector(520.f, 0.f, 0.f));
@@ -111,7 +223,6 @@ bool UHuntixLocomotionAssetBuilder::BuildRemyLocomotionAssets(FString& OutReport
 	DestBS->ResampleData();
 	UEditorAssetLibrary::SaveLoadedAsset(DestBS, false);
 
-	// ── 2. AnimBP duplicato e rilinkato su Remy ────────────────────────────
 	const FString BPDest = FString::Printf(TEXT("%s/Remy_Locomotion_AnimBP"), RemyDir);
 	UAnimBlueprint* DestBP = Cast<UAnimBlueprint>(UEditorAssetLibrary::LoadAsset(BPDest));
 	if (!DestBP)
@@ -133,7 +244,6 @@ bool UHuntixLocomotionAssetBuilder::BuildRemyLocomotionAssets(FString& OutReport
 	DestBP->Modify();
 	DestBP->TargetSkeleton = RemySkeleton;
 
-	// Mappa asset sorgente (Mannequin) -> asset Remy.
 	TMap<UAnimationAsset*, UAnimationAsset*> Replacements;
 	Replacements.Add(SrcBS, DestBS);
 	Replacements.Add(FindAsset<UAnimationAsset>(TEXT("/Game/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle")), Idle);
@@ -164,13 +274,81 @@ bool UHuntixLocomotionAssetBuilder::BuildRemyLocomotionAssets(FString& OutReport
 			}
 		}
 	}
-
 	FKismetEditorUtilities::CompileBlueprint(DestBP);
 	UEditorAssetLibrary::SaveLoadedAsset(DestBP, false);
 
-	OutReport = FString::Printf(TEXT("OK: BlendSpace=%s (3 sample 0/190/520), AnimBP=%s (target=Remy_Skeleton, node sostituiti=%d)"),
-		*BSDest, *BPDest, Replaced);
-	return Replaced > 0;
+	struct FDirSpec { const TCHAR* Tag; float YawDeg; };
+	static const FDirSpec Dirs[] = {
+		{ TEXT("F"), 0.f }, { TEXT("FR"), 45.f }, { TEXT("R"), 90.f }, { TEXT("BR"), 135.f },
+		{ TEXT("B"), 180.f }, { TEXT("BL"), -135.f }, { TEXT("L"), -90.f }, { TEXT("FL"), -45.f }
+	};
+	int32 BuiltDirs = 0;
+	for (const FDirSpec& D : Dirs)
+	{
+		if (FMath::IsNearlyZero(D.YawDeg)) continue;
+		const FString WalkPath = FString::Printf(TEXT("%s/Remy_Walk_%s"), RemyDir, D.Tag);
+		const FString RunPath = FString::Printf(TEXT("%s/Remy_Run_%s"), RemyDir, D.Tag);
+		if (BuildDirectionalSequence(*WalkPath, Walk, D.YawDeg)
+			&& BuildDirectionalSequence(*RunPath, Run, D.YawDeg))
+		{
+			++BuiltDirs;
+		}
+	}
+
+	const FString BS2DDest = FString::Printf(TEXT("%s/Remy_Locomotion_2D"), RemyDir);
+	UBlendSpace* BS2D = Cast<UBlendSpace>(UEditorAssetLibrary::LoadAsset(BS2DDest));
+	if (!BS2D)
+	{
+		IAssetTools& AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get();
+		UBlendSpaceFactoryNew* Factory = NewObject<UBlendSpaceFactoryNew>();
+		Factory->TargetSkeleton = RemySkeleton;
+		Factory->PreviewSkeletalMesh = RemyMesh;
+		BS2D = Cast<UBlendSpace>(AssetTools.CreateAsset(
+			TEXT("Remy_Locomotion_2D"), RemyDir, UBlendSpace::StaticClass(), Factory));
+	}
+	if (!BS2D)
+	{
+		OutReport = TEXT("Creazione BlendSpace2D fallita");
+		return false;
+	}
+
+	BS2D->Modify();
+	BS2D->SetSkeleton(RemySkeleton);
+	ConfigureBlendSpace2DParameter(BS2D);
+	while (BS2D->GetNumberOfBlendSamples() > 0)
+	{
+		BS2D->DeleteSample(0);
+	}
+	BS2D->AddSample(Idle, FVector(0.f, 0.f, 0.f));
+	int32 Samples2D = 1;
+	for (const FDirSpec& D : Dirs)
+	{
+		const float Rad = FMath::DegreesToRadians(D.YawDeg);
+		const float Fwd = FMath::Cos(Rad);
+		const float Right = FMath::Sin(Rad);
+		UAnimSequence* WalkDir = FMath::IsNearlyZero(D.YawDeg)
+			? Walk : FindAsset<UAnimSequence>(*FString::Printf(TEXT("%s/Remy_Walk_%s.Remy_Walk_%s"), RemyDir, D.Tag, D.Tag));
+		UAnimSequence* RunDir = FMath::IsNearlyZero(D.YawDeg)
+			? Run : FindAsset<UAnimSequence>(*FString::Printf(TEXT("%s/Remy_Run_%s.Remy_Run_%s"), RemyDir, D.Tag, D.Tag));
+		if (WalkDir)
+		{
+			BS2D->AddSample(WalkDir, FVector(Right * 190.f, Fwd * 190.f, 0.f));
+			++Samples2D;
+		}
+		if (RunDir)
+		{
+			BS2D->AddSample(RunDir, FVector(Right * 520.f, Fwd * 520.f, 0.f));
+			++Samples2D;
+		}
+	}
+	BS2D->ValidateSampleData();
+	BS2D->ResampleData();
+	UEditorAssetLibrary::SaveLoadedAsset(BS2D, false);
+
+	OutReport = FString::Printf(
+		TEXT("OK: BlendSpace1D=%s (3 sample), BlendSpace2D=%s (%d sample, %d direzioni generate), AnimBP=%s (target=Remy_Skeleton, node sostituiti=%d)"),
+		*BSDest, *BS2DDest, Samples2D, BuiltDirs, *BPDest, Replaced);
+	return Replaced > 0 && BuiltDirs == 7 && Samples2D >= 17;
 }
 
 #endif // WITH_EDITOR
