@@ -1,6 +1,8 @@
 #include "HuntixCharacter.h"
 
 #include "HuntixAndroidBridge.h"
+#include "Animation/AnimInstance.h"
+#include "UObject/UnrealType.h"
 #include "HuntixGeo.h"
 #include "HuntixInteractable.h"
 #include "HuntixInteractableActor.h"
@@ -172,12 +174,14 @@ AHuntixCharacter::AHuntixCharacter()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> JumpObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com.Jump_mixamo_com"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnLeftObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnLeft90_Mixamo.TurnLeft90_Mixamo"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnRightObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnRight90_Mixamo.TurnRight90_Mixamo"));
+	static ConstructorHelpers::FClassFinder<UAnimInstance> LocoBPObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_AnimBP.Remy_Locomotion_AnimBP_C"));
 	if (IdleObj.Succeeded()) IdleAnim = IdleObj.Object;
 	if (WalkObj.Succeeded()) WalkAnim = WalkObj.Object;
 	if (RunObj.Succeeded()) RunAnim = RunObj.Object;
 	if (JumpObj.Succeeded()) JumpAnim = JumpObj.Object;
 	if (TurnLeftObj.Succeeded()) TurnLeftAnim = TurnLeftObj.Object;
 	if (TurnRightObj.Succeeded()) TurnRightAnim = TurnRightObj.Object;
+	if (LocoBPObj.Succeeded()) LocomotionAnimClass = LocoBPObj.Class;
 }
 
 void AHuntixCharacter::BeginPlay()
@@ -223,25 +227,41 @@ void AHuntixCharacter::BeginPlay()
 	}
 	if (GetMesh())
 	{
-		GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-		if (IdleAnim)
+		if (LocomotionAnimClass)
 		{
-			GetMesh()->PlayAnimation(IdleAnim, true);
-			CurrentAnimState = 0;
-		}
-		// Le clip Mixamo (Walk/Run/Idle/Jump) contengono traslazione root: la locomozione
-		// e' guidata da codice (AddMovementInput + snap Z manuale), quindi il root motion
-		// va ignorato o il loop/cambio clip produce scatti/ritorni indietro del personaggio.
-		if (UAnimSingleNodeInstance* Single = GetMesh()->GetSingleNodeInstance())
-		{
-			Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+			GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+			GetMesh()->SetAnimInstanceClass(LocomotionAnimClass);
+			bUsesLocomotionAnimBP = true;
+			CurrentAnimState = 255;
+			if (UAnimInstance* Anim = GetMesh()->GetAnimInstance())
+			{
+				Anim->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+			}
 			FHuntixAndroidBridge::Diag(FString::Printf(
-				TEXT("[Character] anim rootMotionMode=IgnoreRootMotion(%d) singleNode=1"),
-				static_cast<int32>(ERootMotionMode::IgnoreRootMotion)));
+				TEXT("[Character] locomotion AnimBP=%s"), *GetNameSafe(LocomotionAnimClass)));
 		}
 		else
 		{
-			FHuntixAndroidBridge::Diag(TEXT("[Character] anim rootMotionMode=NO_SINGLE_NODE"));
+			GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			if (IdleAnim)
+			{
+				GetMesh()->PlayAnimation(IdleAnim, true);
+				CurrentAnimState = 0;
+			}
+			// Le clip Mixamo (Walk/Run/Idle/Jump) contengono traslazione root: la locomozione
+			// e' guidata da codice (AddMovementInput + snap Z manuale), quindi il root motion
+			// va ignorato o il loop/cambio clip produce scatti/ritorni indietro del personaggio.
+			if (UAnimSingleNodeInstance* Single = GetMesh()->GetSingleNodeInstance())
+			{
+				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Character] anim rootMotionMode=IgnoreRootMotion(%d) singleNode=1"),
+					static_cast<int32>(ERootMotionMode::IgnoreRootMotion)));
+			}
+			else
+			{
+				FHuntixAndroidBridge::Diag(TEXT("[Character] anim rootMotionMode=NO_SINGLE_NODE"));
+			}
 		}
 	}
 	// Posiziona il pedone sulla quota terreno nota (se disponibile).
@@ -1973,6 +1993,80 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	// la locomozione non deve sovrascriverla.
 	if (bInteractionLocked || bSeated || bSleeping) return;
 
+	if (bUsesLocomotionAnimBP)
+	{
+		const float Speed2D = GetVelocity().Size2D();
+		const bool bAirborne = !bGrounded;
+		const bool bTurningRight = !bAirborne && Speed2D <= 10.f && TurnAnimYawRate > 60.f && TurnRightAnim != nullptr;
+		const bool bTurningLeft = !bAirborne && Speed2D <= 10.f && TurnAnimYawRate < -60.f && TurnLeftAnim != nullptr;
+		const bool bTurning = bTurningRight || bTurningLeft;
+		if (bTurning)
+		{
+			UAnimSequence* TurnAnim = bTurningRight ? TurnRightAnim : TurnLeftAnim;
+			const uint8 TurnState = bTurningRight ? 4 : 5;
+			if (CurrentAnimState == 4 || CurrentAnimState == 5)
+			{
+				if (MeshComp->IsPlaying()) return;
+				CurrentAnimState = 255;
+			}
+			if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode)
+			{
+				MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			}
+			CurrentAnimState = TurnState;
+			MeshComp->PlayAnimation(TurnAnim, false);
+			MeshComp->SetPlayRate(1.f);
+			if (UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance())
+			{
+				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+			}
+			return;
+		}
+		if ((CurrentAnimState == 4 || CurrentAnimState == 5) && MeshComp->IsPlaying())
+		{
+			return;
+		}
+
+		if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationBlueprint)
+		{
+			MeshComp->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+			if (LocomotionAnimClass)
+			{
+				MeshComp->SetAnimInstanceClass(LocomotionAnimClass);
+			}
+			if (UAnimInstance* Anim = MeshComp->GetAnimInstance())
+			{
+				Anim->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+			}
+		}
+		if (UAnimInstance* Anim = MeshComp->GetAnimInstance())
+		{
+			auto SetBool = [Anim](const FName Name, bool Value)
+			{
+				if (FProperty* P = Anim->GetClass()->FindPropertyByName(Name))
+				{
+					if (FBoolProperty* BP = CastField<FBoolProperty>(P)) { BP->SetPropertyValue_InContainer(Anim, Value); }
+				}
+			};
+			auto SetFloat = [Anim](const FName Name, float Value)
+			{
+				if (FProperty* P = Anim->GetClass()->FindPropertyByName(Name))
+				{
+					if (FFloatProperty* FP = CastField<FFloatProperty>(P)) { FP->SetPropertyValue_InContainer(Anim, Value); }
+					else if (FDoubleProperty* DP = CastField<FDoubleProperty>(P)) { DP->SetPropertyValue_InContainer(Anim, (double)Value); }
+				}
+			};
+			SetFloat(TEXT("GroundSpeed"), Speed2D);
+			SetFloat(TEXT("Speed"), Speed2D);
+			SetBool(TEXT("IsMoving"), Speed2D > 3.f);
+			SetBool(TEXT("ShouldMove"), Speed2D > 3.f);
+			SetBool(TEXT("IsFalling"), bAirborne);
+			SetBool(TEXT("IsInAir"), bAirborne);
+		}
+		CurrentAnimState = 255;
+		return;
+	}
+
 	uint8 Desired = 0;
 	UAnimSequence* DesiredAnim = IdleAnim;
 	// In MOVE_Flying IsFalling() e' sempre false: usiamo il nostro stato verticale.
@@ -3690,6 +3784,14 @@ void AHuntixCharacter::SetWardrobePreviewMode(bool bEnable)
 	{
 		// Ripristina camera/movimento normale. La locomozione riprende la sua animazione.
 		CurrentAnimState = 255;
+		if (bUsesLocomotionAnimBP && GetMesh())
+		{
+			GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+			if (LocomotionAnimClass)
+			{
+				GetMesh()->SetAnimInstanceClass(LocomotionAnimClass);
+			}
+		}
 		ApplyCameraMode();
 	}
 }

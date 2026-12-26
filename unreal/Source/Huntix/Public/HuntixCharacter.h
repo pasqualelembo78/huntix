@@ -224,6 +224,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
 	float LookSensitivity = 2.0f;
 
+	/** AnimBlueprint di locomozione (Remy_Locomotion_AnimBP). Se valido, sostituisce il playback manuale. */
+	UPROPERTY(EditDefaultsOnly, Category = "Huntix|Animation")
+	TSubclassOf<UAnimInstance> LocomotionAnimClass;
+
 	/** Velocita' yaw camera per joystick analogico destro (gradi/sec reali a deflessione piena). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
 	float LookYawRate = 140.0f;
@@ -288,6 +292,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> WalkAnim;
+
+	/** True quando la locomozione e' guidata dall'AnimBP (BlendSpace). */
+	bool bUsesLocomotionAnimBP = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> RunAnim;

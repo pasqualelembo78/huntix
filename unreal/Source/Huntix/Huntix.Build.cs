@@ -10,5 +10,16 @@ public class Huntix : ModuleRules
 			"Json", "JsonUtilities", "ProceduralMeshComponent",
 			"UMG", "Slate", "SlateCore"
 		});
+
+		if (Target.bBuildEditor)
+		{
+			// Costruttore editor-only degli asset di locomozione Remy
+			// (BlendSpace1D + AnimBP derivato dal template ThirdPerson).
+			// Escluso dalle build Android/Shipping.
+			PrivateDependencyModuleNames.AddRange(new string[]
+			{
+				"UnrealEd", "AnimGraph", "BlueprintGraph", "EditorScriptingUtilities"
+			});
+		}
 	}
 }
