@@ -90,6 +90,95 @@ namespace
 		return Out;
 	}
 
+	bool BakeInPlaceAndCloseLoop(UAnimSequence* Seq, float& OutNativeSpeed)
+	{
+		if (!Seq)
+		{
+			return false;
+		}
+
+		IAnimationDataModel* Model = Seq->GetDataModel();
+		if (!Model)
+		{
+			return false;
+		}
+
+		TArray<FName> Tracks;
+		Model->GetBoneTrackNames(Tracks);
+		TArray<FTransform> Hips;
+		Model->GetBoneTrackTransforms(TEXT("Hips"), Hips);
+		const int32 NumFrames = Hips.Num();
+		if (NumFrames < 3 || Hips[0].GetScale3D().IsNearlyZero())
+		{
+			return false;
+		}
+
+		const FVector Origin = Hips[0].GetLocation();
+		const FVector Drift = Hips[NumFrames - 1].GetLocation() - Origin;
+		const float Length = Seq->GetPlayLength();
+		OutNativeSpeed = Length > 0.f ? Drift.Size() / Length : 0.f;
+
+		const int32 TailFrames = FMath::Min(4, NumFrames / 4);
+		const int32 TailStart = NumFrames - TailFrames;
+		TScriptInterface<IAnimationDataController> Controller = Model->GetController();
+		if (!Controller)
+		{
+			return false;
+		}
+
+		Controller->OpenBracket(FText::FromString(FString::Printf(TEXT("In-place + loop %s"), *Seq->GetName())), false);
+		bool bAllOk = true;
+		for (const FName& Track : Tracks)
+		{
+			TArray<FTransform> Keys;
+			Model->GetBoneTrackTransforms(Track, Keys);
+			if (Keys.Num() != NumFrames)
+			{
+				bAllOk = false;
+				continue;
+			}
+
+			TArray<FVector3f> Pos;
+			TArray<FQuat4f> Rot;
+			TArray<FVector3f> Scale;
+			Pos.Reserve(NumFrames);
+			Rot.Reserve(NumFrames);
+			Scale.Reserve(NumFrames);
+			const FTransform& First = Keys[0];
+
+			for (int32 i = 0; i < NumFrames; ++i)
+			{
+				FTransform T = Keys[i];
+				if (Track == FName(TEXT("Hips")))
+				{
+					T.SetLocation(T.GetLocation() - (Hips[i].GetLocation() - Origin));
+				}
+				if (i >= TailStart)
+				{
+					const float Raw = float(i - TailStart + 1) / float(TailFrames);
+					const float Alpha = FMath::SmoothStep(0.f, 1.f, Raw);
+					T.SetLocation(FMath::Lerp(T.GetLocation(), First.GetLocation(), Alpha));
+					T.SetRotation(FQuat::Slerp(T.GetRotation(), First.GetRotation(), Alpha));
+				}
+				Pos.Add(FVector3f(T.GetLocation()));
+				Rot.Add(FQuat4f(T.GetRotation()));
+				Scale.Add(FVector3f(T.GetScale3D()));
+			}
+
+			if (!Controller->SetBoneTrackKeys(Track, Pos, Rot, Scale, false))
+			{
+				bAllOk = false;
+			}
+		}
+		Controller->CloseBracket(false);
+		if (bAllOk)
+		{
+			Seq->Modify();
+			UEditorAssetLibrary::SaveLoadedAsset(Seq, false);
+		}
+		return bAllOk;
+	}
+
 	bool BuildDirectionalSequence(const TCHAR* DestPath, UAnimSequence* Src, float YawDeg)
 	{
 		UAnimSequence* Dest = Cast<UAnimSequence>(UEditorAssetLibrary::LoadAsset(DestPath));
@@ -181,6 +270,13 @@ bool UHuntixLocomotionAssetBuilder::BuildRemyLocomotionAssets(FString& OutReport
 	UAnimSequence* Jump = FindAsset<UAnimSequence>(TEXT("/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com.Jump_mixamo_com"));
 	UAnimBlueprint* SrcBP = FindAsset<UAnimBlueprint>(TEXT("/Game/Mannequin/Animations/ThirdPerson_AnimBP.ThirdPerson_AnimBP"));
 	UBlendSpace1D* SrcBS = FindAsset<UBlendSpace1D>(TEXT("/Game/Mannequin/Animations/ThirdPerson_WalkRun_1D.ThirdPerson_WalkRun_1D"));
+
+	float WalkNativeSpeed = 0.f;
+	float RunNativeSpeed = 0.f;
+	float IdleNativeSpeed = 0.f;
+	BakeInPlaceAndCloseLoop(Idle, IdleNativeSpeed);
+	BakeInPlaceAndCloseLoop(Walk, WalkNativeSpeed);
+	BakeInPlaceAndCloseLoop(Run, RunNativeSpeed);
 
 	if (!RemySkeleton || !RemyMesh || !Idle || !Walk || !Run || !Jump || !SrcBP || !SrcBS)
 	{
@@ -348,6 +444,7 @@ bool UHuntixLocomotionAssetBuilder::BuildRemyLocomotionAssets(FString& OutReport
 	OutReport = FString::Printf(
 		TEXT("OK: BlendSpace1D=%s (3 sample), BlendSpace2D=%s (%d sample, %d direzioni generate), AnimBP=%s (target=Remy_Skeleton, node sostituiti=%d)"),
 		*BSDest, *BS2DDest, Samples2D, BuiltDirs, *BPDest, Replaced);
+	UE_LOG(LogTemp, Display, TEXT("[HuntixLocomotion] native speed Walk=%.1f Run=%.1f Idle=%.1f"), WalkNativeSpeed, RunNativeSpeed, IdleNativeSpeed);
 	return Replaced > 0 && BuiltDirs == 7 && Samples2D >= 17;
 }
 

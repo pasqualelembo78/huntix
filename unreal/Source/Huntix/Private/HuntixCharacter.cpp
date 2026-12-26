@@ -2096,7 +2096,14 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 					FMath::Clamp(LocalRight, -520.f, 520.f),
 					FMath::Clamp(LocalFwd, -520.f, 520.f), 0.f));
 			}
-			MeshComp->SetPlayRate(1.f);
+			const float WalkNativeSpeed = 330.5f;
+			const float RunNativeSpeed = 840.4f;
+			const float MoveAlpha = FMath::Clamp((Speed2D - 190.f) / (520.f - 190.f), 0.f, 1.f);
+			const float NativeSpeed = FMath::Lerp(WalkNativeSpeed, RunNativeSpeed, MoveAlpha);
+			const float PlayRate = Speed2D > 10.f
+				? FMath::Clamp(Speed2D / FMath::Max(1.f, NativeSpeed), 0.55f, 1.15f)
+				: 1.f;
+			MeshComp->SetPlayRate(PlayRate);
 			const uint8 NewState = (Speed2D > 10.f) ? 1 : 0;
 			static const TCHAR* DirNames[8] = {
 				TEXT("B"), TEXT("BR"), TEXT("R"), TEXT("FR"),
@@ -2111,9 +2118,9 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				DirSectorLogged = Sector;
 				DirDiagLogS = NowS;
 				FHuntixAndroidBridge::Diag(FString::Printf(
-					TEXT("[Anim] DIRECTION dir=%s spd=%.1f local=(fwd=%.1f,right=%.1f) ")
+					TEXT("[Anim] DIRECTION dir=%s spd=%.1f rate=%.2f local=(fwd=%.1f,right=%.1f) ")
 					TEXT("in=(%.2f,%.2f) actorYaw=%.1f ctrlYaw=%.1f velYaw=%.1f"),
-					Speed2D > 10.f ? DirNames[Sector] : TEXT("IDLE"), Speed2D, LocalFwd, LocalRight,
+					Speed2D > 10.f ? DirNames[Sector] : TEXT("IDLE"), Speed2D, PlayRate, LocalFwd, LocalRight,
 					LastMoveForward, LastMoveRight, GetActorRotation().Yaw, MoveInputYaw,
 					GetVelocity().Rotation().Yaw));
 			}
@@ -2152,7 +2159,11 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				const float TargetSpeed = FMath::Clamp(Speed2D, 0.f, 520.f);
 				Single->SetBlendSpacePosition(FVector(TargetSpeed, 0.f, 0.f));
 			}
-			MeshComp->SetPlayRate(1.f);
+			const float MoveAlpha1D = FMath::Clamp((Speed2D - 190.f) / (520.f - 190.f), 0.f, 1.f);
+			const float NativeSpeed1D = FMath::Lerp(330.5f, 840.4f, MoveAlpha1D);
+			MeshComp->SetPlayRate(Speed2D > 10.f
+				? FMath::Clamp(Speed2D / FMath::Max(1.f, NativeSpeed1D), 0.55f, 1.15f)
+				: 1.f);
 			const uint8 NewState = (Speed2D > 10.f) ? 1 : 0;
 			if (CurrentAnimState != NewState)
 			{
