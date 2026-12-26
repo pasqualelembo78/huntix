@@ -286,7 +286,7 @@ void AHuntixCharacter::BeginPlay()
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Character] locomotion AnimBP=%s"), *GetNameSafe(LocomotionAnimClass)));
 		}
-		else if (!bUsesLocomotionBlendSpace)
+		else if (!bUsesLocomotionBlendSpace2D && !bUsesLocomotionBlendSpace && !bUsesLocomotionAnimBP)
 		{
 			FHuntixAndroidBridge::Diag(TEXT("[Character] locomotion MISSING -> SingleNode fallback"));
 			GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
@@ -1262,6 +1262,7 @@ void AHuntixCharacter::UpdateBlockedMovement(float DeltaSeconds)
 		{
 			const bool bJustEntered = !bMoveBlocked;
 			bMoveBlocked = true;
+			Move->Velocity.Z = FMath::Min(Move->Velocity.Z, 0.f);
 
 			// Azzera SOLO XY: Z e' gestita da UpdateVerticalMovement.
 			Move->Velocity.X = 0.f;
@@ -1304,17 +1305,31 @@ bool AHuntixCharacter::UpdateTraversal(float DeltaSeconds)
 	Move->Velocity.Y = 0.f;
 	Move->Velocity.Z = 0.f;
 	VerticalVelocity = 0.f;
-	SetActorLocation(Target, true, nullptr, ETeleportType::None);
-	if (Alpha >= 1.f)
+	const FVector Prev = GetActorLocation();
+	FHitResult SweepHit;
+	SetActorLocation(Target, true, &SweepHit, ETeleportType::None);
+	const FVector Actual = GetActorLocation();
+	const float Moved = FVector::Dist2D(Actual, Prev);
+	const float Expected = FVector::Dist2D(Target, Prev);
+	if (Alpha >= 1.f || (Alpha > 0.35f && SweepHit.bBlockingHit && Moved < FMath::Max(8.f, Expected * 0.25f)))
 	{
+		FVector Land = Actual;
+		const UCapsuleComponent* Cap = GetCapsuleComponent();
+		const float HalfH = Cap ? Cap->GetScaledCapsuleHalfHeight() : 88.f;
+		float FloorZ = 0.f;
+		if (TracePhysicalFloor(FVector(Actual.X, Actual.Y, Actual.Z + 80.f), HalfH, 260.f, FloorZ))
+		{
+			Land.Z = FloorZ + HalfH + 2.f;
+			SetActorLocation(Land, true, nullptr, ETeleportType::None);
+		}
 		bTraversalActive = false;
 		TraversalAnim = nullptr;
 		CurrentAnimState = 255;
-		bGrounded = true;
+		bGrounded = false;
 		LastTraversalTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[Traversal] end pos=%.0f,%.0f,%.0f t=%.2f"),
-			Target.X, Target.Y, Target.Z, LastTraversalTime));
+			TEXT("[Traversal] end pos=%.0f,%.0f,%.0f alpha=%.2f blocked=%d t=%.2f"),
+			Land.X, Land.Y, Land.Z, Alpha, SweepHit.bBlockingHit ? 1 : 0, LastTraversalTime));
 	}
 	return true;
 }
@@ -1324,9 +1339,12 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	if (bTraversalActive || bInteractionLocked || bSeated || bSleeping || bWardrobePreviewMode) return false;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	UWorld* World = GetWorld();
-	if (!Move || !World || !bGrounded || !bMoveBlocked || BlockedFrameCount < 3) return false;
+	if (!Move || !World || !bGrounded) return false;
+	const float Speed2D = FVector(Move->Velocity.X, Move->Velocity.Y, 0.f).Size();
+	const bool bHasIntent = Move->GetCurrentAcceleration().Size2D() > 1.f || Speed2D > 30.f;
+	if (!bHasIntent) return false;
 	const double NowS = World->GetTimeSeconds();
-	if (NowS - LastTraversalTime < 0.65) return false;
+	if (NowS - LastTraversalTime < 0.8) return false;
 
 	UCapsuleComponent* Capsule = GetCapsuleComponent();
 	const float HalfH = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : 88.f;
@@ -1340,18 +1358,37 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	const FVector Right = FVector::CrossProduct(FVector::UpVector, Dir).GetSafeNormal2D();
 	FCollisionQueryParams Params(FName(TEXT("HuntixTraversal")), false, this);
 
+	bool bWallAhead = false;
+	for (float ZOff : { 20.f, 55.f, 95.f })
+	{
+		for (int32 Lat = -1; Lat <= 1; ++Lat)
+		{
+			const FVector Start = Loc + Right * (Lat * Radius * 0.4f) + FVector(0.f, 0.f, -HalfH + ZOff);
+			const FVector End = Start + Dir * (Radius + 70.f);
+			FHitResult Hit;
+			if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params))
+			{
+				bWallAhead = true;
+				break;
+			}
+		}
+		if (bWallAhead) break;
+	}
+	const bool bStuckForward = bMoveBlocked || (Speed2D < 60.f && bHasIntent);
+	if (!bWallAhead || !bStuckForward) return false;
+
 	float ObstacleTopZ = -1e9f;
 	for (float D = Radius + 6.f; D <= Radius + 95.f; D += 14.f)
 	{
 		for (int32 Lat = -1; Lat <= 1; ++Lat)
 		{
 			const FVector Base = Loc + Dir * D + Right * (Lat * Radius * 0.45f);
-			const FVector Start = Base + FVector(0.f, 0.f, 130.f);
-			const FVector End = Base - FVector(0.f, 0.f, 180.f);
+			const FVector Start = Base + FVector(0.f, 0.f, 160.f);
+			const FVector End = Base - FVector(0.f, 0.f, 220.f);
 			FHitResult Hit;
 			if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params)
-				&& Hit.ImpactPoint.Z > FeetZ + 12.f
-				&& Hit.ImpactPoint.Z < Loc.Z + HalfH + 15.f)
+				&& Hit.ImpactPoint.Z > FeetZ + MaxStepUp + 5.f
+				&& Hit.ImpactPoint.Z < FeetZ + 190.f)
 			{
 				ObstacleTopZ = FMath::Max(ObstacleTopZ, Hit.ImpactPoint.Z);
 			}
@@ -1360,7 +1397,7 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 
 	const bool bFoundObstacle = ObstacleTopZ > -1e8f;
 	const float Height = bFoundObstacle ? (ObstacleTopZ - FeetZ) : 0.f;
-	if (bFoundObstacle && Height > 185.f) return false;
+	if (!bFoundObstacle || Height <= MaxStepUp + 8.f || Height > 185.f) return false;
 
 	const FString BaseDir = TEXT("/Game/Huntix/Characters/Remy/Animations/Traversal/");
 	auto LoadClip = [&](const TCHAR* Name, TObjectPtr<UAnimSequence>& Cache) -> UAnimSequence*
@@ -1378,23 +1415,14 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	float ArcHeight = 0.f;
 	float Duration = 0.9f;
 	float PlayRate = 1.5f;
-	if (!bFoundObstacle || Height > 125.f)
+	if (Height > 125.f)
 	{
 		Kind = TEXT("jump");
 		TraversalAnim = LoadClip(TEXT("jump_forward"), TraversalJumpAnim);
 		ForwardDist = Radius + 120.f;
-		ArcHeight = bFoundObstacle ? FMath::Clamp(Height + 35.f, 100.f, 190.f) : 95.f;
+		ArcHeight = FMath::Clamp(Height + 35.f, 100.f, 190.f);
 		Duration = 1.1f;
 		PlayRate = 1.7f;
-	}
-	else if (Height <= MaxStepUp + 10.f)
-	{
-		Kind = TEXT("step");
-		TraversalAnim = LoadClip(TEXT("run_uphill"), TraversalStepAnim);
-		ForwardDist = Radius + 75.f;
-		ArcHeight = 45.f;
-		Duration = 0.5f;
-		PlayRate = 2.2f;
 	}
 	else
 	{
@@ -1402,7 +1430,7 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 		TraversalAnim = LoadClip(TEXT("vault"), TraversalVaultAnim);
 		ForwardDist = Radius + 95.f;
 		ArcHeight = FMath::Clamp(Height + 45.f, 80.f, 150.f);
-		Duration = 1.1f;
+		Duration = 1.05f;
 		PlayRate = 1.6f;
 	}
 	if (!TraversalAnim) return false;
@@ -1411,16 +1439,18 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	float LandingFloorZ = FeetZ;
 	float LandFloorZ = 0.f;
 	FString LandHit;
-	if (TracePhysicalFloor(FVector(LandXY.X, LandXY.Y, Loc.Z + 60.f), HalfH, 220.f, LandFloorZ, &LandHit))
+	const bool bHasLanding = TracePhysicalFloor(FVector(LandXY.X, LandXY.Y, Loc.Z + 80.f), HalfH, 260.f, LandFloorZ, &LandHit);
+	if (bHasLanding)
 	{
 		LandingFloorZ = LandFloorZ;
 	}
-	else if (bFoundObstacle)
+	else
 	{
 		LandingFloorZ = ObstacleTopZ;
 	}
 	const FVector Target(LandXY.X, LandXY.Y, LandingFloorZ + HalfH + 2.f);
 	if (FVector::Dist2D(Target, Loc) < 12.f) return false;
+	if (!bHasLanding && (ObstacleTopZ - FeetZ) < MaxStepUp + 8.f) return false;
 
 	bTraversalActive = true;
 	TraversalElapsed = 0.f;
