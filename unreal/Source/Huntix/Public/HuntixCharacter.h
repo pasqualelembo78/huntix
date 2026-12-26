@@ -300,6 +300,8 @@ protected:
 	float MaxFallSpeed = 2500.0f;
 
 	void UpdateThirdPersonAnim();
+	bool UpdateTraversal(float DeltaSeconds);
+	bool TryStartTraversal(float DeltaSeconds);
 
 	UFUNCTION()
 	void HandleInteractionAnimFinished();
@@ -428,6 +430,21 @@ private:
 	int32 BlockedFrameCount = 0;
 	bool bMoveBlocked = false;
 	double LastBlockedLogS = -100.0;
+
+	bool bTraversalActive = false;
+	float TraversalElapsed = 0.f;
+	float TraversalDuration = 0.f;
+	float TraversalArcHeight = 0.f;
+	FVector TraversalStart = FVector::ZeroVector;
+	FVector TraversalTarget = FVector::ZeroVector;
+	UAnimSequence* TraversalAnim = nullptr;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> TraversalVaultAnim;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> TraversalJumpAnim;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> TraversalStepAnim;
+	double LastTraversalTime = -100.0;
 
 	// ── Diagnostica temporanea POSITION-JUMP (non altera movimento/fisica) ──
 	FVector DiagPrevCapsulePos = FVector::ZeroVector;

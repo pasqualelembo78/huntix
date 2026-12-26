@@ -14,7 +14,11 @@
 #include "EdGraph/EdGraph.h"
 #include "EditorAssetLibrary.h"
 #include "Factories/BlendSpaceFactoryNew.h"
+#include "Factories/AnimSequenceFactory.h"
 #include "IAssetTools.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Misc/PackageName.h"
+#include "UObject/SavePackage.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/Skeleton.h"
@@ -177,6 +181,211 @@ namespace
 			UEditorAssetLibrary::SaveLoadedAsset(Seq, false);
 		}
 		return bAllOk;
+	}
+
+
+	struct FBonePair { const TCHAR* Src; const TCHAR* Dst; };
+	static const FBonePair CosindraBones[] = {
+		{ TEXT("pelvis"), TEXT("Hips") },
+		{ TEXT("spine_01"), TEXT("Spine") }, { TEXT("spine_02"), TEXT("Spine1") }, { TEXT("spine_03"), TEXT("Spine2") },
+		{ TEXT("neck_01"), TEXT("Neck") }, { TEXT("head"), TEXT("Head") },
+		{ TEXT("clavicle_l"), TEXT("LeftShoulder") }, { TEXT("upperarm_l"), TEXT("LeftArm") },
+		{ TEXT("lowerarm_l"), TEXT("LeftForeArm") }, { TEXT("hand_l"), TEXT("LeftHand") },
+		{ TEXT("thumb_01_l"), TEXT("LeftHandThumb1") }, { TEXT("thumb_02_l"), TEXT("LeftHandThumb2") }, { TEXT("thumb_03_l"), TEXT("LeftHandThumb3") },
+		{ TEXT("index_01_l"), TEXT("LeftHandIndex1") }, { TEXT("index_02_l"), TEXT("LeftHandIndex2") }, { TEXT("index_03_l"), TEXT("LeftHandIndex3") },
+		{ TEXT("middle_01_l"), TEXT("LeftHandMiddle1") }, { TEXT("middle_02_l"), TEXT("LeftHandMiddle2") }, { TEXT("middle_03_l"), TEXT("LeftHandMiddle3") },
+		{ TEXT("ring_01_l"), TEXT("LeftHandRing1") }, { TEXT("ring_02_l"), TEXT("LeftHandRing2") }, { TEXT("ring_03_l"), TEXT("LeftHandRing3") },
+		{ TEXT("pinky_01_l"), TEXT("LeftHandPinky1") }, { TEXT("pinky_02_l"), TEXT("LeftHandPinky2") }, { TEXT("pinky_03_l"), TEXT("LeftHandPinky3") },
+		{ TEXT("clavicle_r"), TEXT("RightShoulder") }, { TEXT("upperarm_r"), TEXT("RightArm") },
+		{ TEXT("lowerarm_r"), TEXT("RightForeArm") }, { TEXT("hand_r"), TEXT("RightHand") },
+		{ TEXT("thumb_01_r"), TEXT("RightHandThumb1") }, { TEXT("thumb_02_r"), TEXT("RightHandThumb2") }, { TEXT("thumb_03_r"), TEXT("RightHandThumb3") },
+		{ TEXT("index_01_r"), TEXT("RightHandIndex1") }, { TEXT("index_02_r"), TEXT("RightHandIndex2") }, { TEXT("index_03_r"), TEXT("RightHandIndex3") },
+		{ TEXT("middle_01_r"), TEXT("RightHandMiddle1") }, { TEXT("middle_02_r"), TEXT("RightHandMiddle2") }, { TEXT("middle_03_r"), TEXT("RightHandMiddle3") },
+		{ TEXT("ring_01_r"), TEXT("RightHandRing1") }, { TEXT("ring_02_r"), TEXT("RightHandRing2") }, { TEXT("ring_03_r"), TEXT("RightHandRing3") },
+		{ TEXT("pinky_01_r"), TEXT("RightHandPinky1") }, { TEXT("pinky_02_r"), TEXT("RightHandPinky2") }, { TEXT("pinky_03_r"), TEXT("RightHandPinky3") },
+		{ TEXT("thigh_l"), TEXT("LeftUpLeg") }, { TEXT("calf_l"), TEXT("LeftLeg") },
+		{ TEXT("foot_l"), TEXT("LeftFoot") }, { TEXT("ball_l"), TEXT("LeftToeBase") },
+		{ TEXT("thigh_r"), TEXT("RightUpLeg") }, { TEXT("calf_r"), TEXT("RightLeg") },
+		{ TEXT("foot_r"), TEXT("RightFoot") }, { TEXT("ball_r"), TEXT("RightToeBase") }
+	};
+
+	bool RetargetCosindraToRemy(const TCHAR* DestPath, UAnimSequence* Src, USkeleton* SrcSkeleton, USkeleton* DstSkeleton, UObject* Outer)
+	{
+		if (!Src || !SrcSkeleton || !DstSkeleton) return false;
+		IAnimationDataModel* SrcModel = Src->GetDataModel();
+		if (!SrcModel) return false;
+		const int32 NumFrames = SrcModel->GetNumberOfFrames();
+		if (NumFrames < 2) return false;
+
+		UAnimSequence* Dest = Cast<UAnimSequence>(UEditorAssetLibrary::LoadAsset(DestPath));
+		if (!Dest)
+		{
+			const FString PackagePath = FString(DestPath);
+			int32 SlashIdx = INDEX_NONE;
+			PackagePath.FindLastChar(TEXT('/'), SlashIdx);
+			const FString AssetName = PackagePath.RightChop(SlashIdx + 1);
+			const FString Folder = PackagePath.Left(SlashIdx);
+			UAnimSequenceFactory* Factory = NewObject<UAnimSequenceFactory>();
+			Factory->TargetSkeleton = DstSkeleton;
+			Dest = Cast<UAnimSequence>(FAssetToolsModule::GetModule().Get().CreateAsset(
+				AssetName, Folder, UAnimSequence::StaticClass(), Factory));
+			if (Dest)
+			{
+				FAssetRegistryModule::AssetCreated(Dest);
+				Dest->ClearFlags(RF_Transient);
+			}
+		}
+		if (!Dest || Dest == Src) return false;
+
+		Dest->Modify();
+		Dest->SetSkeleton(DstSkeleton);
+		IAnimationDataModel* DestModel = Dest->GetDataModel();
+		TScriptInterface<IAnimationDataController> DestCtrl = DestModel->GetController();
+		if (!DestCtrl) return false;
+
+		const FReferenceSkeleton& SrcRef = SrcSkeleton->GetReferenceSkeleton();
+		const FReferenceSkeleton& DstRef = DstSkeleton->GetReferenceSkeleton();
+		const int32 SrcPelvisIdx = SrcRef.FindBoneIndex(TEXT("pelvis"));
+		const int32 DstHipsIdx = DstRef.FindBoneIndex(TEXT("Hips"));
+		if (SrcPelvisIdx == INDEX_NONE || DstHipsIdx == INDEX_NONE) return false;
+		const FVector SrcPelvisRest = SrcRef.GetRefBonePose()[SrcPelvisIdx].GetLocation();
+		const FVector DstHipsRest = DstRef.GetRefBonePose()[DstHipsIdx].GetLocation();
+		const float Scale = FMath::Max(0.01f, DstHipsRest.Z / FMath::Max(1.f, SrcPelvisRest.Z));
+		const FQuat AlignYaw(FVector::UpVector, FMath::DegreesToRadians(-90.f));
+
+		auto MapTransform = [&](const FTransform& W) -> FTransform
+		{
+			FTransform Out;
+			Out.SetLocation(AlignYaw.RotateVector(W.GetLocation() - SrcPelvisRest) * Scale + DstHipsRest);
+			Out.SetRotation(AlignYaw * W.GetRotation());
+			Out.SetScale3D(W.GetScale3D());
+			return Out;
+		};
+
+		TArray<FTransform> SrcRefWorld;
+		SrcRefWorld.SetNum(SrcRef.GetNum());
+		for (int32 B = 0; B < SrcRef.GetNum(); ++B)
+		{
+			const int32 Parent = SrcRef.GetParentIndex(B);
+			SrcRefWorld[B] = (Parent == INDEX_NONE) ? SrcRef.GetRefBonePose()[B] : (SrcRef.GetRefBonePose()[B] * SrcRefWorld[Parent]);
+		}
+		TArray<FTransform> DstRefWorld;
+		DstRefWorld.SetNum(DstRef.GetNum());
+		for (int32 B = 0; B < DstRef.GetNum(); ++B)
+		{
+			const int32 Parent = DstRef.GetParentIndex(B);
+			DstRefWorld[B] = (Parent == INDEX_NONE) ? DstRef.GetRefBonePose()[B] : (DstRef.GetRefBonePose()[B] * DstRefWorld[Parent]);
+		}
+		TMap<FName, FTransform> Corrections;
+		for (const FBonePair& Pair : CosindraBones)
+		{
+			const int32 SrcIdx = SrcRef.FindBoneIndex(Pair.Src);
+			const int32 DstIdx = DstRef.FindBoneIndex(Pair.Dst);
+			if (SrcIdx == INDEX_NONE || DstIdx == INDEX_NONE) continue;
+			Corrections.Add(Pair.Dst, DstRefWorld[DstIdx] * MapTransform(SrcRefWorld[SrcIdx]).Inverse());
+		}
+		if (!Corrections.Contains(TEXT("Hips"))) return false;
+
+		TArray<FName> SrcTrackNames;
+		SrcModel->GetBoneTrackNames(SrcTrackNames);
+		const int32 SrcNumBones = SrcRef.GetNum();
+		TArray<FName> SrcNames;
+		for (int32 i = 0; i < SrcNumBones; ++i) SrcNames.Add(SrcRef.GetBoneName(i));
+
+		DestCtrl->OpenBracket(FText::FromString(FString::Printf(TEXT("Retarget %s"), *Src->GetName())), false);
+		DestCtrl->SetFrameRate(SrcModel->GetFrameRate(), false);
+		DestCtrl->SetNumberOfFrames(FFrameNumber(NumFrames), false);
+
+		TMap<FName, TArray<FVector3f>> DstPos;
+		TMap<FName, TArray<FQuat4f>> DstRot;
+		TMap<FName, TArray<FVector3f>> DstScale;
+		FVector BaseHips = FVector::ZeroVector;
+		for (int32 F = 0; F < NumFrames; ++F)
+		{
+			TMap<FName, FTransform> Local;
+			for (const FName& Name : SrcTrackNames)
+			{
+				Local.Add(Name, SrcModel->GetBoneTrackTransform(Name, FFrameNumber(F)));
+			}
+			TArray<FTransform> World;
+			World.SetNum(SrcNumBones);
+			for (int32 B = 0; B < SrcNumBones; ++B)
+			{
+				const FName BName = SrcNames[B];
+				const FTransform* Found = Local.Find(BName);
+				const FTransform Loc = Found ? *Found : SrcRef.GetRefBonePose()[B];
+				const int32 Parent = SrcRef.GetParentIndex(B);
+				World[B] = (Parent == INDEX_NONE) ? Loc : (Loc * World[Parent]);
+			}
+
+			TMap<FName, FTransform> MappedWorld;
+			for (const FBonePair& Pair : CosindraBones)
+			{
+				const int32 SrcIdx = SrcRef.FindBoneIndex(Pair.Src);
+				if (SrcIdx == INDEX_NONE) continue;
+				const FTransform* Corr = Corrections.Find(Pair.Dst);
+				if (!Corr) continue;
+				MappedWorld.Add(Pair.Dst, *Corr * MapTransform(World[SrcIdx]));
+			}
+			const FTransform* HipsWorld = MappedWorld.Find(TEXT("Hips"));
+			if (!HipsWorld) { DestCtrl->CloseBracket(false); return false; }
+			if (F == 0) BaseHips = HipsWorld->GetLocation();
+			FVector Drift = HipsWorld->GetLocation() - BaseHips;
+			Drift.Z = 0.f;
+
+			for (const FBonePair& Pair : CosindraBones)
+			{
+				const int32 DstIdx = DstRef.FindBoneIndex(Pair.Dst);
+				if (DstIdx == INDEX_NONE) continue;
+				const FTransform* W = MappedWorld.Find(Pair.Dst);
+				if (!W) continue;
+				FTransform Comp = *W;
+				Comp.SetLocation(Comp.GetLocation() - Drift);
+				const int32 Parent = DstRef.GetParentIndex(DstIdx);
+				FTransform LocalOut = Comp;
+				if (Parent != INDEX_NONE)
+				{
+					const FName ParentName = DstRef.GetBoneName(Parent);
+					if (const FTransform* ParentWorld = MappedWorld.Find(ParentName))
+					{
+						FTransform ParentNoDrift = *ParentWorld;
+						ParentNoDrift.SetLocation(ParentNoDrift.GetLocation() - Drift);
+						LocalOut = Comp * ParentNoDrift.Inverse();
+					}
+					else
+					{
+						LocalOut = Comp * DstRefWorld[Parent].Inverse();
+					}
+				}
+				DstPos.FindOrAdd(Pair.Dst).Add(FVector3f(LocalOut.GetLocation()));
+				DstRot.FindOrAdd(Pair.Dst).Add(FQuat4f(LocalOut.GetRotation()));
+				DstScale.FindOrAdd(Pair.Dst).Add(FVector3f(LocalOut.GetScale3D()));
+			}
+		}
+
+		bool bOk = true;
+		for (const FBonePair& Pair : CosindraBones)
+		{
+			if (const TArray<FVector3f>* P = DstPos.Find(Pair.Dst))
+			{
+				DestCtrl->AddBoneCurve(Pair.Dst, false);
+				if (!DestCtrl->SetBoneTrackKeys(Pair.Dst, *P, DstRot[Pair.Dst], DstScale[Pair.Dst], false)) { bOk = false; UE_LOG(LogTemp, Warning, TEXT("[HuntixRetarget] SetBoneTrackKeys failed")); }
+			}
+		}
+		DestCtrl->CloseBracket(false);
+		if (bOk)
+		{
+			Dest->MarkPackageDirty();
+			UPackage* Pkg = Dest->GetOutermost();
+			Pkg->MarkPackageDirty();
+			const FString Filename = FPackageName::LongPackageNameToFilename(Pkg->GetName(), FPackageName::GetAssetPackageExtension());
+			FSavePackageArgs SaveArgs;
+			SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
+			SaveArgs.SaveFlags = SAVE_NoError;
+			bOk = UPackage::SavePackage(Pkg, Dest, *Filename, SaveArgs);
+			UE_LOG(LogTemp, Display, TEXT("[HuntixRetarget] saved=%d"), bOk ? 1 : 0);
+		}
+		return bOk;
 	}
 
 	bool BuildDirectionalSequence(const TCHAR* DestPath, UAnimSequence* Src, float YawDeg)
@@ -441,9 +650,27 @@ bool UHuntixLocomotionAssetBuilder::BuildRemyLocomotionAssets(FString& OutReport
 	BS2D->ResampleData();
 	UEditorAssetLibrary::SaveLoadedAsset(BS2D, false);
 
+	int32 BuiltTraversal = 0;
+	USkeleton* MannySkeleton = FindAsset<USkeleton>(TEXT("/Game/Mannequin/Character/Mesh/UE4_Mannequin_Skeleton.UE4_Mannequin_Skeleton"));
+	const TCHAR* TraversalDir = TEXT("/Game/Huntix/Characters/Remy/Animations/Traversal");
+	static const TCHAR* TraversalClips[] = {
+		TEXT("vault"), TEXT("jump_forward"), TEXT("long_jump"), TEXT("run_slide"),
+		TEXT("run_uphill"), TEXT("clear_a_trailing_foot")
+	};
+	for (const TCHAR* Clip : TraversalClips)
+	{
+		const FString SrcPath = FString::Printf(TEXT("%s/%s_Src.%s_Src"), TraversalDir, Clip, Clip);
+		const FString DestPath = FString::Printf(TEXT("%s/Cosindra_%s"), TraversalDir, Clip);
+		UAnimSequence* SrcClip = FindAsset<UAnimSequence>(*SrcPath);
+		if (RetargetCosindraToRemy(*DestPath, SrcClip, MannySkeleton, RemySkeleton, nullptr))
+		{
+			++BuiltTraversal;
+		}
+	}
+
 	OutReport = FString::Printf(
-		TEXT("OK: BlendSpace1D=%s (3 sample), BlendSpace2D=%s (%d sample, %d direzioni generate), AnimBP=%s (target=Remy_Skeleton, node sostituiti=%d)"),
-		*BSDest, *BS2DDest, Samples2D, BuiltDirs, *BPDest, Replaced);
+		TEXT("OK: BlendSpace1D=%s (3 sample), BlendSpace2D=%s (%d sample, %d direzioni generate), AnimBP=%s (target=Remy_Skeleton, node sostituiti=%d, traversal=%d)"),
+		*BSDest, *BS2DDest, Samples2D, BuiltDirs, *BPDest, Replaced, BuiltTraversal);
 	UE_LOG(LogTemp, Display, TEXT("[HuntixLocomotion] native speed Walk=%.1f Run=%.1f Idle=%.1f"), WalkNativeSpeed, RunNativeSpeed, IdleNativeSpeed);
 	return Replaced > 0 && BuiltDirs == 7 && Samples2D >= 17;
 }

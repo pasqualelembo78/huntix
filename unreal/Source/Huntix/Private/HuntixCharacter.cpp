@@ -506,6 +506,10 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		// impediamo che MOVE_Flying continui a tenere Velocity.XY a 190 (che
 		// verrebbe rilasciata tutta insieme allo scatto di ripartenza).
 		UpdateBlockedMovement(DeltaSeconds);
+		if (!UpdateTraversal(DeltaSeconds))
+		{
+			TryStartTraversal(DeltaSeconds);
+		}
 	}
 
 	// Transizione seduta/alzata: muove la capsula in modo fluido (la clip e' in-place).
@@ -1281,6 +1285,174 @@ void AHuntixCharacter::UpdateBlockedMovement(float DeltaSeconds)
 	LastFrameTime = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0);
 }
 
+bool AHuntixCharacter::UpdateTraversal(float DeltaSeconds)
+{
+	if (!bTraversalActive) return false;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!Move)
+	{
+		bTraversalActive = false;
+		return false;
+	}
+	TraversalElapsed += FMath::Max(0.f, DeltaSeconds);
+	const float Alpha = (TraversalDuration > 0.f)
+		? FMath::Clamp(TraversalElapsed / TraversalDuration, 0.f, 1.f) : 1.f;
+	const float Smooth = Alpha * Alpha * (3.f - 2.f * Alpha);
+	FVector Target = FMath::Lerp(TraversalStart, TraversalTarget, Smooth);
+	Target.Z += TraversalArcHeight * (4.f * Alpha * (1.f - Alpha));
+	Move->Velocity.X = 0.f;
+	Move->Velocity.Y = 0.f;
+	Move->Velocity.Z = 0.f;
+	VerticalVelocity = 0.f;
+	SetActorLocation(Target, true, nullptr, ETeleportType::None);
+	if (Alpha >= 1.f)
+	{
+		bTraversalActive = false;
+		TraversalAnim = nullptr;
+		CurrentAnimState = 255;
+		bGrounded = true;
+		LastTraversalTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Traversal] end pos=%.0f,%.0f,%.0f t=%.2f"),
+			Target.X, Target.Y, Target.Z, LastTraversalTime));
+	}
+	return true;
+}
+
+bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
+{
+	if (bTraversalActive || bInteractionLocked || bSeated || bSleeping || bWardrobePreviewMode) return false;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	UWorld* World = GetWorld();
+	if (!Move || !World || !bGrounded || !bMoveBlocked || BlockedFrameCount < 3) return false;
+	const double NowS = World->GetTimeSeconds();
+	if (NowS - LastTraversalTime < 0.65) return false;
+
+	UCapsuleComponent* Capsule = GetCapsuleComponent();
+	const float HalfH = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : 88.f;
+	const float Radius = Capsule ? Capsule->GetScaledCapsuleRadius() : 34.f;
+	const FVector Loc = GetActorLocation();
+	const float FeetZ = Loc.Z - HalfH;
+	const FRotator ControlYaw(0.f, GetControlRotation().Yaw, 0.f);
+	FVector Dir = (FRotationMatrix(ControlYaw).GetUnitAxis(EAxis::X) * LastMoveForward
+		+ FRotationMatrix(ControlYaw).GetUnitAxis(EAxis::Y) * LastMoveRight).GetSafeNormal2D();
+	if (Dir.IsNearlyZero()) Dir = GetActorForwardVector().GetSafeNormal2D();
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Dir).GetSafeNormal2D();
+	FCollisionQueryParams Params(FName(TEXT("HuntixTraversal")), false, this);
+
+	float ObstacleTopZ = -1e9f;
+	for (float D = Radius + 6.f; D <= Radius + 95.f; D += 14.f)
+	{
+		for (int32 Lat = -1; Lat <= 1; ++Lat)
+		{
+			const FVector Base = Loc + Dir * D + Right * (Lat * Radius * 0.45f);
+			const FVector Start = Base + FVector(0.f, 0.f, 130.f);
+			const FVector End = Base - FVector(0.f, 0.f, 180.f);
+			FHitResult Hit;
+			if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params)
+				&& Hit.ImpactPoint.Z > FeetZ + 12.f
+				&& Hit.ImpactPoint.Z < Loc.Z + HalfH + 15.f)
+			{
+				ObstacleTopZ = FMath::Max(ObstacleTopZ, Hit.ImpactPoint.Z);
+			}
+		}
+	}
+
+	const bool bFoundObstacle = ObstacleTopZ > -1e8f;
+	const float Height = bFoundObstacle ? (ObstacleTopZ - FeetZ) : 0.f;
+	if (bFoundObstacle && Height > 185.f) return false;
+
+	const FString BaseDir = TEXT("/Game/Huntix/Characters/Remy/Animations/Traversal/");
+	auto LoadClip = [&](const TCHAR* Name, TObjectPtr<UAnimSequence>& Cache) -> UAnimSequence*
+	{
+		if (!Cache)
+		{
+			const FString Path = FString::Printf(TEXT("%sCosindra_%s.Cosindra_%s"), *BaseDir, Name, Name);
+			Cache = LoadObject<UAnimSequence>(nullptr, *Path);
+		}
+		return Cache.Get();
+	};
+
+	FString Kind;
+	float ForwardDist = 95.f;
+	float ArcHeight = 0.f;
+	float Duration = 0.9f;
+	float PlayRate = 1.5f;
+	if (!bFoundObstacle || Height > 125.f)
+	{
+		Kind = TEXT("jump");
+		TraversalAnim = LoadClip(TEXT("jump_forward"), TraversalJumpAnim);
+		ForwardDist = Radius + 120.f;
+		ArcHeight = bFoundObstacle ? FMath::Clamp(Height + 35.f, 100.f, 190.f) : 95.f;
+		Duration = 1.1f;
+		PlayRate = 1.7f;
+	}
+	else if (Height <= MaxStepUp + 10.f)
+	{
+		Kind = TEXT("step");
+		TraversalAnim = LoadClip(TEXT("run_uphill"), TraversalStepAnim);
+		ForwardDist = Radius + 75.f;
+		ArcHeight = 45.f;
+		Duration = 0.5f;
+		PlayRate = 2.2f;
+	}
+	else
+	{
+		Kind = TEXT("vault");
+		TraversalAnim = LoadClip(TEXT("vault"), TraversalVaultAnim);
+		ForwardDist = Radius + 95.f;
+		ArcHeight = FMath::Clamp(Height + 45.f, 80.f, 150.f);
+		Duration = 1.1f;
+		PlayRate = 1.6f;
+	}
+	if (!TraversalAnim) return false;
+
+	const FVector LandXY = Loc + Dir * ForwardDist;
+	float LandingFloorZ = FeetZ;
+	float LandFloorZ = 0.f;
+	FString LandHit;
+	if (TracePhysicalFloor(FVector(LandXY.X, LandXY.Y, Loc.Z + 60.f), HalfH, 220.f, LandFloorZ, &LandHit))
+	{
+		LandingFloorZ = LandFloorZ;
+	}
+	else if (bFoundObstacle)
+	{
+		LandingFloorZ = ObstacleTopZ;
+	}
+	const FVector Target(LandXY.X, LandXY.Y, LandingFloorZ + HalfH + 2.f);
+	if (FVector::Dist2D(Target, Loc) < 12.f) return false;
+
+	bTraversalActive = true;
+	TraversalElapsed = 0.f;
+	TraversalDuration = Duration;
+	TraversalArcHeight = ArcHeight;
+	TraversalStart = Loc;
+	TraversalTarget = Target;
+	bMoveBlocked = false;
+	BlockedFrameCount = 0;
+	bGrounded = false;
+	Move->Velocity = FVector::ZeroVector;
+	VerticalVelocity = 0.f;
+	CurrentAnimState = 6;
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	if (MeshComp)
+	{
+		MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		MeshComp->PlayAnimation(TraversalAnim, false);
+		MeshComp->SetPlayRate(PlayRate);
+		if (UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance())
+		{
+			Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+		}
+	}
+	LastTraversalTime = NowS;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Traversal] start kind=%s height=%.1f arc=%.1f dist=%.1f dur=%.2f rate=%.2f pos=%.0f,%.0f,%.0f target=%.0f,%.0f,%.0f"),
+		*Kind, Height, ArcHeight, FVector::Dist2D(Target, Loc), Duration, PlayRate,
+		Loc.X, Loc.Y, Loc.Z, Target.X, Target.Y, Target.Z));
+	return true;
+}
+
 bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	float MaxUp, float& OutFloorZ, FString* OutHitName) const
 {
@@ -2009,6 +2181,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	// Durante una clip di interazione il layer dedicato possiede la mesh:
 	// la locomozione non deve sovrascriverla.
 	if (bInteractionLocked || bSeated || bSleeping) return;
+	if (bTraversalActive) return;
 
 	if (bUsesLocomotionBlendSpace2D || bUsesLocomotionBlendSpace || bUsesLocomotionAnimBP)
 	{
