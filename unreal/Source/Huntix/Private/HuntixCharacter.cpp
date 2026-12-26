@@ -1153,8 +1153,9 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 	Move->Velocity.Z = VerticalVelocity;
 
 	const float FeetZNow = Loc.Z - HalfHeight;
-	const bool bNearPhysicalFloor = bPhysicalFloor && FeetZNow <= FloorZ + 5.f && FeetZNow >= FloorZ - 30.f;
-	if (VerticalVelocity <= 0.f && (Loc.Z <= GroundCenterZ + 2.f || bNearPhysicalFloor))
+	const bool bNearPhysicalFloor = bPhysicalFloor && FeetZNow <= FloorZ + 6.f && FeetZNow >= FloorZ - 40.f;
+	const bool bAtDemGround = !bPhysicalFloor && Loc.Z <= GroundCenterZ + 2.f;
+	if (VerticalVelocity <= 0.f && (bNearPhysicalFloor || bAtDemGround || Loc.Z <= GroundCenterZ + 2.f))
 	{
 		// Atterraggio: mai "salire" piu' di un gradino. Se il solo fallback DEM
 		// risulta molto sopra i piedi e' un dato incoerente col collider reale
