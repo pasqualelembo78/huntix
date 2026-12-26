@@ -1374,7 +1374,7 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 		}
 		if (bWallAhead) break;
 	}
-	const bool bStuckForward = bMoveBlocked || (Speed2D < 60.f && bHasIntent);
+	const bool bStuckForward = bMoveBlocked || BlockedFrameCount >= 1 || Speed2D < 90.f;
 	if (!bWallAhead || !bStuckForward) return false;
 
 	float ObstacleTopZ = -1e9f;
