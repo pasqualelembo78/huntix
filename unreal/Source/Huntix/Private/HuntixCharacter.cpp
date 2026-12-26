@@ -425,11 +425,8 @@ void AHuntixCharacter::BeginPlay()
 
 void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
 {
-	// Terza persona stile Fortnite: la camera (control rotation) determina
-	// l'orientamento di riferimento del corpo. La levetta sinistra comanda
-	// solo la direzione di movimento (camera-relative): strafe e retromarcia
-	// non ruotano il corpo. Nessun SetControlRotation qui, perche' la camera
-	// non deve mai dipendere dalla rotazione del pawn.
+	// Terza persona: il corpo ruota verso la direzione di movimento (camera-relative).
+	// La camera resta indipendente (nessun SetControlRotation qui).
 	if (bThirdPerson)
 	{
 		if (IsSeatedOrSleeping() || bInteractionLocked)
@@ -437,24 +434,31 @@ void AHuntixCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime
 			return;
 		}
 
+		UCharacterMovementComponent* Move = GetCharacterMovement();
+		const FVector Accel = Move ? Move->GetCurrentAcceleration() : FVector::ZeroVector;
+		const FVector Vel2D(Move ? Move->Velocity.X : 0.f, Move ? Move->Velocity.Y : 0.f, 0.f);
+		FVector Dir = Accel.SizeSquared2D() > 1.f ? Accel : Vel2D;
+		Dir.Z = 0.f;
 		FRotator BodyRotation = GetActorRotation();
-		const UCharacterMovementComponent* Move = GetCharacterMovement();
 		const float YawRate = Move ? Move->RotationRate.Yaw : 540.f;
-		const float DeltaYaw = FMath::FindDeltaAngleDegrees(BodyRotation.Yaw, NewControlRotation.Yaw);
-		BodyRotation.Yaw = FMath::FixedTurn(BodyRotation.Yaw, NewControlRotation.Yaw,
-			YawRate * FMath::Max(0.f, DeltaTime));
-		SetActorRotation(BodyRotation);
-
-		const double NowS = FPlatformTime::Seconds();
-		if (NowS - LastFaceRotLogS > 0.25 || FMath::Abs(DeltaYaw) > 5.f)
+		if (Dir.SizeSquared2D() > 1.f)
 		{
-			LastFaceRotLogS = NowS;
-			FHuntixAndroidBridge::Diag(FString::Printf(
-				TEXT("[FaceRot] ctrlYaw=%.1f targetYaw=%.1f bodyYaw=%.1f delta=%.1f rate=%.0f ")
-				TEXT("joy=(%.2f,%.2f) inputActive=%d look=%d velYaw=%.1f"),
-				NewControlRotation.Yaw, NewControlRotation.Yaw, BodyRotation.Yaw, DeltaYaw, YawRate,
-				LastMoveForward, LastMoveRight, bMoveInputActive ? 1 : 0,
-				bLookInputThisFrame ? 1 : 0, GetVelocity().Rotation().Yaw));
+			const float TargetYaw = Dir.Rotation().Yaw;
+			const float DeltaYaw = FMath::FindDeltaAngleDegrees(BodyRotation.Yaw, TargetYaw);
+			BodyRotation.Yaw = FMath::FixedTurn(BodyRotation.Yaw, TargetYaw,
+				YawRate * FMath::Max(0.f, DeltaTime));
+			SetActorRotation(BodyRotation);
+			const double NowS = FPlatformTime::Seconds();
+			if (NowS - LastFaceRotLogS > 0.25 || FMath::Abs(DeltaYaw) > 5.f)
+			{
+				LastFaceRotLogS = NowS;
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[FaceRot] ctrlYaw=%.1f targetYaw=%.1f bodyYaw=%.1f delta=%.1f rate=%.0f ")
+					TEXT("joy=(%.2f,%.2f) inputActive=%d look=%d velYaw=%.1f"),
+					NewControlRotation.Yaw, TargetYaw, BodyRotation.Yaw, DeltaYaw, YawRate,
+					LastMoveForward, LastMoveRight, bMoveInputActive ? 1 : 0,
+					bLookInputThisFrame ? 1 : 0, GetVelocity().Rotation().Yaw));
+			}
 		}
 		return;
 	}
@@ -1040,6 +1044,16 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
 				VerticalVelocity = 0.f;
 				Move->Velocity.Z = 0.f;
+				bGrounded = true;
+				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
+				return;
+			}
+			// Non usare questo branch come "pavimento sopra": puo' essere DEM/fallback.
+			// Lascia decidere il movimento/collisione; se siamo gia' a terra su floor fisico, resta grounded.
+			if (!bPhysicalFloor)
+			{
+				VerticalVelocity = FMath::Min(VerticalVelocity, 0.f);
+				Move->Velocity.Z = FMath::Min(Move->Velocity.Z, 0.f);
 				GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
 				return;
 			}
@@ -1054,8 +1068,8 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 				bGrounded = false;
 				bPrevGrounded = false;
 			}
-			VerticalVelocity = 0.f;
-			Move->Velocity.Z = 0.f;
+			VerticalVelocity = FMath::Min(VerticalVelocity, 0.f);
+			Move->Velocity.Z = FMath::Min(Move->Velocity.Z, 0.f);
 			GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds);
 			return;
 		}
@@ -1397,7 +1411,9 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 
 	const bool bFoundObstacle = ObstacleTopZ > -1e8f;
 	const float Height = bFoundObstacle ? (ObstacleTopZ - FeetZ) : 0.f;
-	if (!bFoundObstacle || Height <= MaxStepUp + 8.f || Height > 185.f) return false;
+	const bool bTallObstacle = bFoundObstacle && Height > MaxStepUp + 8.f && Height <= 185.f;
+	const bool bLowObstacleBlock = !bTallObstacle && bWallAhead && (bMoveBlocked || BlockedFrameCount >= 3);
+	if (!bTallObstacle && !bLowObstacleBlock) return false;
 
 	const FString BaseDir = TEXT("/Game/Huntix/Characters/Remy/Animations/Traversal/");
 	auto LoadClip = [&](const TCHAR* Name, TObjectPtr<UAnimSequence>& Cache) -> UAnimSequence*
@@ -1415,7 +1431,7 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	float ArcHeight = 0.f;
 	float Duration = 0.9f;
 	float PlayRate = 1.5f;
-	if (Height > 125.f)
+	if (bTallObstacle && Height > 125.f)
 	{
 		Kind = TEXT("jump");
 		TraversalAnim = LoadClip(TEXT("jump_forward"), TraversalJumpAnim);
@@ -1428,9 +1444,9 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	{
 		Kind = TEXT("vault");
 		TraversalAnim = LoadClip(TEXT("vault"), TraversalVaultAnim);
-		ForwardDist = Radius + 95.f;
-		ArcHeight = FMath::Clamp(Height + 45.f, 80.f, 150.f);
-		Duration = 1.05f;
+		ForwardDist = Radius + (bTallObstacle ? 95.f : 85.f);
+		ArcHeight = bTallObstacle ? FMath::Clamp(Height + 45.f, 80.f, 150.f) : 70.f;
+		Duration = bTallObstacle ? 1.05f : 0.95f;
 		PlayRate = 1.6f;
 	}
 	if (!TraversalAnim) return false;
@@ -1450,7 +1466,8 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	}
 	const FVector Target(LandXY.X, LandXY.Y, LandingFloorZ + HalfH + 2.f);
 	if (FVector::Dist2D(Target, Loc) < 12.f) return false;
-	if (!bHasLanding && (ObstacleTopZ - FeetZ) < MaxStepUp + 8.f) return false;
+	if (!bHasLanding && bTallObstacle) return false;
+	if (bLowObstacleBlock && !bHasLanding) return false;
 
 	bTraversalActive = true;
 	TraversalElapsed = 0.f;
