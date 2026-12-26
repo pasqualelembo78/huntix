@@ -228,6 +228,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Huntix|Animation")
 	TSubclassOf<UAnimInstance> LocomotionAnimClass;
 
+	/** BlendSpace1D locomozione (Idle/Walk/Run) guidato direttamente da codice. */
+	UPROPERTY(Transient)
+	TObjectPtr<class UBlendSpace1D> LocomotionBlendSpace;
+
+	/** True quando la locomozione usa direttamente il BlendSpace1D (bypass AnimBP). */
+	bool bUsesLocomotionBlendSpace = false;
+
 	/** Velocita' yaw camera per joystick analogico destro (gradi/sec reali a deflessione piena). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Character")
 	float LookYawRate = 140.0f;

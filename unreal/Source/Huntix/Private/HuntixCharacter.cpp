@@ -14,6 +14,7 @@
 #include "HuntixTileSubsystem.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/BlendSpace1D.h"
 #include "Animation/AnimEnums.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -175,6 +176,7 @@ AHuntixCharacter::AHuntixCharacter()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnLeftObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnLeft90_Mixamo.TurnLeft90_Mixamo"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> TurnRightObj(TEXT("/Game/Animations/Retargeted/Locomotion/TurnRight90_Mixamo.TurnRight90_Mixamo"));
 	static ConstructorHelpers::FClassFinder<UAnimInstance> LocoBPObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_AnimBP.Remy_Locomotion_AnimBP_C"));
+	static ConstructorHelpers::FObjectFinder<UBlendSpace1D> LocoBSObj(TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_1D.Remy_Locomotion_1D"));
 	if (IdleObj.Succeeded()) IdleAnim = IdleObj.Object;
 	if (WalkObj.Succeeded()) WalkAnim = WalkObj.Object;
 	if (RunObj.Succeeded()) RunAnim = RunObj.Object;
@@ -182,6 +184,7 @@ AHuntixCharacter::AHuntixCharacter()
 	if (TurnLeftObj.Succeeded()) TurnLeftAnim = TurnLeftObj.Object;
 	if (TurnRightObj.Succeeded()) TurnRightAnim = TurnRightObj.Object;
 	if (LocoBPObj.Succeeded()) LocomotionAnimClass = LocoBPObj.Class;
+	if (LocoBSObj.Succeeded()) LocomotionBlendSpace = LocoBSObj.Object;
 }
 
 void AHuntixCharacter::BeginPlay()
@@ -227,7 +230,29 @@ void AHuntixCharacter::BeginPlay()
 	}
 	if (GetMesh())
 	{
-		if (LocomotionAnimClass)
+		if (!LocomotionBlendSpace)
+		{
+			LocomotionBlendSpace = LoadObject<UBlendSpace1D>(nullptr, TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_1D.Remy_Locomotion_1D"));
+		}
+		if (LocomotionBlendSpace)
+		{
+			GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			GetMesh()->PlayAnimation(LocomotionBlendSpace, true);
+			bUsesLocomotionBlendSpace = true;
+			CurrentAnimState = 255;
+			if (UAnimSingleNodeInstance* Single = GetMesh()->GetSingleNodeInstance())
+			{
+				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+				Single->SetBlendSpacePosition(FVector(0.f, 0.f, 0.f));
+			}
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Character] locomotion BlendSpace=%s"), *GetNameSafe(LocomotionBlendSpace)));
+		}
+		else if (!LocomotionAnimClass)
+		{
+			LocomotionAnimClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Huntix/Characters/Remy/Animations/Remy_Locomotion_AnimBP.Remy_Locomotion_AnimBP_C"));
+		}
+		if (!bUsesLocomotionBlendSpace && LocomotionAnimClass)
 		{
 			GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 			GetMesh()->SetAnimInstanceClass(LocomotionAnimClass);
@@ -240,8 +265,9 @@ void AHuntixCharacter::BeginPlay()
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Character] locomotion AnimBP=%s"), *GetNameSafe(LocomotionAnimClass)));
 		}
-		else
+		else if (!bUsesLocomotionBlendSpace)
 		{
+			FHuntixAndroidBridge::Diag(TEXT("[Character] locomotion MISSING -> SingleNode fallback"));
 			GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 			if (IdleAnim)
 			{
@@ -1993,7 +2019,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	// la locomozione non deve sovrascriverla.
 	if (bInteractionLocked || bSeated || bSleeping) return;
 
-	if (bUsesLocomotionAnimBP)
+	if (bUsesLocomotionBlendSpace || bUsesLocomotionAnimBP)
 	{
 		const float Speed2D = GetVelocity().Size2D();
 		const bool bAirborne = !bGrounded;
@@ -2024,6 +2050,40 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 		}
 		if ((CurrentAnimState == 4 || CurrentAnimState == 5) && MeshComp->IsPlaying())
 		{
+			return;
+		}
+
+		if (bUsesLocomotionBlendSpace && LocomotionBlendSpace)
+		{
+			UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance();
+			UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
+			if (bAirborne && JumpAnim)
+			{
+				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != JumpAnim)
+				{
+					MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+					MeshComp->PlayAnimation(JumpAnim, false);
+					Single = MeshComp->GetSingleNodeInstance();
+				}
+				if (Single) { Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion); }
+				MeshComp->SetPlayRate(1.f);
+				CurrentAnimState = 3;
+				return;
+			}
+			if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != LocomotionBlendSpace)
+			{
+				MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+				MeshComp->PlayAnimation(LocomotionBlendSpace, true);
+				Single = MeshComp->GetSingleNodeInstance();
+			}
+			if (Single)
+			{
+				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+				const float TargetSpeed = FMath::Clamp(Speed2D, 0.f, 520.f);
+				Single->SetBlendSpacePosition(FVector(TargetSpeed, 0.f, 0.f));
+			}
+			MeshComp->SetPlayRate(1.f);
+			CurrentAnimState = (Speed2D > 10.f) ? 1 : 0;
 			return;
 		}
 
@@ -3784,7 +3844,17 @@ void AHuntixCharacter::SetWardrobePreviewMode(bool bEnable)
 	{
 		// Ripristina camera/movimento normale. La locomozione riprende la sua animazione.
 		CurrentAnimState = 255;
-		if (bUsesLocomotionAnimBP && GetMesh())
+		if (bUsesLocomotionBlendSpace && GetMesh() && LocomotionBlendSpace)
+		{
+			GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			GetMesh()->PlayAnimation(LocomotionBlendSpace, true);
+			if (UAnimSingleNodeInstance* Single = GetMesh()->GetSingleNodeInstance())
+			{
+				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+				Single->SetBlendSpacePosition(FVector(0.f, 0.f, 0.f));
+			}
+		}
+		else if (bUsesLocomotionAnimBP && GetMesh())
 		{
 			GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 			if (LocomotionAnimClass)
