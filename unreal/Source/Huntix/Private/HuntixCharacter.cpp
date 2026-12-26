@@ -1152,21 +1152,24 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 	VerticalVelocity = FMath::Max(VerticalVelocity - GravityAccel * DeltaSeconds, -MaxFallSpeed);
 	Move->Velocity.Z = VerticalVelocity;
 
-	if (VerticalVelocity <= 0.f && Loc.Z <= GroundCenterZ)
+	const float FeetZNow = Loc.Z - HalfHeight;
+	const bool bNearPhysicalFloor = bPhysicalFloor && FeetZNow <= FloorZ + 5.f && FeetZNow >= FloorZ - 30.f;
+	if (VerticalVelocity <= 0.f && (Loc.Z <= GroundCenterZ + 2.f || bNearPhysicalFloor))
 	{
 		// Atterraggio: mai "salire" piu' di un gradino. Se il solo fallback DEM
 		// risulta molto sopra i piedi e' un dato incoerente col collider reale
 		// (DEM stantio): meglio restare dove si e' che galleggiare.
 		const bool bDemRise = !bPhysicalFloor && GroundCenterZ > Loc.Z + MaxStepUp;
+		const float LandZ = bPhysicalFloor ? (FloorZ + HalfHeight + GroundClearance) : GroundCenterZ;
 		if (!bDemRise)
 		{
 			const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Ground] CORRECT reason=landing before=(%.0f,%.0f,%.0f) afterZ=%.0f floorZ=%.0f phys=%d hit=%s vel=(%.1f,%.1f,%.1f)"),
-				Loc.X, Loc.Y, Loc.Z, GroundCenterZ, FloorZ, bPhysicalFloor ? 1 : 0,
+				Loc.X, Loc.Y, Loc.Z, LandZ, FloorZ, bPhysicalFloor ? 1 : 0,
 				bPhysicalFloor ? *FloorHit : TEXT("none"), V.X, V.Y, V.Z));
 			DiagSetActorLocationXY(GetActorLocation(), Loc, TEXT("landing"));
-			Loc.Z = GroundCenterZ;
+			Loc.Z = LandZ;
 			SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
 		}
 		VerticalVelocity = 0.f;
@@ -1331,7 +1334,8 @@ bool AHuntixCharacter::UpdateTraversal(float DeltaSeconds)
 		const UCapsuleComponent* Cap = GetCapsuleComponent();
 		const float HalfH = Cap ? Cap->GetScaledCapsuleHalfHeight() : 88.f;
 		float FloorZ = 0.f;
-		if (TracePhysicalFloor(FVector(Actual.X, Actual.Y, Actual.Z + 80.f), HalfH, 260.f, FloorZ))
+		const bool bLanded = TracePhysicalFloor(FVector(Actual.X, Actual.Y, Actual.Z + 120.f), HalfH, 320.f, FloorZ);
+		if (bLanded)
 		{
 			Land.Z = FloorZ + HalfH + 2.f;
 			SetActorLocation(Land, true, nullptr, ETeleportType::None);
@@ -1339,11 +1343,16 @@ bool AHuntixCharacter::UpdateTraversal(float DeltaSeconds)
 		bTraversalActive = false;
 		TraversalAnim = nullptr;
 		CurrentAnimState = 255;
-		bGrounded = false;
+		bGrounded = bLanded;
+		VerticalVelocity = 0.f;
+		if (Move)
+		{
+			Move->Velocity = FVector::ZeroVector;
+		}
 		LastTraversalTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[Traversal] end pos=%.0f,%.0f,%.0f alpha=%.2f blocked=%d t=%.2f"),
-			Land.X, Land.Y, Land.Z, Alpha, SweepHit.bBlockingHit ? 1 : 0, LastTraversalTime));
+			TEXT("[Traversal] end pos=%.0f,%.0f,%.0f alpha=%.2f blocked=%d landed=%d t=%.2f"),
+			Land.X, Land.Y, Land.Z, Alpha, SweepHit.bBlockingHit ? 1 : 0, bLanded ? 1 : 0, LastTraversalTime));
 	}
 	return true;
 }
