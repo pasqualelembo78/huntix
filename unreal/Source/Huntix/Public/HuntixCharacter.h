@@ -329,6 +329,8 @@ protected:
 
 private:
 	void ApplyCameraMode();
+	/** Mantiene l’origine ai piedi della mesh allineata al fondo della capsula. */
+	void SyncMeshToCapsule();
 	/** Diagnostica camera: control rotation, rotazione boom/camera, braccio. */
 	void LogCameraState(const TCHAR* Tag);
 	void LogMoveAxis(const TCHAR* AxisName, float Value, float& LastLoggedValue);
