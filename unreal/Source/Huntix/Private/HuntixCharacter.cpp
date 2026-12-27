@@ -2378,6 +2378,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
 					Single->SetPosition(StartTime, false);
 				}
+				LandingAnimationEndTime = EndTime;
 				MeshComp->SetPlayRate(1.f);
 				CurrentAnimState = 7;
 				FHuntixAndroidBridge::Diag(FString::Printf(
@@ -2392,7 +2393,13 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	// Mantieni la posa di atterraggio fino al termine della sezione one-shot.
 	if (CurrentAnimState == 7)
 	{
-		if (MeshComp->IsPlaying()) return;
+		UAnimSingleNodeInstance* LandingSingle = MeshComp->GetSingleNodeInstance();
+		if (LandingSingle && LandingSingle->IsPlaying()
+			&& LandingSingle->GetCurrentTime() < LandingAnimationEndTime - 0.01f)
+		{
+			return;
+		}
+		MeshComp->Stop();
 		CurrentAnimState = 255;
 	}
 
