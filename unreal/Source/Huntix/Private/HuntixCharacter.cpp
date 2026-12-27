@@ -1315,8 +1315,6 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 
 	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
 	const float Radius = Capsule->GetScaledCapsuleRadius();
-	// Resta distinto da MaxStepUp: questo limite vale solo per l'auto-step,
-	// senza allargare la finestra di snap del pavimento/DEM.
 	const float StepHeightLimit = FMath::Clamp(MaxAutoStepHeight, 2.f, 50.f);
 	const FVector StartLocation = GetActorLocation();
 	const float FeetZ = StartLocation.Z - HalfHeight;
@@ -1324,26 +1322,48 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 
 	FCollisionQueryParams Params(FName(TEXT("HuntixAutoStep")), false, this);
 	Params.bFindInitialOverlaps = false;
+	FCollisionObjectQueryParams ObjectQuery;
+	ObjectQuery.AddObjectTypesToQuery(ECC_WorldStatic);
+	ObjectQuery.AddObjectTypesToQuery(ECC_WorldDynamic);
+	ObjectQuery.AddObjectTypesToQuery(ECC_PhysicsBody);
 	const FCollisionShape CapsuleShape = FCollisionShape::MakeCapsule(Radius, HalfHeight);
 
-	// Prima verifica che la capsula incontri davvero un ostacolo davanti:
-	// non attivare il passo automatico su terreno piano o per semplici pendenze.
+	// Interroga i tipi di oggetto realmente presenti nel livello, non soltanto
+	// il canale WorldStatic. Il filtro Pawn viene verificato esplicitamente:
+	// così static mesh, componenti dinamici e corpi fisici sono trattati in modo
+	// coerente, senza tentare di salire su componenti che ignorano il personaggio.
 	FHitResult ObstacleHit;
+	TArray<FHitResult> ObstacleHits;
 	const FVector ProbeEnd = StartLocation + Direction * (Radius + 22.f);
-	const bool bFoundBlockingObstacle = World->SweepSingleByChannel(ObstacleHit,
-		StartLocation, ProbeEnd, FQuat::Identity, ECC_Pawn, CapsuleShape, Params)
-		&& ObstacleHit.bBlockingHit;
+	World->SweepMultiByObjectType(ObstacleHits, StartLocation, ProbeEnd,
+		FQuat::Identity, ObjectQuery, CapsuleShape, Params);
+	bool bFoundBlockingObstacle = false;
+	for (const FHitResult& Hit : ObstacleHits)
+	{
+		const UPrimitiveComponent* Component = Hit.GetComponent();
+		if (!Hit.bBlockingHit || !Component
+			|| Component->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block
+			|| FMath::Abs(Hit.ImpactNormal.Z) >= 0.65f)
+		{
+			continue;
+		}
+		ObstacleHit = Hit;
+		bFoundBlockingObstacle = true;
+		break;
+	}
 	if (!bFoundBlockingObstacle)
 	{
 		if (bMoveBlocked || BlockedFrameCount >= 2)
 		{
-			LogAutoStepFailure(TEXT("no-pawn-blocking-obstacle"), nullptr);
+			LogAutoStepFailure(TEXT("no-blocking-obstacle-object-query"),
+				ObstacleHits.Num() > 0 ? &ObstacleHits[0] : nullptr);
 		}
 		return false;
 	}
 
-	// Cerca il piano superiore appena oltre il bordo della capsula, con tre
-	// campioni laterali per non dipendere da un singolo punto di collisione.
+	// Campiona tre punti sulla sommità. Le query includono superfici statiche,
+	// dinamiche e physics body; viene accettato soltanto un piano calpestabile
+	// che blocca davvero il canale Pawn.
 	float BestTopZ = -TNumericLimits<float>::Max();
 	FHitResult LastTopHit;
 	bool bHadTopHit = false;
@@ -1353,27 +1373,29 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 			+ Right * (static_cast<float>(Side) * Radius * 0.45f);
 		const FVector TraceStart = Sample + FVector(0.f, 0.f, -HalfHeight + StepHeightLimit + 8.f);
 		const FVector TraceEnd = Sample + FVector(0.f, 0.f, -HalfHeight - 3.f);
-		FHitResult TopHit;
-		if (World->LineTraceSingleByChannel(TopHit, TraceStart, TraceEnd, ECC_WorldStatic, Params))
+		TArray<FHitResult> TopHits;
+		World->LineTraceMultiByObjectType(TopHits, TraceStart, TraceEnd, ObjectQuery, Params);
+		for (const FHitResult& TopHit : TopHits)
 		{
 			LastTopHit = TopHit;
 			bHadTopHit = true;
-			if (TopHit.ImpactNormal.Z >= 0.65f
-				&& TopHit.GetComponent() != nullptr
-				&& TopHit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
+			const UPrimitiveComponent* Component = TopHit.GetComponent();
+			if (TopHit.ImpactNormal.Z < 0.65f || !Component
+				|| Component->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
 			{
-				const float Height = TopHit.ImpactPoint.Z - FeetZ;
-				if (Height >= 2.f && Height <= StepHeightLimit)
-				{
-					BestTopZ = FMath::Max(BestTopZ, TopHit.ImpactPoint.Z);
-				}
+				continue;
+			}
+			const float Height = TopHit.ImpactPoint.Z - FeetZ;
+			if (Height >= 2.f && Height <= StepHeightLimit)
+			{
+				BestTopZ = FMath::Max(BestTopZ, TopHit.ImpactPoint.Z);
 			}
 		}
 	}
 	if (BestTopZ <= -TNumericLimits<float>::Max() * 0.5f)
 	{
 		LogAutoStepFailure(bHadTopHit ? TEXT("top-not-walkable-or-pawn-ignored")
-			: TEXT("no-static-top-hit"), bHadTopHit ? &LastTopHit : &ObstacleHit);
+			: TEXT("no-top-hit-any-object-type"), bHadTopHit ? &LastTopHit : &ObstacleHit);
 		return false;
 	}
 
@@ -1383,21 +1405,22 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 
 	const FVector TargetLocation = StartLocation + Direction * (Radius + 22.f)
 		+ FVector(0.f, 0.f, TargetCenterZ - StartLocation.Z);
-	auto HasExpectedSupport = [this, World, HalfHeight, BestTopZ, &Params](
+	auto HasExpectedSupport = [this, World, HalfHeight, BestTopZ, &Params, &ObjectQuery](
 		const FVector& Candidate, FHitResult& OutSupportHit)
 	{
 		const FVector TraceStart = Candidate + FVector(0.f, 0.f, HalfHeight + 45.f);
 		const FVector TraceEnd = Candidate - FVector(0.f, 0.f, HalfHeight + 400.f);
 		TArray<FHitResult> SupportHits;
-		World->LineTraceMultiByChannel(SupportHits, TraceStart, TraceEnd,
-			ECC_WorldStatic, Params);
+		World->LineTraceMultiByObjectType(SupportHits, TraceStart, TraceEnd,
+			ObjectQuery, Params);
 		const float FeetZ = Candidate.Z - HalfHeight;
 		for (const FHitResult& Hit : SupportHits)
 		{
+			const UPrimitiveComponent* Component = Hit.GetComponent();
 			if (Hit.ImpactNormal.Z < 0.65f
 				|| FMath::Abs(Hit.ImpactPoint.Z - BestTopZ) > 6.f
-				|| Hit.GetComponent() == nullptr
-				|| Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
+				|| !Component
+				|| Component->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
 			{
 				continue;
 			}
@@ -1407,8 +1430,7 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 		}
 		return false;
 	};
-	// Verifica direttamente il piano scelto: TracePhysicalFloor preferisce
-	// intenzionalmente gli slab strutturali e può scartare il top di un ostacolo.
+
 	FHitResult DestinationSupportHit;
 	if (!HasExpectedSupport(TargetLocation, DestinationSupportHit))
 	{
@@ -1417,7 +1439,8 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 		return false;
 	}
 
-	// Salita verticale prima dell'avanzamento: controlla soffitti e sporgenze.
+	// Mantiene gli sweep della capsula: l'auto-step non può attraversare
+	// soffitti, pareti o altri collider durante il sollevamento e l'avanzamento.
 	FHitResult LiftHit;
 	const FVector LiftedLocation(StartLocation.X, StartLocation.Y, TargetCenterZ);
 	SetActorLocation(LiftedLocation, true, &LiftHit, ETeleportType::None);
@@ -1428,8 +1451,6 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 		return false;
 	}
 
-	// Avanza solo dopo aver liberato il bordo. Lo sweep della capsula impedisce
-	// di attraversare pareti o altri collider sul lato opposto dell'ostacolo.
 	FHitResult ForwardHit;
 	SetActorLocation(TargetLocation, true, &ForwardHit, ETeleportType::None);
 	const FVector FinalLocation = GetActorLocation();
@@ -1461,7 +1482,6 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 		GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
 	return true;
 }
-
 void AHuntixCharacter::UpdateBlockedMovement(float DeltaSeconds)
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
