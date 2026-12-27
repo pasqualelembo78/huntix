@@ -1347,7 +1347,12 @@ bool AHuntixCharacter::UpdateTraversal(float DeltaSeconds)
 	const FVector Actual = GetActorLocation();
 	const float Moved = FVector::Dist2D(Actual, Prev);
 	const float Expected = FVector::Dist2D(Target, Prev);
-	if (Alpha >= 1.f || (Alpha > 0.35f && SweepHit.bBlockingHit && Moved < FMath::Max(8.f, Expected * 0.25f)))
+	const bool bTraversalStalled = Alpha > 0.35f && SweepHit.bBlockingHit
+		&& Moved < FMath::Max(8.f, Expected * 0.25f);
+	TraversalBlockedFrames = bTraversalStalled ? (TraversalBlockedFrames + 1) : 0;
+	// Una singola collisione di sweep puo' essere transitoria (spigoli/gradini).
+	// Interrompi solo dopo piu' frame consecutivi realmente bloccati.
+	if (Alpha >= 1.f || TraversalBlockedFrames >= 4)
 	{
 		FVector Land = Actual;
 		const UCapsuleComponent* Cap = GetCapsuleComponent();
@@ -1360,6 +1365,7 @@ bool AHuntixCharacter::UpdateTraversal(float DeltaSeconds)
 			SetActorLocation(Land, true, nullptr, ETeleportType::None);
 		}
 		bTraversalActive = false;
+		TraversalBlockedFrames = 0;
 		TraversalAnim = nullptr;
 		CurrentAnimState = 255;
 		bGrounded = bLanded;
@@ -1503,6 +1509,7 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	if (bLowObstacleBlock && !bHasLanding) return false;
 
 	bTraversalActive = true;
+	TraversalBlockedFrames = 0;
 	TraversalElapsed = 0.f;
 	TraversalDuration = Duration;
 	TraversalArcHeight = ArcHeight;
