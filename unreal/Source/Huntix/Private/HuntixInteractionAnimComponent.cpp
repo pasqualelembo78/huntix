@@ -107,9 +107,13 @@ namespace HuntixAnimCatalog
 			break;
 
 		case EHuntixInteractableKind::Seat:
-			// Posa seduta Mixamo (senza skin) importata sullo scheletro Remy.
-			// Riprodotta e tenuta in hold: evita la vecchia clip retargettata deformata.
-			if (A == TEXT("sit")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitIdle_Mixamo"), 0.f, -1.f, 1.0f,
+			// Usa la stessa famiglia Motifect dell'animazione StandUpFromChair.
+			// SitIdleSlouched e' la posa gia' verificata come stabile su Remy:
+			// SitDownChair retargettata deformava ginocchia e braccia, mentre
+			// la clip Mixamo separata introduceva un cambio di rig/posa prima
+			// dell'alzata Motifect. La posa idle viene riprodotta una volta e
+			// mantenuta, senza introdurre una transizione tra scheletri diversi.
+			if (A == TEXT("sit")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Sitting/SitIdleSlouched"), 0.f, -1.f, 1.0f,
 				false, true, false, true);
 			break;
 
