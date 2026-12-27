@@ -28,6 +28,7 @@
 #include "EngineUtils.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/FrameRate.h"
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -1297,7 +1298,9 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 
 	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
 	const float Radius = Capsule->GetScaledCapsuleRadius();
-	const float MaxAutoStepHeight = 50.f;
+	// Resta distinto da MaxStepUp: questo limite vale solo per l'auto-step,
+	// senza allargare la finestra di snap del pavimento/DEM.
+	const float StepHeightLimit = FMath::Clamp(MaxAutoStepHeight, 2.f, 50.f);
 	const FVector StartLocation = GetActorLocation();
 	const float FeetZ = StartLocation.Z - HalfHeight;
 	const FVector Right = FVector::CrossProduct(FVector::UpVector, Direction).GetSafeNormal2D();
@@ -1323,14 +1326,16 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 	{
 		const FVector Sample = StartLocation + Direction * (Radius + 22.f)
 			+ Right * (static_cast<float>(Side) * Radius * 0.45f);
-		const FVector TraceStart = Sample + FVector(0.f, 0.f, -HalfHeight + MaxAutoStepHeight + 8.f);
+		const FVector TraceStart = Sample + FVector(0.f, 0.f, -HalfHeight + StepHeightLimit + 8.f);
 		const FVector TraceEnd = Sample + FVector(0.f, 0.f, -HalfHeight - 3.f);
 		FHitResult TopHit;
 		if (World->LineTraceSingleByChannel(TopHit, TraceStart, TraceEnd, ECC_WorldStatic, Params)
-			&& TopHit.ImpactNormal.Z >= 0.65f)
+			&& TopHit.ImpactNormal.Z >= 0.65f
+			&& TopHit.GetComponent() != nullptr
+			&& TopHit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
 		{
 			const float Height = TopHit.ImpactPoint.Z - FeetZ;
-			if (Height >= 2.f && Height <= MaxAutoStepHeight)
+			if (Height >= 2.f && Height <= StepHeightLimit)
 			{
 				BestTopZ = FMath::Max(BestTopZ, TopHit.ImpactPoint.Z);
 			}
@@ -1340,7 +1345,22 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 
 	const float TargetCenterZ = BestTopZ + HalfHeight + GroundClearance + 2.f;
 	const float Rise = TargetCenterZ - StartLocation.Z;
-	if (Rise < 2.f || Rise > MaxAutoStepHeight + 3.f) return false;
+	if (Rise < 2.f || Rise > StepHeightLimit + GroundClearance + 2.1f) return false;
+
+	const FVector TargetLocation = StartLocation + Direction * (Radius + 22.f)
+		+ FVector(0.f, 0.f, TargetCenterZ - StartLocation.Z);
+	auto HasExpectedSupport = [this, HalfHeight, BestTopZ](const FVector& Candidate)
+	{
+		float SupportZ = 0.f;
+		if (!TracePhysicalFloor(Candidate, HalfHeight, 6.f, SupportZ)) return false;
+		const float FeetZ = Candidate.Z - HalfHeight;
+		return FMath::Abs(SupportZ - BestTopZ) <= 6.f
+			&& FeetZ >= SupportZ + GroundClearance - 1.f
+			&& FeetZ <= SupportZ + GroundClearance + 6.f;
+	};
+	// Non iniziare il sollevamento se il centro d'arrivo non ha davvero un
+	// appoggio calpestabile alla quota del bordo rilevato.
+	if (!HasExpectedSupport(TargetLocation)) return false;
 
 	// Salita verticale prima dell'avanzamento: controlla soffitti e sporgenze.
 	FHitResult LiftHit;
@@ -1354,10 +1374,11 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 
 	// Avanza solo dopo aver liberato il bordo. Lo sweep della capsula impedisce
 	// di attraversare pareti o altri collider sul lato opposto dell'ostacolo.
-	const FVector TargetLocation = LiftedLocation + Direction * (Radius + 22.f);
 	FHitResult ForwardHit;
 	SetActorLocation(TargetLocation, true, &ForwardHit, ETeleportType::None);
-	if (FVector::Dist2D(GetActorLocation(), TargetLocation) > 3.f)
+	const FVector FinalLocation = GetActorLocation();
+	if (FVector::Dist(FinalLocation, TargetLocation) > 3.f
+		|| !HasExpectedSupport(FinalLocation))
 	{
 		SetActorLocation(StartLocation, false, nullptr, ETeleportType::None);
 		return false;
@@ -1694,11 +1715,12 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 			int32 StartFrame = 0, EndFrame = 0;
 			if (UHuntixAnimRegistry::GetRoleFrameRange(RoleName, StartFrame, EndFrame))
 			{
-				const int32 NumKeys = FMath::Max(2, TraversalAnim->GetNumberOfSampledKeys());
-				const double Len = FMath::Max(0.001, TraversalAnim->GetPlayLength());
-				const double FrameDur = Len / static_cast<double>(NumKeys - 1);
-				const float StartTime = static_cast<float>(StartFrame * FrameDur);
-				const float EndTime = static_cast<float>(FMath::Min(EndFrame, NumKeys - 1) * FrameDur);
+				const int32 NumSamples = FMath::Max(2, TraversalAnim->GetNumberOfSampledKeys());
+				const double FrameDur = FMath::Max(0.001, TraversalAnim->GetSamplingFrameRate().AsInterval());
+				const float StartTime = static_cast<float>(FMath::Clamp(StartFrame, 0, NumSamples - 1) * FrameDur);
+				const int32 EndFrameExclusive = FMath::Clamp(EndFrame + 1, 1, NumSamples);
+				const float EndTime = FMath::Min(static_cast<float>(EndFrameExclusive * FrameDur),
+					static_cast<float>(TraversalAnim->GetPlayLength()));
 				const float SegLen = FMath::Max(0.01f, EndTime - StartTime);
 				Single->SetPosition(StartTime, false);
 				MeshComp->SetPlayRate(SegLen / FMath::Max(0.1f, TraversalDuration));
@@ -2474,11 +2496,12 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 			&& UHuntixAnimRegistry::GetRoleFrameRange(TEXT("jump.land"), StartFrame, EndFrame);
 		if (bHasLandingRange && EndFrame > StartFrame)
 		{
-			const int32 NumKeys = FMath::Max(2, JumpAnim->GetNumberOfSampledKeys());
-			const double ClipLength = FMath::Max(0.001, JumpAnim->GetPlayLength());
-			const double FrameDuration = ClipLength / static_cast<double>(NumKeys - 1);
-			const float StartTime = static_cast<float>(FMath::Clamp(StartFrame, 0, NumKeys - 1) * FrameDuration);
-			const float EndTime = static_cast<float>(FMath::Clamp(EndFrame, 0, NumKeys - 1) * FrameDuration);
+			const int32 NumSamples = FMath::Max(2, JumpAnim->GetNumberOfSampledKeys());
+			const double FrameDuration = FMath::Max(0.001, JumpAnim->GetSamplingFrameRate().AsInterval());
+			const float StartTime = static_cast<float>(FMath::Clamp(StartFrame, 0, NumSamples - 1) * FrameDuration);
+			const int32 EndFrameExclusive = FMath::Clamp(EndFrame + 1, 1, NumSamples);
+			const float EndTime = FMath::Min(static_cast<float>(EndFrameExclusive * FrameDuration),
+				static_cast<float>(JumpAnim->GetPlayLength()));
 			if (EndTime > StartTime + 0.01f)
 			{
 				MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);

@@ -295,6 +295,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
 	float MaxStepUp = 45.0f;
 
+	/** Limite indipendente dell'auto-step; non amplia lo snap del pavimento. */
+	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone", meta = (ClampMin = "2.0", ClampMax = "50.0"))
+	float MaxAutoStepHeight = 50.0f;
+
 	/** Velocita' massima di caduta in cm/s (solo per il clamp verticale manuale). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
 	float MaxFallSpeed = 2500.0f;
