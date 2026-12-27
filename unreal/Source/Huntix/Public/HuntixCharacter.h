@@ -394,6 +394,7 @@ private:
 	// Sincronizzazione della clip Jump con la traiettoria fisica reale.
 	bool bJumpAnimationActive = false;
 	bool bLandingAnimationPending = false;
+	float LandingAnimationEndTime = 0.f;
 	float JumpAnimationElapsed = 0.f;
 	float JumpAnimationRemaining = 0.f;
 	float JumpAnimationStartZ = 0.f;
