@@ -1506,10 +1506,30 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	{
 		MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 		MeshComp->PlayAnimation(TraversalAnim, false);
-		MeshComp->SetPlayRate(PlayRate);
 		if (UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance())
 		{
 			Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+			const FName RoleName = (Kind == TEXT("jump")) ? TEXT("traversal.jump_forward") : TEXT("traversal.vault");
+			int32 StartFrame = 0, EndFrame = 0;
+			if (UHuntixAnimRegistry::GetRoleFrameRange(RoleName, StartFrame, EndFrame))
+			{
+				const int32 NumKeys = FMath::Max(2, TraversalAnim->GetNumberOfSampledKeys());
+				const double Len = FMath::Max(0.001, TraversalAnim->GetPlayLength());
+				const double FrameDur = Len / static_cast<double>(NumKeys - 1);
+				const float StartTime = static_cast<float>(StartFrame * FrameDur);
+				const float EndTime = static_cast<float>(FMath::Min(EndFrame, NumKeys - 1) * FrameDur);
+				const float SegLen = FMath::Max(0.01f, EndTime - StartTime);
+				Single->SetPosition(StartTime, false);
+				MeshComp->SetPlayRate(SegLen / FMath::Max(0.1f, TraversalDuration));
+			}
+			else
+			{
+				MeshComp->SetPlayRate(PlayRate);
+			}
+		}
+		else
+		{
+				MeshComp->SetPlayRate(PlayRate);
 		}
 	}
 	LastTraversalTime = NowS;
@@ -2305,15 +2325,51 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 			UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
 			if (bAirborne && JumpAnim)
 			{
-				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != JumpAnim)
+				// 3 fasi sincronizzate al registro: start (salita), apex (volo), land (discesa).
+				const uint8 Phase = (VerticalVelocity > 120.f) ? 0 : ((VerticalVelocity >= -120.f) ? 1 : 2);
+				static const FName PhaseRoles[3] = { TEXT("jump.start"), TEXT("jump.apex"), TEXT("jump.land") };
+				const FName PhaseRole = PhaseRoles[Phase];
+				UAnimSequence* PhaseAnim = UHuntixAnimRegistry::GetRoleSequence(PhaseRole);
+				if (!PhaseAnim) PhaseAnim = JumpAnim;
+
+				int32 StartFrame = 0, EndFrame = 0;
+				const bool bHasRange = UHuntixAnimRegistry::GetRoleFrameRange(PhaseRole, StartFrame, EndFrame);
+				const int32 NumKeys = FMath::Max(2, PhaseAnim->GetNumberOfSampledKeys());
+				const double Length = FMath::Max(0.001, PhaseAnim->GetPlayLength());
+				const double FrameDur = Length / static_cast<double>(NumKeys - 1);
+				const float StartTime = bHasRange ? static_cast<float>(StartFrame * FrameDur) : 0.f;
+				const float EndTime = bHasRange ? static_cast<float>(EndFrame * FrameDur) : static_cast<float>(Length);
+				const float SegLen = FMath::Max(0.01f, EndTime - StartTime);
+				// Durate fisiche stimate: salita ~0.47s, apex ~0.20s, discesa ~tempo rimanente.
+				float DesiredSegDur = (Phase == 0) ? 0.35f : ((Phase == 1) ? 0.30f : 0.45f);
+				const float Rate = FMath::Clamp(SegLen / DesiredSegDur, 0.5f, 2.0f);
+
+				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != PhaseAnim)
 				{
 					MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-					MeshComp->PlayAnimation(JumpAnim, false);
+					MeshComp->PlayAnimation(PhaseAnim, false);
 					Single = MeshComp->GetSingleNodeInstance();
-					FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE jump"));
+					FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Anim] STATE jump phase=%d role=%s"), Phase, *PhaseRole.ToString()));
 				}
-				if (Single) { Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion); }
-				MeshComp->SetPlayRate(UHuntixAnimRegistry::GetRolePlayRate(TEXT("jump.full")));
+				if (JumpAnimPhase != Phase)
+				{
+					JumpAnimPhase = Phase;
+					if (!Single) Single = MeshComp->GetSingleNodeInstance();
+					if (Single) { Single->SetPosition(StartTime, false); }
+					FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Anim] JUMP_PHASE phase=%d vz=%.1f t=%.2f-%.2f rate=%.2f"), Phase, VerticalVelocity, StartTime, EndTime, Rate));
+				}
+				if (!Single) Single = MeshComp->GetSingleNodeInstance();
+				if (Single)
+				{
+					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+					const float Pos = Single->GetCurrentTime();
+					if (Phase != 2 && Pos >= EndTime - 0.02f)
+					{
+						// Mantieni l'ultimo frame utile della fase finche' la fisica non passa alla successiva.
+						Single->SetPosition(FMath::Max(StartTime, EndTime - 0.03f), false);
+					}
+				}
+				MeshComp->SetPlayRate(Rate);
 				CurrentAnimState = 3;
 				return;
 			}
@@ -2324,6 +2380,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				Single = MeshComp->GetSingleNodeInstance();
 				FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE locomotion-blendspace2D"));
 			}
+			JumpAnimPhase = 255;
 			float LocalFwd = 0.f, LocalRight = 0.f;
 			if (Single)
 			{
@@ -2374,15 +2431,51 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 			UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
 			if (bAirborne && JumpAnim)
 			{
-				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != JumpAnim)
+				// 3 fasi sincronizzate al registro: start (salita), apex (volo), land (discesa).
+				const uint8 Phase = (VerticalVelocity > 120.f) ? 0 : ((VerticalVelocity >= -120.f) ? 1 : 2);
+				static const FName PhaseRoles[3] = { TEXT("jump.start"), TEXT("jump.apex"), TEXT("jump.land") };
+				const FName PhaseRole = PhaseRoles[Phase];
+				UAnimSequence* PhaseAnim = UHuntixAnimRegistry::GetRoleSequence(PhaseRole);
+				if (!PhaseAnim) PhaseAnim = JumpAnim;
+
+				int32 StartFrame = 0, EndFrame = 0;
+				const bool bHasRange = UHuntixAnimRegistry::GetRoleFrameRange(PhaseRole, StartFrame, EndFrame);
+				const int32 NumKeys = FMath::Max(2, PhaseAnim->GetNumberOfSampledKeys());
+				const double Length = FMath::Max(0.001, PhaseAnim->GetPlayLength());
+				const double FrameDur = Length / static_cast<double>(NumKeys - 1);
+				const float StartTime = bHasRange ? static_cast<float>(StartFrame * FrameDur) : 0.f;
+				const float EndTime = bHasRange ? static_cast<float>(EndFrame * FrameDur) : static_cast<float>(Length);
+				const float SegLen = FMath::Max(0.01f, EndTime - StartTime);
+				// Durate fisiche stimate: salita ~0.47s, apex ~0.20s, discesa ~tempo rimanente.
+				float DesiredSegDur = (Phase == 0) ? 0.35f : ((Phase == 1) ? 0.30f : 0.45f);
+				const float Rate = FMath::Clamp(SegLen / DesiredSegDur, 0.5f, 2.0f);
+
+				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != PhaseAnim)
 				{
 					MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-					MeshComp->PlayAnimation(JumpAnim, false);
+					MeshComp->PlayAnimation(PhaseAnim, false);
 					Single = MeshComp->GetSingleNodeInstance();
-					FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE jump"));
+					FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Anim] STATE jump phase=%d role=%s"), Phase, *PhaseRole.ToString()));
 				}
-				if (Single) { Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion); }
-				MeshComp->SetPlayRate(UHuntixAnimRegistry::GetRolePlayRate(TEXT("jump.full")));
+				if (JumpAnimPhase != Phase)
+				{
+					JumpAnimPhase = Phase;
+					if (!Single) Single = MeshComp->GetSingleNodeInstance();
+					if (Single) { Single->SetPosition(StartTime, false); }
+					FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Anim] JUMP_PHASE phase=%d vz=%.1f t=%.2f-%.2f rate=%.2f"), Phase, VerticalVelocity, StartTime, EndTime, Rate));
+				}
+				if (!Single) Single = MeshComp->GetSingleNodeInstance();
+				if (Single)
+				{
+					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+					const float Pos = Single->GetCurrentTime();
+					if (Phase != 2 && Pos >= EndTime - 0.02f)
+					{
+						// Mantieni l'ultimo frame utile della fase finche' la fisica non passa alla successiva.
+						Single->SetPosition(FMath::Max(StartTime, EndTime - 0.03f), false);
+					}
+				}
+				MeshComp->SetPlayRate(Rate);
 				CurrentAnimState = 3;
 				return;
 			}
@@ -2393,6 +2486,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				Single = MeshComp->GetSingleNodeInstance();
 				FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE locomotion-blendspace"));
 			}
+			JumpAnimPhase = 255;
 			if (Single)
 			{
 				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
@@ -2465,7 +2559,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	if (bAirborne && JumpAnim)
 	{
 		Desired = 3;
-		DesiredAnim = JumpAnim;
+		DesiredAnim = JumpAnim; // fallback: clip intera (path blendspace usa 3 fasi)
 	}
 	else if (Speed2D > 250.f && RunAnim)
 	{

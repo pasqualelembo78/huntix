@@ -388,6 +388,7 @@ private:
 
 	bool bThirdPerson = false;
 	uint8 CurrentAnimState = 255;
+	uint8 JumpAnimPhase = 255;
 	float TurnAnimYawRate = 0.f;
 	bool bLoggedMoveInput = false;
 	bool bMovementAuditLogged = false;

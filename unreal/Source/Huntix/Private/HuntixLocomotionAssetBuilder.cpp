@@ -623,7 +623,7 @@ bool UHuntixLocomotionAssetBuilder::RetargetExternalAnimation(UAnimSequence* Sou
 	if (bBakeInPlace)
 	{
 		float NativeSpeed = 0.f;
-		if (!BakeInPlaceAndCloseLoop(Dest, NativeSpeed, false, true, 4))
+		if (!BakeInPlaceAndCloseLoop(Dest, NativeSpeed, false, false, 4))
 		{
 			return false;
 		}

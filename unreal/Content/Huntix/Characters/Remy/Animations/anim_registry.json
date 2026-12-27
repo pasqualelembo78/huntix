@@ -32,7 +32,8 @@
     "in_place": true,
     "close_loop": false,
     "loop_tail_frames": 4,
-    "play_rate": 1.0
+    "play_rate": 1.0,
+    "horizontal_only": false
   },
   "roles": {
     "locomotion.idle": {
@@ -62,31 +63,44 @@
       "rig": "Mixamo67",
       "in_place": true,
       "close_loop": false,
-      "notes": "Root motion Hips (~553 cm) rimosso e reso in-place; arc Z conservato."
+      "notes": "Root motion Hips (drift XY+Z) rimosso: completamente in-place; la Z e' guidata dalla fisica del Character.",
+      "horizontal_only": false
     },
     "jump.start": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com",
       "rig": "Mixamo67",
       "derived_from": "jump.full",
-      "frame_range": [0, 5],
+      "frame_range": [
+        0,
+        5
+      ],
       "in_place": true,
-      "close_loop": false
+      "close_loop": false,
+      "horizontal_only": false
     },
     "jump.apex": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com",
       "rig": "Mixamo67",
       "derived_from": "jump.full",
-      "frame_range": [5, 14],
+      "frame_range": [
+        5,
+        14
+      ],
       "in_place": true,
-      "close_loop": false
+      "close_loop": false,
+      "horizontal_only": false
     },
     "jump.land": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Jump_mixamo_com",
       "rig": "Mixamo67",
       "derived_from": "jump.full",
-      "frame_range": [14, 22],
+      "frame_range": [
+        14,
+        22
+      ],
       "in_place": true,
-      "close_loop": false
+      "close_loop": false,
+      "horizontal_only": false
     },
     "traversal.vault": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Traversal/Cosindra_vault",
@@ -94,7 +108,12 @@
       "rig": "Manny/Cosindra",
       "in_place": true,
       "close_loop": false,
-      "play_rate": 1.6
+      "play_rate": 1.0,
+      "frame_range": [
+        20,
+        90
+      ],
+      "horizontal_only": false
     },
     "traversal.jump_forward": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Traversal/Cosindra_jump_forward",
@@ -102,35 +121,60 @@
       "rig": "Manny/Cosindra",
       "in_place": true,
       "close_loop": false,
-      "play_rate": 1.7
+      "play_rate": 1.0,
+      "frame_range": [
+        20,
+        90
+      ],
+      "horizontal_only": false
     },
     "traversal.long_jump": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Traversal/Cosindra_long_jump",
       "source": "/Game/Huntix/Characters/Remy/Animations/Traversal/long_jump_Src",
       "rig": "Manny/Cosindra",
       "in_place": true,
-      "close_loop": false
+      "close_loop": false,
+      "frame_range": [
+        20,
+        90
+      ],
+      "horizontal_only": false
     },
     "traversal.run_slide": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Traversal/Cosindra_run_slide",
       "source": "/Game/Huntix/Characters/Remy/Animations/Traversal/run_slide_Src",
       "rig": "Manny/Cosindra",
       "in_place": true,
-      "close_loop": false
+      "close_loop": false,
+      "frame_range": [
+        10,
+        90
+      ],
+      "horizontal_only": false
     },
     "traversal.run_uphill": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Traversal/Cosindra_run_uphill",
       "source": "/Game/Huntix/Characters/Remy/Animations/Traversal/run_uphill_Src",
       "rig": "Manny/Cosindra",
       "in_place": true,
-      "close_loop": false
+      "close_loop": false,
+      "frame_range": [
+        0,
+        90
+      ],
+      "horizontal_only": false
     },
     "traversal.clear_a_trailing_foot": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Traversal/Cosindra_clear_a_trailing_foot",
       "source": "/Game/Huntix/Characters/Remy/Animations/Traversal/clear_a_trailing_foot_Src",
       "rig": "Manny/Cosindra",
       "in_place": true,
-      "close_loop": false
+      "close_loop": false,
+      "frame_range": [
+        0,
+        60
+      ],
+      "horizontal_only": false
     },
     "interaction.sit_idle": {
       "asset": "/Game/Animations/Retargeted/Sitting/SitIdle_Mixamo",
