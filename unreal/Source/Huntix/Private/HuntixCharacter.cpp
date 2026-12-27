@@ -381,10 +381,11 @@ void AHuntixCharacter::BeginPlay()
 					FString BelowHit;
 					if (TracePhysicalFloor(Loc, HalfHeight, -2.f, BelowZ, &BelowHit))
 					{
-						const bool bStructuralBelow = BelowHit.Contains(TEXT("Slab"))
-							|| BelowHit.Contains(TEXT("Step"))
-							|| BelowHit.Contains(TEXT("Stair"))
-							|| BelowHit.Contains(TEXT("Floor"))
+						const bool bStructuralBelow = BelowHit.Contains(TEXT("VillaGroundSlab"))
+							|| BelowHit.Contains(TEXT("VillaSlabS"))
+							|| BelowHit.Contains(TEXT("VillaSlabN"))
+							|| BelowHit.Contains(TEXT("VillaStepWalk"))
+							|| BelowHit.Contains(TEXT("VillaFloor"))
 							|| BelowHit.Contains(TEXT("Ground"));
 						const float BelowFeetGap = (Loc.Z - HalfHeight) - BelowZ;
 						if (bStructuralBelow && BelowFeetGap > 2.f && BelowFeetGap < 350.f)
@@ -986,13 +987,11 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			if (TracePhysicalFloor(Loc, HalfHeight, 260.f, RecoverZ, &RecoverHit)
 				&& RecoverZ > FeetZ + 1.f)
 			{
-				const bool bStructural = RecoverHit.Contains(TEXT("Slab"))
-					|| RecoverHit.Contains(TEXT("Step"))
-					|| RecoverHit.Contains(TEXT("Stair"))
-					|| RecoverHit.Contains(TEXT("Floor"))
-					|| RecoverHit.Contains(TEXT("Ground"))
-					|| RecoverHit.Contains(TEXT("Foundation"))
-					|| RecoverHit.Contains(TEXT("Villa"));
+				const bool bStructural = RecoverHit.Contains(TEXT("VillaGroundSlab"))
+					|| RecoverHit.Contains(TEXT("VillaSlabS"))
+					|| RecoverHit.Contains(TEXT("VillaSlabN"))
+					|| RecoverHit.Contains(TEXT("VillaStepWalk"))
+					|| RecoverHit.Contains(TEXT("VillaFloor"));
 				if (bStructural)
 				{
 					bPhysicalFloor = true;
@@ -1019,10 +1018,11 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			if (TracePhysicalFloor(Loc, HalfHeight, 90.f, RecoverZ, &RecoverHit)
 				&& RecoverZ > FeetZ + 1.f)
 			{
-				const bool bStructural = RecoverHit.Contains(TEXT("Slab"))
-					|| RecoverHit.Contains(TEXT("Step"))
-					|| RecoverHit.Contains(TEXT("Stair"))
-					|| RecoverHit.Contains(TEXT("Floor"));
+				const bool bStructural = RecoverHit.Contains(TEXT("VillaGroundSlab"))
+					|| RecoverHit.Contains(TEXT("VillaSlabS"))
+					|| RecoverHit.Contains(TEXT("VillaSlabN"))
+					|| RecoverHit.Contains(TEXT("VillaStepWalk"))
+					|| RecoverHit.Contains(TEXT("VillaFloor"));
 				if (bStructural)
 				{
 					bPhysicalFloor = true;
@@ -1050,10 +1050,11 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		if (TracePhysicalFloor(Loc, HalfHeight, -2.f, BelowZ, &BelowHit))
 		{
 			const float BelowFeetGap = FeetZ - BelowZ;
-			const bool bStructuralBelow = BelowHit.Contains(TEXT("Slab"))
-				|| BelowHit.Contains(TEXT("Step"))
-				|| BelowHit.Contains(TEXT("Stair"))
-				|| BelowHit.Contains(TEXT("Floor"))
+			const bool bStructuralBelow = BelowHit.Contains(TEXT("VillaGroundSlab"))
+				|| BelowHit.Contains(TEXT("VillaSlabS"))
+				|| BelowHit.Contains(TEXT("VillaSlabN"))
+				|| BelowHit.Contains(TEXT("VillaStepWalk"))
+				|| BelowHit.Contains(TEXT("VillaFloor"))
 				|| BelowHit.Contains(TEXT("Ground"));
 			if (bStructuralBelow && BelowFeetGap > 2.f && BelowFeetGap < 350.f)
 			{
@@ -1865,10 +1866,12 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 		const FString ActorName = Hit.GetActor() != nullptr ? Hit.GetActor()->GetName() : FString();
 		const auto Has = [&](const TCHAR* Needle)
 			{ return CompName.Contains(Needle) || ActorName.Contains(Needle); };
-		if (Hit.GetComponent() != nullptr && Hit.GetComponent()->IsA(UBoxComponent::StaticClass()))
-			return true;
-		return Has(TEXT("Slab")) || Has(TEXT("Step")) || Has(TEXT("Stair"))
-			|| Has(TEXT("Floor")) || Has(TEXT("Ground")) || Has(TEXT("Foundation"));
+		// I box generici della casa sono muri, soffitti, parapetti o box tecnici:
+		// nessuno deve essere promosso a pavimento per IsA(UBoxComponent).
+		// Sono ammessi solo i nomi dei piani/gradini costruiti per il passo.
+		return Has(TEXT("VillaGroundSlab")) || Has(TEXT("VillaSlabS"))
+			|| Has(TEXT("VillaSlabN")) || Has(TEXT("VillaStepWalk"))
+			|| Has(TEXT("VillaFloor")) || Has(TEXT("Ground"));
 	};
 	for (const FHitResult& Hit : Hits)
 	{
