@@ -522,10 +522,9 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 		// impediamo che MOVE_Flying continui a tenere Velocity.XY a 190 (che
 		// verrebbe rilasciata tutta insieme allo scatto di ripartenza).
 		UpdateBlockedMovement(DeltaSeconds);
-		if (!UpdateTraversal(DeltaSeconds))
-		{
-			TryStartTraversal(DeltaSeconds);
-		}
+		// Il traversal non parte piu' in automatico quando il pawn si blocca:
+		// viene richiesto esplicitamente dal comando Jump/Vault.
+		UpdateTraversal(DeltaSeconds);
 	}
 
 	// Transizione seduta/alzata: muove la capsula in modo fluido (la clip e' in-place).
@@ -791,9 +790,16 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 
 void AHuntixCharacter::Jump()
 {
-	if (bInteractionLocked || bSeated || bSleeping) return;
+	if (bInteractionLocked || bSeated || bSleeping || bWardrobePreviewMode || bTraversalActive) return;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (Move == nullptr || !bGrounded)
+	{
+		return;
+	}
+
+	// Un solo comando: se davanti c'e' un ostacolo superabile avvia vault/jump
+	// con la relativa animazione; altrimenti esegue il salto normale.
+	if (TryStartTraversal(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f))
 	{
 		return;
 	}
@@ -1377,7 +1383,10 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	UWorld* World = GetWorld();
 	if (!Move || !World || !bGrounded) return false;
 	const float Speed2D = FVector(Move->Velocity.X, Move->Velocity.Y, 0.f).Size();
-	const bool bHasIntent = Move->GetCurrentAcceleration().Size2D() > 1.f || Speed2D > 30.f;
+	const bool bHasIntent = bMoveInputActive
+		|| !FMath::IsNearlyZero(LastMoveForward, 0.05f)
+		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f)
+		|| Speed2D > 30.f;
 	if (!bHasIntent) return false;
 	const double NowS = World->GetTimeSeconds();
 	if (NowS - LastTraversalTime < 0.8) return false;
@@ -1410,8 +1419,9 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 		}
 		if (bWallAhead) break;
 	}
-	const bool bStuckForward = bMoveBlocked || BlockedFrameCount >= 1 || Speed2D < 90.f;
-	if (!bWallAhead || !bStuckForward) return false;
+	// Il comando e' esplicito: non serve attendere che la collisione
+	// abbia gia' fermato il personaggio. Basta un ostacolo rilevato davanti.
+	if (!bWallAhead) return false;
 
 	float ObstacleTopZ = -1e9f;
 	for (float D = Radius + 6.f; D <= Radius + 95.f; D += 14.f)
@@ -1434,7 +1444,10 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	const bool bFoundObstacle = ObstacleTopZ > -1e8f;
 	const float Height = bFoundObstacle ? (ObstacleTopZ - FeetZ) : 0.f;
 	const bool bTallObstacle = bFoundObstacle && Height > MaxStepUp + 8.f && Height <= 185.f;
-	const bool bLowObstacleBlock = !bTallObstacle && bWallAhead && (bMoveBlocked || BlockedFrameCount >= 3);
+	// Gli ostacoli bassi che rientrano nel normale step height restano gestiti
+	// dal movimento; per un vault serve un ostacolo basso ma realmente bloccante.
+	const bool bLowObstacleBlock = !bTallObstacle && bWallAhead
+		&& (bMoveBlocked || BlockedFrameCount >= 1 || Speed2D < 90.f);
 	if (!bTallObstacle && !bLowObstacleBlock) return false;
 
 	auto LoadRole = [](FName Role, TObjectPtr<UAnimSequence>& Cache) -> UAnimSequence*
@@ -1950,6 +1963,10 @@ void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		TEXT("TurnRate"), this, &AHuntixCharacter::TurnRate);
 	PlayerInputComponent->BindAxis(
 		TEXT("LookUpRate"), this, &AHuntixCharacter::LookUpRate);
+
+	// Salto/vault: stesso comando su tastiera e controller.
+	PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AHuntixCharacter::Jump);
+	PlayerInputComponent->BindKey(EKeys::Gamepad_FaceButton_Bottom, IE_Pressed, this, &AHuntixCharacter::Jump);
 
 	// Interazione casa (desktop/test): E prendi/posa, F lancia, R ruota, G posa.
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AHuntixCharacter::Interact);
