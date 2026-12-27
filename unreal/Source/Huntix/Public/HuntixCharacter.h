@@ -389,6 +389,11 @@ private:
 	bool bThirdPerson = false;
 	uint8 CurrentAnimState = 255;
 	uint8 JumpAnimPhase = 255;
+	// Sincronizzazione della clip Jump con la traiettoria fisica reale.
+	bool bJumpAnimationActive = false;
+	float JumpAnimationElapsed = 0.f;
+	float JumpAnimationRemaining = 0.f;
+	float JumpAnimationStartZ = 0.f;
 	float TurnAnimYawRate = 0.f;
 	bool bLoggedMoveInput = false;
 	bool bMovementAuditLogged = false;
