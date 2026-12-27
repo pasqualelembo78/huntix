@@ -1144,20 +1144,25 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		}
 		if (FMath::Abs(DeltaZ) <= SnapLimit)
 		{
-			// Senza pavimento fisico: non sprofondare verso il DEM (puo' essere
-			// sotto uno slab villa non ancora rilevato). Mantieni quota e riprova.
-			if (!bPhysicalFloor && DeltaZ < -25.f)
+			// Fuori dalla casa il DEM è la fonte vera del terreno. Non usare
+				// il ramo HOLD della villa: su un'uscita lato sud farebbe restare
+				// il pawn a quota casa e poi continuare a cadere nel vuoto.
+			if (!bPhysicalFloor)
 			{
+				const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
+				if (FMath::Abs(DeltaZ) > 0.5f)
+				{
+					Loc.Z = GroundCenterZ;
+					SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Ground] OUTDOOR-SNAP deltaZ=%.1f beforeZ=%.0f afterZ=%.0f demZ=%.0f loc=%.0f,%.0f vel=(%.1f,%.1f,%.1f)"),
+						DeltaZ, Loc.Z - DeltaZ, Loc.Z, static_cast<float>(GroundZ),
+						Loc.X, Loc.Y, V.X, V.Y, V.Z));
+				}
 				VerticalVelocity = 0.f;
 				Move->Velocity.Z = 0.f;
-				if (GroundLogCooldown <= 0.f)
-				{
-					GroundLogCooldown = 2.f;
-					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Floor] HOLD noPhysFloor deltaZ=%.0f pawnZ=%.0f demCenterZ=%.0f feetZ=%.0f loc=%.0f,%.0f,%.0f"),
-						DeltaZ, Loc.Z, GroundCenterZ, FeetZ, Loc.X, Loc.Y, Loc.Z));
-				}
-				else { GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds); }
+				bGrounded = true;
+				bPrevGrounded = true;
 				return;
 			}
 			// Il teleport tocca solo Z e non passa da OnTeleported, quindi non
