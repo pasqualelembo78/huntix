@@ -2342,51 +2342,40 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 			UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
 			if (bAirborne && JumpAnim)
 			{
-				// 3 fasi sincronizzate al registro: start (salita), apex (volo), land (discesa).
-				const uint8 Phase = (VerticalVelocity > 120.f) ? 0 : ((VerticalVelocity >= -120.f) ? 1 : 2);
-				static const FName PhaseRoles[3] = { TEXT("jump.start"), TEXT("jump.apex"), TEXT("jump.land") };
-				const FName PhaseRole = PhaseRoles[Phase];
-				UAnimSequence* PhaseAnim = UHuntixAnimRegistry::GetRoleSequence(PhaseRole);
-				if (!PhaseAnim) PhaseAnim = JumpAnim;
+				// Una sola riproduzione continua: le vecchie tre fasi riposizionavano
+				// la stessa clip sugli stessi frame quando cambiava il segno di Vz,
+				// causando salti di posa e discontinuita' del bacino.
+				const float ClipLength = FMath::Max(0.01f, JumpAnim->GetPlayLength());
+				const float GravityAccel = FMath::Max(1.f, FMath::Abs(Move->GetGravityZ()));
+				const float ExpectedFlight = FMath::Clamp(
+					(2.f * FMath::Max(1.f, Move->JumpZVelocity)) / GravityAccel,
+					0.55f, 1.5f);
+				const float JumpPlayRate = FMath::Clamp(ClipLength / ExpectedFlight, 0.55f, 1.8f);
 
-				int32 StartFrame = 0, EndFrame = 0;
-				const bool bHasRange = UHuntixAnimRegistry::GetRoleFrameRange(PhaseRole, StartFrame, EndFrame);
-				const int32 NumKeys = FMath::Max(2, PhaseAnim->GetNumberOfSampledKeys());
-				const double Length = FMath::Max(0.001, PhaseAnim->GetPlayLength());
-				const double FrameDur = Length / static_cast<double>(NumKeys - 1);
-				const float StartTime = bHasRange ? static_cast<float>(StartFrame * FrameDur) : 0.f;
-				const float EndTime = bHasRange ? static_cast<float>(EndFrame * FrameDur) : static_cast<float>(Length);
-				const float SegLen = FMath::Max(0.01f, EndTime - StartTime);
-				// Durate fisiche stimate: salita ~0.47s, apex ~0.20s, discesa ~tempo rimanente.
-				float DesiredSegDur = (Phase == 0) ? 0.35f : ((Phase == 1) ? 0.30f : 0.45f);
-				const float Rate = FMath::Clamp(SegLen / DesiredSegDur, 0.5f, 2.0f);
-
-				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != PhaseAnim)
+				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode
+					|| CurrentAsset != JumpAnim || JumpAnimPhase == 255)
 				{
 					MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-					MeshComp->PlayAnimation(PhaseAnim, false);
+					MeshComp->PlayAnimation(JumpAnim, false);
 					Single = MeshComp->GetSingleNodeInstance();
-					FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Anim] STATE jump phase=%d role=%s"), Phase, *PhaseRole.ToString()));
+					JumpAnimPhase = 0;
+					MeshComp->SetPlayRate(JumpPlayRate);
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Anim] JUMP continuous length=%.2f expected=%.2f rate=%.2f"),
+						ClipLength, ExpectedFlight, JumpPlayRate));
 				}
-				if (JumpAnimPhase != Phase)
-				{
-					JumpAnimPhase = Phase;
-					if (!Single) Single = MeshComp->GetSingleNodeInstance();
-					if (Single) { Single->SetPosition(StartTime, false); }
-					FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Anim] JUMP_PHASE phase=%d vz=%.1f t=%.2f-%.2f rate=%.2f"), Phase, VerticalVelocity, StartTime, EndTime, Rate));
-				}
+
 				if (!Single) Single = MeshComp->GetSingleNodeInstance();
 				if (Single)
 				{
 					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-					const float Pos = Single->GetCurrentTime();
-					if (Phase != 2 && Pos >= EndTime - 0.02f)
+					// Se il clip finisce prima dell'atterraggio, conserva la posa
+					// finale senza riavviare o saltare indietro nell'animazione.
+					if (!MeshComp->IsPlaying())
 					{
-						// Mantieni l'ultimo frame utile della fase finche' la fisica non passa alla successiva.
-						Single->SetPosition(FMath::Max(StartTime, EndTime - 0.03f), false);
+						Single->SetPosition(FMath::Max(0.f, ClipLength - 0.01f), false);
 					}
 				}
-				MeshComp->SetPlayRate(Rate);
 				CurrentAnimState = 3;
 				return;
 			}
@@ -2448,51 +2437,40 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 			UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
 			if (bAirborne && JumpAnim)
 			{
-				// 3 fasi sincronizzate al registro: start (salita), apex (volo), land (discesa).
-				const uint8 Phase = (VerticalVelocity > 120.f) ? 0 : ((VerticalVelocity >= -120.f) ? 1 : 2);
-				static const FName PhaseRoles[3] = { TEXT("jump.start"), TEXT("jump.apex"), TEXT("jump.land") };
-				const FName PhaseRole = PhaseRoles[Phase];
-				UAnimSequence* PhaseAnim = UHuntixAnimRegistry::GetRoleSequence(PhaseRole);
-				if (!PhaseAnim) PhaseAnim = JumpAnim;
+				// Una sola riproduzione continua: le vecchie tre fasi riposizionavano
+				// la stessa clip sugli stessi frame quando cambiava il segno di Vz,
+				// causando salti di posa e discontinuita' del bacino.
+				const float ClipLength = FMath::Max(0.01f, JumpAnim->GetPlayLength());
+				const float GravityAccel = FMath::Max(1.f, FMath::Abs(Move->GetGravityZ()));
+				const float ExpectedFlight = FMath::Clamp(
+					(2.f * FMath::Max(1.f, Move->JumpZVelocity)) / GravityAccel,
+					0.55f, 1.5f);
+				const float JumpPlayRate = FMath::Clamp(ClipLength / ExpectedFlight, 0.55f, 1.8f);
 
-				int32 StartFrame = 0, EndFrame = 0;
-				const bool bHasRange = UHuntixAnimRegistry::GetRoleFrameRange(PhaseRole, StartFrame, EndFrame);
-				const int32 NumKeys = FMath::Max(2, PhaseAnim->GetNumberOfSampledKeys());
-				const double Length = FMath::Max(0.001, PhaseAnim->GetPlayLength());
-				const double FrameDur = Length / static_cast<double>(NumKeys - 1);
-				const float StartTime = bHasRange ? static_cast<float>(StartFrame * FrameDur) : 0.f;
-				const float EndTime = bHasRange ? static_cast<float>(EndFrame * FrameDur) : static_cast<float>(Length);
-				const float SegLen = FMath::Max(0.01f, EndTime - StartTime);
-				// Durate fisiche stimate: salita ~0.47s, apex ~0.20s, discesa ~tempo rimanente.
-				float DesiredSegDur = (Phase == 0) ? 0.35f : ((Phase == 1) ? 0.30f : 0.45f);
-				const float Rate = FMath::Clamp(SegLen / DesiredSegDur, 0.5f, 2.0f);
-
-				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != PhaseAnim)
+				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode
+					|| CurrentAsset != JumpAnim || JumpAnimPhase == 255)
 				{
 					MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-					MeshComp->PlayAnimation(PhaseAnim, false);
+					MeshComp->PlayAnimation(JumpAnim, false);
 					Single = MeshComp->GetSingleNodeInstance();
-					FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Anim] STATE jump phase=%d role=%s"), Phase, *PhaseRole.ToString()));
+					JumpAnimPhase = 0;
+					MeshComp->SetPlayRate(JumpPlayRate);
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Anim] JUMP continuous length=%.2f expected=%.2f rate=%.2f"),
+						ClipLength, ExpectedFlight, JumpPlayRate));
 				}
-				if (JumpAnimPhase != Phase)
-				{
-					JumpAnimPhase = Phase;
-					if (!Single) Single = MeshComp->GetSingleNodeInstance();
-					if (Single) { Single->SetPosition(StartTime, false); }
-					FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Anim] JUMP_PHASE phase=%d vz=%.1f t=%.2f-%.2f rate=%.2f"), Phase, VerticalVelocity, StartTime, EndTime, Rate));
-				}
+
 				if (!Single) Single = MeshComp->GetSingleNodeInstance();
 				if (Single)
 				{
 					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-					const float Pos = Single->GetCurrentTime();
-					if (Phase != 2 && Pos >= EndTime - 0.02f)
+					// Se il clip finisce prima dell'atterraggio, conserva la posa
+					// finale senza riavviare o saltare indietro nell'animazione.
+					if (!MeshComp->IsPlaying())
 					{
-						// Mantieni l'ultimo frame utile della fase finche' la fisica non passa alla successiva.
-						Single->SetPosition(FMath::Max(StartTime, EndTime - 0.03f), false);
+						Single->SetPosition(FMath::Max(0.f, ClipLength - 0.01f), false);
 					}
 				}
-				MeshComp->SetPlayRate(Rate);
 				CurrentAnimState = 3;
 				return;
 			}
