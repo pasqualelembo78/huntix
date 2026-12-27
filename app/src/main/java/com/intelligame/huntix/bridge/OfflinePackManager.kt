@@ -14,7 +14,7 @@ import java.io.File
  * backend/preprocessing/offline_pack_manifest.py e spedito come asset.
  *
  * Il flag dell'utente ("voglio questa citta' offline") e' separato dallo stato
- * REALE, che si controlla sui file nella cache v5 di TileClient: se l'utente
+ * REALE, che si controlla sui file nella cache v6 di TileClient: se l'utente
  * cancella i dati dell'app il flag resta ma il pacchetto risulta da scaricare.
  */
 object OfflinePackManager {
@@ -207,7 +207,7 @@ object OfflinePackManager {
 
     // ── Stato reale sul disco ─────────────────────────────────────────────
 
-    /** Chiavi del pacchetto che non hanno ancora grafo o geo nella cache v5. */
+    /** Chiavi del pacchetto che non hanno ancora grafo o geo nella cache v6. */
     fun missingKeys(ctx: Context, p: Pack): List<String> {
         val out = ArrayList<String>()
         for (key in p.keys) {
@@ -232,7 +232,7 @@ object OfflinePackManager {
     /**
      * Scarica le tile mancanti di uno o piu' pacchetti. Le chiavi vengono
      * unificate: una tile condivisa fra province viene scaricata una volta.
-     * Scrive nella stessa cache del preload 3x3 (v5), senza toccare Unity.
+     * Scrive nella stessa cache del preload 3x3 (v6), senza toccare Unreal.
      */
     fun downloadPacks(
         ctx: Context,

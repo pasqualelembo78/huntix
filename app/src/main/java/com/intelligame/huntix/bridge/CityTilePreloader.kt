@@ -107,7 +107,7 @@ object CityTilePreloader {
     private fun fallbackTileDir(ctx: Context): File =
         File(ctx.filesDir, TILE_DIR)
 
-    /** Directory di cache v5 usata sia dal preload sia dai pacchetti offline. */
+    /** Directory di cache v6 usata sia dal preload sia dai pacchetti offline. */
     internal fun cacheDir(ctx: Context): File = unityTileDir(ctx) ?: fallbackTileDir(ctx)
 
     /** File di cache di una tile, per controlli di installazione offline. */
@@ -154,7 +154,7 @@ object CityTilePreloader {
 
     /**
      * Scarica un elenco ARBITRARIO di tile (usato dai pacchetti offline).
-     * Scrive esattamente nella cache v5 letta da TileClient, quindi Unity non
+     * Scrive esattamente nella cache v6 letta da TileClient, quindi Unreal non
      * distingue una tile venuta dal preload 3x3 da una del pacchetto.
      * Restituisce true solo se TUTTE le tile sono disponibili a fine corsa.
      */

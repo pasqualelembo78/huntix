@@ -106,26 +106,26 @@ if [ $# -eq 0 ] && [ "${HUNTIX_BOTH:-0}" != "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0
     BOTH=1
     if [ -t 0 ]; then
         echo "============================================================"
-        echo " Build APK Unreal (Huntix) - deliverable integrato"
-        echo "   1) build completa + installazione su device"
-        echo "   2) build completa, solo APK            [default]"
+        echo " Build APK Unreal (Huntix) - installazione completa predefinita"
+        echo "   1) build completa + installazione su device [default]"
+        echo "   2) build completa, solo APK"
         echo "   3) veloce: package (contenuti gia' cotti), solo APK"
         echo "============================================================"
-        printf "Scelta [1/2/3, invio=2]: "
+        printf "Scelta [1/2/3, invio=1]: "
         MODE_RAW=""
         read -r MODE_RAW || true
         case "$(printf '%s' "$MODE_RAW" | tr '[:upper:]' '[:lower:]')" in
-            1|install)
-                MODE="full"; HUNTIX_INSTALL=1
-                echo ">> Scelta: BUILD COMPLETA + installazione."
-                ;;
-            3|veloce|package|fast)
-                MODE="package"; HUNTIX_INSTALL=0
-                echo ">> Scelta: PACKAGE VELOCE, solo APK."
-                ;;
-            *)
+            2|solo|"solo apk")
                 MODE="full"; HUNTIX_INSTALL=0
                 echo ">> Scelta: BUILD COMPLETA, solo APK."
+                ;;
+            3|veloce|package|fast)
+                MODE="package"; HUNTIX_INSTALL=1
+                echo ">> Scelta: PACKAGE VELOCE + installazione."
+                ;;
+            *)
+                MODE="full"; HUNTIX_INSTALL=1
+                echo ">> Scelta: BUILD COMPLETA + installazione."
                 ;;
         esac
         printf "Compilare anche l'APK debug (Development)? [invio = sì | n = solo release] > "
@@ -145,9 +145,9 @@ if [ $# -eq 0 ] && [ "${HUNTIX_BOTH:-0}" != "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0
         BUILD_MODE_EXPLICIT=1
     else
         BUILD_MODE_EXPLICIT=1
-        HUNTIX_INSTALL=0
+        HUNTIX_INSTALL=1
         BOTH=1
-        echo ">> Nessun argomento (non interattivo): build automatica di entrambi gli APK integrati (release + debug)."
+        echo ">> Nessun argomento (non interattivo): installazione completa di entrambi gli APK integrati (release + debug)."
     fi
 fi
 
@@ -378,7 +378,9 @@ if [ "$BOTH" = "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
         export SKIP_MAP_UPDATE=1
     fi
     SELF_SCRIPT="$ROOT_DIR/build-unreal.sh"
-    COMMON_ARGS=(--app --skip-backend)
+    # Il backend viene gestito una sola volta dal processo parent.
+    # I child devono usare le impostazioni gia' verificate, senza SKIP_BACKEND.
+    COMMON_ARGS=(--app)
     [ "$MODE" = "package" ] && COMMON_ARGS+=(--package)
     [ "$MODE" = "cook" ] && COMMON_ARGS+=(--no-build)
     [ "$HUNTIX_INSTALL" = "0" ] && COMMON_ARGS+=(--skip-install)
@@ -391,7 +393,7 @@ if [ "$BOTH" = "1" ] && [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
     # Secondo pass: Development. Il contenuto e' gia' cotto dal primo pass,
     # quindi salta il cook ma RICOMPILA sempre il motore per la config
     # Development (--build = -build -skipcook).
-    SECOND_COMMON=(--app --skip-backend --build)
+    SECOND_COMMON=(--app --build)
     [ "$HUNTIX_INSTALL" = "0" ] && SECOND_COMMON+=(--skip-install)
     [ "$HUNTIX_INSTALL" = "1" ] && SECOND_COMMON+=(--install)
     [ "$SIGN_MODE" = "debug" ] && SECOND_COMMON+=(--debug-sign)
@@ -430,8 +432,8 @@ if [ "$BUILD_MODE_EXPLICIT" = "0" ]; then
                 ;;
         esac
     else
-        echo ">> Stdin non interattivo: build completa senza installazione."
-        echo "   Per installare: --install | HUNTIX_INSTALL=1"
+        echo ">> Stdin non interattivo: build completa con installazione su device se presente."
+        echo "   HUNTIX_INSTALL=1 è il default; usa --skip-install per installazione esclusivamente via APK."
     fi
 fi
 
@@ -551,6 +553,18 @@ if [ "${HUNTIX_BOTH_RUNNING:-0}" != "1" ]; then
 fi
 
 # ── Avvio / verifica del backend tile server ────────────────────
+ensure_public_backend_reachability() {
+    local PUBLIC_BASE="http://82.165.218.56:5100"
+    local PUBLIC_PING="$PUBLIC_BASE/api/tiles/ping"
+    local PUBLIC_HTTP
+    PUBLIC_HTTP="$(curl -sS -o /dev/null -m 5 -w "%{http_code}" "$PUBLIC_PING" 2>/dev/null || true)"
+    if [ "$PUBLIC_HTTP" = "200" ]; then
+        echo ">> Backend pubblico raggiungibile: $PUBLIC_BASE"
+    else
+        echo "!! Backend pubblico NON raggiungibile ($PUBLIC_HTTP): la città Android potrebbe restare vuota finché 5100/TCP non risponde sull'IP pubblico." >&2
+    fi
+}
+
 ensure_fw_port() {
     local PORT="$1"
     command -v ufw >/dev/null 2>&1 || return 0
@@ -579,6 +593,7 @@ start_huntix_backend() {
     if [ "${HUNTIX_RESTART_BACKEND:-0}" != "1" ] && \
        curl -s -o /dev/null -m 3 -w "%{http_code}" "$PING" 2>/dev/null | grep -q 200; then
         echo ">> Backend tile server gia' attivo su :$PORT."
+        ensure_public_backend_reachability
         return 0
     fi
 
@@ -596,6 +611,7 @@ start_huntix_backend() {
         sleep 2
         if curl -s -o /dev/null -m 3 -w "%{http_code}" "$PING" 2>/dev/null | grep -q 200; then
             echo ">> Backend ATTIVO su http://localhost:$PORT (tile server OK)."
+            ensure_public_backend_reachability
             return 0
         fi
     done

@@ -22,7 +22,7 @@ import java.util.Locale
 /**
  * Sezione "Mondo offline": l'utente flaggla le citta' (o tutta Italia) che
  * vuole avere sul dispositivo. Il flag NON basta: lo stato vero si legge dai
- * file nella cache v5 di TileClient, quindi dopo una cancellazione dati il
+ * file nella cache v6 di TileClient, quindi dopo una cancellazione dati il
  * pacchetto torna a risultare "da scaricare".
  */
 class OfflinePacksActivity : AppCompatActivity() {

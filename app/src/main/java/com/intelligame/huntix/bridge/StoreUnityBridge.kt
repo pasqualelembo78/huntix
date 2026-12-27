@@ -251,7 +251,7 @@ object StoreUnityBridge {
         }.start()
     }
 
-    /** True se una tile e' completamente presente nella cache v5. */
+    /** True se una tile e' completamente presente nella cache v6. */
     @JvmStatic
     fun isTileOffline(key: String): Boolean {
         if (UnityIpc.isUnity) {
@@ -275,7 +275,7 @@ object StoreUnityBridge {
     private val tileCacheFilePattern = Regex("""^.+\.v[1-9]\.(?:graph|geo)\.json(?:\.tmp)?$""")
     private val tileCacheVersionPattern = Regex("""\.v([1-9])\.(?:graph|geo)\.json""")
 
-    private const val TILE_CACHE_CURRENT_VERSION = 5
+    private const val TILE_CACHE_CURRENT_VERSION = 6
     private const val GEOCODE_MIN_INTERVAL_MS = 1_100L
     private const val GEOCODE_CACHE_TTL_MS = 10 * 60 * 1000L
     private const val GEOCODE_CACHE_MAX = 24
@@ -327,7 +327,7 @@ object StoreUnityBridge {
                     val version = tileCacheVersionPattern.find(name)
                         ?.groupValues?.get(1)?.toIntOrNull()
                     if (version == TILE_CACHE_CURRENT_VERSION) current++
-                    else if (version != null && version in 1..4) legacy++
+                    else if (version != null && version in 1..5) legacy++
                 }
             }
         } catch (e: Exception) {
@@ -343,7 +343,7 @@ object StoreUnityBridge {
             .toString()
     }
 
-    /** Statistiche della cache tile v5, lette da Unity o dalla schermata Android. */
+    /** Statistiche della cache tile v6, lette da Unreal o dalla schermata Android. */
     @JvmStatic
     fun tileCacheStats(): String {
         if (UnityIpc.isUnity) return UnityIpc.callApp("tileCacheStats", JSONArray().toString())

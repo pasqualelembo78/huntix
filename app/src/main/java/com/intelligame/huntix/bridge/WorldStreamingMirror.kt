@@ -48,7 +48,7 @@ object WorldStreamingMirror {
         }
     }
 
-    /** Catalogo pronto lato Unity: quanti settori esistono e che cache v5 usa. */
+    /** Catalogo pronto lato Unity: quanti settori esistono e che cache v6 usa. */
     fun onReady(ctx: Context, json: String) {
         synchronized(lock) {
             try {
