@@ -1287,6 +1287,23 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 
 	const double Now = World->GetTimeSeconds();
 	if (Now - LastAutoStepTime < 0.22) return false;
+	auto LogAutoStepFailure = [this, World](const TCHAR* Reason, const FHitResult* Hit)
+	{
+		static double LastLogTime = -1000.0;
+		const double LogTime = World->GetTimeSeconds();
+		if (LogTime - LastLogTime < 0.75) return;
+		LastLogTime = LogTime;
+		const UPrimitiveComponent* Component = Hit ? Hit->GetComponent() : nullptr;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[AutoStep] reject reason=%s input=(%.2f,%.2f) grounded=%d pos=(%.0f,%.0f,%.0f) hit=%s/%s object=%d pawnResponse=%d z=%.1f normalZ=%.2f"),
+			Reason, LastMoveForward, LastMoveRight, bGrounded ? 1 : 0,
+			GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z,
+			Hit && Hit->GetActor() ? *Hit->GetActor()->GetName() : TEXT("none"),
+			Component ? *Component->GetName() : TEXT("none"),
+			Component ? static_cast<int32>(Component->GetCollisionObjectType()) : -1,
+			Component ? static_cast<int32>(Component->GetCollisionResponseToChannel(ECC_Pawn)) : -1,
+			Hit ? Hit->ImpactPoint.Z : 0.f, Hit ? Hit->ImpactNormal.Z : 0.f));
+	};
 
 	const float ForwardInput = LastMoveForward;
 	const float RightInput = LastMoveRight;
@@ -1313,15 +1330,23 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 	// non attivare il passo automatico su terreno piano o per semplici pendenze.
 	FHitResult ObstacleHit;
 	const FVector ProbeEnd = StartLocation + Direction * (Radius + 22.f);
-	if (!World->SweepSingleByChannel(ObstacleHit, StartLocation, ProbeEnd,
-		FQuat::Identity, ECC_Pawn, CapsuleShape, Params) || !ObstacleHit.bBlockingHit)
+	const bool bFoundBlockingObstacle = World->SweepSingleByChannel(ObstacleHit,
+		StartLocation, ProbeEnd, FQuat::Identity, ECC_Pawn, CapsuleShape, Params)
+		&& ObstacleHit.bBlockingHit;
+	if (!bFoundBlockingObstacle)
 	{
+		if (bMoveBlocked || BlockedFrameCount >= 2)
+		{
+			LogAutoStepFailure(TEXT("no-pawn-blocking-obstacle"), nullptr);
+		}
 		return false;
 	}
 
 	// Cerca il piano superiore appena oltre il bordo della capsula, con tre
 	// campioni laterali per non dipendere da un singolo punto di collisione.
 	float BestTopZ = -TNumericLimits<float>::Max();
+	FHitResult LastTopHit;
+	bool bHadTopHit = false;
 	for (int32 Side = -1; Side <= 1; ++Side)
 	{
 		const FVector Sample = StartLocation + Direction * (Radius + 22.f)
@@ -1329,19 +1354,28 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 		const FVector TraceStart = Sample + FVector(0.f, 0.f, -HalfHeight + StepHeightLimit + 8.f);
 		const FVector TraceEnd = Sample + FVector(0.f, 0.f, -HalfHeight - 3.f);
 		FHitResult TopHit;
-		if (World->LineTraceSingleByChannel(TopHit, TraceStart, TraceEnd, ECC_WorldStatic, Params)
-			&& TopHit.ImpactNormal.Z >= 0.65f
-			&& TopHit.GetComponent() != nullptr
-			&& TopHit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
+		if (World->LineTraceSingleByChannel(TopHit, TraceStart, TraceEnd, ECC_WorldStatic, Params))
 		{
-			const float Height = TopHit.ImpactPoint.Z - FeetZ;
-			if (Height >= 2.f && Height <= StepHeightLimit)
+			LastTopHit = TopHit;
+			bHadTopHit = true;
+			if (TopHit.ImpactNormal.Z >= 0.65f
+				&& TopHit.GetComponent() != nullptr
+				&& TopHit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
 			{
-				BestTopZ = FMath::Max(BestTopZ, TopHit.ImpactPoint.Z);
+				const float Height = TopHit.ImpactPoint.Z - FeetZ;
+				if (Height >= 2.f && Height <= StepHeightLimit)
+				{
+					BestTopZ = FMath::Max(BestTopZ, TopHit.ImpactPoint.Z);
+				}
 			}
 		}
 	}
-	if (BestTopZ <= -TNumericLimits<float>::Max() * 0.5f) return false;
+	if (BestTopZ <= -TNumericLimits<float>::Max() * 0.5f)
+	{
+		LogAutoStepFailure(bHadTopHit ? TEXT("top-not-walkable-or-pawn-ignored")
+			: TEXT("no-static-top-hit"), bHadTopHit ? &LastTopHit : &ObstacleHit);
+		return false;
+	}
 
 	const float TargetCenterZ = BestTopZ + HalfHeight + GroundClearance + 2.f;
 	const float Rise = TargetCenterZ - StartLocation.Z;
@@ -1349,18 +1383,39 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 
 	const FVector TargetLocation = StartLocation + Direction * (Radius + 22.f)
 		+ FVector(0.f, 0.f, TargetCenterZ - StartLocation.Z);
-	auto HasExpectedSupport = [this, HalfHeight, BestTopZ](const FVector& Candidate)
+	auto HasExpectedSupport = [this, World, HalfHeight, BestTopZ, &Params](
+		const FVector& Candidate, FHitResult& OutSupportHit)
 	{
-		float SupportZ = 0.f;
-		if (!TracePhysicalFloor(Candidate, HalfHeight, 6.f, SupportZ)) return false;
+		const FVector TraceStart = Candidate + FVector(0.f, 0.f, HalfHeight + 45.f);
+		const FVector TraceEnd = Candidate - FVector(0.f, 0.f, HalfHeight + 400.f);
+		TArray<FHitResult> SupportHits;
+		World->LineTraceMultiByChannel(SupportHits, TraceStart, TraceEnd,
+			ECC_WorldStatic, Params);
 		const float FeetZ = Candidate.Z - HalfHeight;
-		return FMath::Abs(SupportZ - BestTopZ) <= 6.f
-			&& FeetZ >= SupportZ + GroundClearance - 1.f
-			&& FeetZ <= SupportZ + GroundClearance + 6.f;
+		for (const FHitResult& Hit : SupportHits)
+		{
+			if (Hit.ImpactNormal.Z < 0.65f
+				|| FMath::Abs(Hit.ImpactPoint.Z - BestTopZ) > 6.f
+				|| Hit.GetComponent() == nullptr
+				|| Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
+			{
+				continue;
+			}
+			OutSupportHit = Hit;
+			return FeetZ >= Hit.ImpactPoint.Z + GroundClearance - 1.f
+				&& FeetZ <= Hit.ImpactPoint.Z + GroundClearance + 6.f;
+		}
+		return false;
 	};
-	// Non iniziare il sollevamento se il centro d'arrivo non ha davvero un
-	// appoggio calpestabile alla quota del bordo rilevato.
-	if (!HasExpectedSupport(TargetLocation)) return false;
+	// Verifica direttamente il piano scelto: TracePhysicalFloor preferisce
+	// intenzionalmente gli slab strutturali e può scartare il top di un ostacolo.
+	FHitResult DestinationSupportHit;
+	if (!HasExpectedSupport(TargetLocation, DestinationSupportHit))
+	{
+		LogAutoStepFailure(TEXT("no-support-at-destination"),
+			DestinationSupportHit.GetComponent() ? &DestinationSupportHit : &LastTopHit);
+		return false;
+	}
 
 	// Salita verticale prima dell'avanzamento: controlla soffitti e sporgenze.
 	FHitResult LiftHit;
@@ -1368,6 +1423,7 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 	SetActorLocation(LiftedLocation, true, &LiftHit, ETeleportType::None);
 	if (GetActorLocation().Z < TargetCenterZ - 2.f)
 	{
+		LogAutoStepFailure(TEXT("lift-blocked"), &LiftHit);
 		SetActorLocation(StartLocation, false, nullptr, ETeleportType::None);
 		return false;
 	}
@@ -1377,9 +1433,17 @@ bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
 	FHitResult ForwardHit;
 	SetActorLocation(TargetLocation, true, &ForwardHit, ETeleportType::None);
 	const FVector FinalLocation = GetActorLocation();
-	if (FVector::Dist(FinalLocation, TargetLocation) > 3.f
-		|| !HasExpectedSupport(FinalLocation))
+	if (FVector::Dist(FinalLocation, TargetLocation) > 3.f)
 	{
+		LogAutoStepFailure(TEXT("forward-blocked"), &ForwardHit);
+		SetActorLocation(StartLocation, false, nullptr, ETeleportType::None);
+		return false;
+	}
+	FHitResult FinalSupportHit;
+	if (!HasExpectedSupport(FinalLocation, FinalSupportHit))
+	{
+		LogAutoStepFailure(TEXT("no-support-after-move"),
+			FinalSupportHit.GetComponent() ? &FinalSupportHit : &LastTopHit);
 		SetActorLocation(StartLocation, false, nullptr, ETeleportType::None);
 		return false;
 	}
