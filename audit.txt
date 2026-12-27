@@ -1,0 +1,408 @@
+# AUDIT TECNICO — Sistema animazioni Remy (Huntix / Unreal Engine 5)
+
+Data audit: 2026-12-27
+Progetto: /root/giochi/huntix
+Scope: pipeline animazioni Remy (Mixamo/Motifect) + runtime Unreal (solo analisi, nessuna modifica).
+
+Vincolo rispettato: nessun file modificato tranne questo `audit.txt`; nessuna rigenerazione asset; nessun commit/push.
+
+Legenda stati (usata in tutto il documento):
+- FATTO VERIFICATO: confermato da codice sorgente, struttura asset su disco, git history o output comandi locali.
+- IPOTESI: spiegazione plausibile coerente coi fatti, ma non dimostrata senza test runtime/editor.
+- NON VERIFICABILE CON GLI STRUMENTI DISPONIBILI: asset binario `.uasset` o comportamento editor/runtime non ispezionabile completamente da shell.
+- TEST ANCORA NECESSARIO: controllo da eseguire in Unreal Editor / device / commandlet per confermare.
+
+---
+
+## 1) Stato attuale dell'architettura delle animazioni
+
+### 1.1 Sorgenti presenti su disco (FATTO VERIFICATO)
+- Motifect (daily life pack): `_anim_sources/Motifect_daily_life_complete_v1_0/Animations/*.fbx` (40 FBX) + BVH omonimi + `README.txt`.
+  Rilevamento: `find _anim_sources -maxdepth 3 -type f | sort`.
+- Mixamo locomozione/turni: `_anim_sources/mixamo/Locomotion_Pack/*.fbx` (idle, walk, run, jump, strafe, turn, turn 90 L/R) e FBX separati `Left/Right Turn with/without skin.fbx`.
+- FBX porte Mixamo loose: `_anim_sources/Open Door Outwards.fbx`, `_anim_sources/Opening Door Inwards.fbx`, `_anim_sources/Opening.fbx`, `_anim_sources/Button Pushing.fbx`.
+- Script pipeline: `_anim_sources/retarget_full_editor.py`, `_anim_sources/retarget_only.py`, `_anim_sources/import_test.py`, `_anim_sources/import_test2.py`, `_anim_sources/dl_motifect.py`, `_anim_sources/dump_remy.py`.
+- Risultati JSON pipeline: `_anim_sources/retarget_full_editor.json`, `_anim_sources/import_test.json`, `_anim_sources/import_test2.json`, `_anim_sources/import_test.py`/`.json` ecc.
+
+### 1.2 Asset Unreal (Content) rilevati (FATTO VERIFICATO)
+- Scheletro/mesh Remy: `unreal/Content/Huntix/Characters/Remy/Remy.uasset`, `Remy_Skeleton.uasset`, `Remy_PhysicsAsset.uasset`, materiali/textures.
+- Animazioni locomozione Remy (import diretto Mixamo sullo scheletro Remy): `unreal/Content/Huntix/Characters/Remy/Animations/Idle_mixamo_com.uasset`, `Walk_mixamo_com.uasset`, `Run_mixamo_com.uasset`, `Jump_mixamo_com.uasset` e duplicati `*_Take_001.uasset`.
+- BlendSpace/AnimBP locomozione: `Remy_Locomotion_1D.uasset`, `Remy_Locomotion_2D.uasset`, `Remy_Locomotion_AnimBP.uasset`.
+- Clip direzionali locomozione (generate/baked): `Remy_Walk_F/R/L/B/FL/FR/BL/BR.uasset`, `Remy_Run_F/R/L/B/FL/FR/BL/BR.uasset`.
+- Traversal Cosindra (sorgente + retarget): `Animations/Traversal/*_Src.uasset`, `Cosindra_*.uasset`, `RTG_CosindraToRemy.uasset`.
+- Source Mixamo importata in Content: `unreal/Content/Animations/_Source/Mixamo/` contiene `Sitting_Mixamo.uasset`, `TurnLeft_Mixamo.uasset`, `TurnLeft90_Mixamo.uasset`, `TurnRight_Mixamo.uasset`, `TurnRight90_Mixamo.uasset` (solo 5 asset).
+- Retarget/IK: `unreal/Content/Animations/Retarget/IKRig_Remy.uasset`, `RTG_Remy.uasset`, `IKRig_Mannequin.uasset`, `RTG_Mannequin.uasset`, `IKRig_Motifect.uasset`.
+- Clip interazione "MannequinAnims": `unreal/Content/Animations/MannequinAnims/<categoria>/*.uasset` (45 asset, speculare a Retargeted).
+- Clip interazione "Retargeted" (usate dal codice): `unreal/Content/Animations/Retargeted/<categoria>/*.uasset` (47 asset incl. `Sitting/SitIdle_Mixamo.uasset`).
+
+### 1.3 Come il runtime sceglie le animazioni (FATTO VERIFICATO)
+- Locomozione (terza persona): `AHuntixCharacter` (`unreal/Source/Huntix/Public/HuntixCharacter.h`, `Private/HuntixCharacter.cpp`).
+  - Costruttore carica hardcoded: `Idle/Walk/Run/Jump_mixamo_com`, `TurnLeft90_Mixamo`/`TurnRight90_Mixamo` (da `/Game/Animations/Retargeted/Locomotion/...`), `Remy_Locomotion_AnimBP_C`, `Remy_Locomotion_1D`, `Remy_Locomotion_2D`.
+  - BeginPlay: priorità `BlendSpace2D` > `BlendSpace1D` > `AnimBP` > fallback SingleNode Idle. Imposta `IgnoreRootMotion` sul SingleNode/AnimInstance (chiamate `SetRootMotionMode(ERootMotionMode::IgnoreRootMotion)` in più punti).
+  - Tick/UpdateThirdPersonAnim: guida manuale SingleNode; in aria forza `Jump_mixamo_com`; in movimento usa BlendSpace2D con `SetBlendSpacePosition(FVector(LocalRight, LocalFwd, 0))` e `PlayRate` scalato da velocità nativa (walk=330.5, run=840.4); turn-in-place usa `TurnLeft90/Right90_Mixamo` one-shot.
+- Interazioni/pose contestuali: `UHuntixInteractionAnimComponent` + catalogo `HuntixAnimCatalog` in `unreal/Source/Huntix/Private/HuntixInteractionAnimComponent.cpp`.
+  - Catalogo data-driven: mappa (Kind, ActionId) -> `FHuntixAnimSpec` (Path, Start/End, PlayRate, Loop, HoldAtEnd, Reverse, SeatedPose).
+  - Riproduzione: `PlayRange()` usa `SetAnimationMode(AnimationSingleNode)`, `PlayAnimation(Sequence,false)`, `SetPlayRate`, `SetPosition`; loop ritagliato manuale in Tick. `SwitchPreservingHips()` preserva posizione hips correggendo la **relative location della mesh** (non la capsula).
+  - `HuntixCharacter::TriggerInteractionAnimation/PlayEmote/BeginSeatedAction/SitOnInternal/LieOnInternal/StandUp/HandleInteractionAnimFinished` orchestrano allineamento, lock movimento, capsule ridotta seduta, transizione posizione, callback HUD.
+- Traversal (salto/vault/ostacoli): `TryStartTraversal/UpdateTraversal` in `HuntixCharacter.cpp`; usa clip Cosindra retargettate (cartella `Traversal/`).
+
+### 1.4 Cosa NON è la pipeline attiva (FATTO VERIFICATO)
+- Il runtime interazioni NON usa AnimBP state machine per le clip domestiche: usa SingleNode (`PlayAnimation`/`SetPosition`) via `UHuntixInteractionAnimComponent`.
+- Il runtime locomozione preferisce BlendSpace2D in SingleNode; AnimBP è fallback. `HuntixLocomotionAssetBuilder` è editor-only (`#if WITH_EDITOR`, dipendenze UnrealEd/AnimGraph in `Huntix.Build.cs`).
+
+---
+
+## 2) Elenco asset e componenti esaminati
+
+### 2.1 Codice (letto)
+- `unreal/Source/Huntix/Public/HuntixCharacter.h` (proprietà locomozione/anim, interazione, seat/sleep/lock).
+- `unreal/Source/Huntix/Private/HuntixCharacter.cpp` (costruttore, BeginPlay, FaceRotation, Tick, Jump, UpdateThirdPersonAnim, SitOn/SitOnInternal, LieOnInternal, StandUp/FinishStandUp, HandleInteractionAnimFinished, TriggerInteractionAnimation, PlayEmote, NotifyAnimationEvent; funzioni movimento/diag lette a campione).
+- `unreal/Source/Huntix/Public/HuntixInteractionAnimComponent.h` (FHuntixAnimSpec, API PlayRange/SwitchPreservingHips/StopPlayback/ApplyPose).
+- `unreal/Source/Huntix/Private/HuntixInteractionAnimComponent.cpp` (catalogo completo, cache LoadObject, PlayRange, SwitchPreservingHips, TickComponent, Finish/Stop/ReleaseHold).
+- `unreal/Source/Huntix/Private/HuntixLocomotionAssetBuilder.cpp` (build BlendSpace 1D/2D, bake in-place+loop, retarget Cosindra manuale bone-pair).
+- `unreal/Source/Huntix/Huntix.Build.cs` (moduli editor-only).
+
+### 2.2 Script/pipeline (letti)
+- `_anim_sources/retarget_full_editor.py` (batch IK retarget Motifect -> Remy, 31 clip hardcoded).
+- `_anim_sources/retarget_only.py` (variante).
+- `_anim_sources/retarget_full_editor.json` (esito batch: 31/31 moved/saved true).
+- `_anim_sources/import_test.py`, `_anim_sources/import_test2.py`, `_anim_sources/import_test.json`, `_anim_sources/import_test2.json`.
+- `_anim_sources/dl_motifect.py` (presente, non analizzato riga-per-riga).
+
+### 2.3 Asset/config (ispezione su disco / stringhe / git)
+- Alberi `unreal/Content/Animations/MannequinAnims`, `Retargeted`, `Retarget`, `_Source/Mixamo`, `Huntix/Characters/Remy/Animations`.
+- `strings` su `Remy_Skeleton.uasset`, `IKRig_Remy.uasset`, `RTG_Remy.uasset` (verifica nomi ossa mixamorig e marker GloballyScaled/chain names).
+- Git history: `git log` (ultimi 200, filtro anim/remy/retarget/sit/blend/locomotion/mixamo) e diff commit `100f8a2d`, `1998c17a`, `fd41d807`, `c807520f`.
+
+### 2.4 Non ispezionabili completamente (NON VERIFICABILE CON GLI STRUMENTI DISPONIBILI)
+- Contenuto interno dettagliato degli `.uasset` binari (curve, additive settings, retarget source asset, root motion enable flag per-asset, bone compression, IK rig chains complete, IK retargeter per-chain settings completi, pose di riferimento A/T dentro IKRig, preview mesh, BlendSpace sample points effettivi, AnimBP graph).
+- Esito visivo/runtime reale delle clip su Remy nel viewport PIE/device.
+
+---
+
+## 3) Problemi effettivamente riscontrati
+
+### P1 — Pipeline retarget non univoca / script repo non allineato agli asset reali (FATTO VERIFICATO)
+- `_anim_sources/retarget_full_editor.py` retargetta una lista fissa di **31** clip Motifect (`CLIPS`) verso `RTG_Remy` e salva in `/Game/Animations/Retargeted/<cat>/<Name>`.
+- `retarget_full_editor.json` riporta 31 prodotti (tutti true). Lo script scrive il JSON in path hardcoded `/mnt/huntix/_anim_sources/retarget_full_editor.json` (non path repo), segno di esecuzione in ambiente diverso.
+- Ma il commit `100f8a2d` ("Rigenera clip Motifect... 31") ha toccato **56 file** tra cui anche `OpenDoor.uasset`, `OpenDoorInwards.uasset`, `OpenDoorOutwards.uasset`, `ButtonPushing.uasset`, `BowGreeting/HugGreeting/NodYes/PresentToAudience/ShakeHands/ShakeHeadNo/WriteOnWhiteboard/PushShoppingCart/PutOnJacket` ecc. (lista da `git show --name-only 100f8a2d`).
+- La lista CLIPS nello script **non include**: OpenDoor/OpenDoorInwards/OpenDoorOutwards, ButtonPushing, PutOnJacket, WriteOnWhiteboard, PushShoppingCart, NodYes/No, BowGreeting, HugGreeting, ShakeHands, PresentToAudience. Quindi lo script in repo non può aver prodotto esattamente quell'insieme.
+- Impatto: non esiste una singola procedura "source of truth" ripetibile che copra tutte le clip usate dal catalogo.
+
+### P2 — Mismatch catalogo / asset / sorgenti (FATTO VERIFICATO)
+- Catalogo (`HuntixAnimCatalog::ForAction/ForEmote`) referenzia clip Retargeted tra cui: `Doors/OpenDoor`, `Doors/KnockOnDoor`, `Kitchen/OpenRefrigerator|PullOpenDrawer|DrinkFromCup|EatWithFork|WashHands`, `Sitting/SitIdle_Mixamo|SitIdleSlouched|SitIdleUpright|StandUpFromChair`, `Bed/LieDownOnBed|GetUpFromBed|GetUpFromFloor`, `Phone/*`, `Hygiene/*`, `Household/ButtonPushing|PutOnJacket`, `Objects/*`, `Computer/*`, `Emotes/*`.
+- Asset esistenti ma **non referenziati** dal catalogo: `Retargeted/Doors/OpenDoorInwards.uasset`, `OpenDoorOutwards.uasset`, `PushOpenDoor.uasset` (presenti su disco; catalogo usa invece `OpenDoor` per open/close/open_inward/open_outward).
+- Sorgente Motifect contiene FBX (es. bow_greeting, hug_greeting, nod_yes, push_shopping_cart, put_on_jacket, shake_hands/head_no, write_on_whiteboard, sit_down_chair ecc.) ma la script-list 31 non li copre tutti; alcuni però esistono in Retargeted (commit 100f8a2d li ha toccati) -> provenienza non tracciata da un solo script.
+- `SitIdle_Mixamo` è usato dal catalogo (`Seat.sit` = `/Game/Animations/Retargeted/Sitting/SitIdle_Mixamo`) ma **non è prodotto** da retarget_full_editor.py (che tratta solo Motifect). Deriva da Mixamo (`_Source/Mixamo/Sitting_Mixamo.uasset` esiste). Pipeline eterogenea (Mixamo diretto + Motifect retargettato).
+
+### P3 — Due famiglie di animazioni con pipeline diverse (FATTO VERIFICATO)
+- Locomozione Remy: asset `*_mixamo_com` + `*_Take_001` in `Content/Huntix/Characters/Remy/Animations/` (nomi Mixamo) e BlendSpace/AnimBP generati da `HuntixLocomotionAssetBuilder`.
+- Interazioni: per lo più asset in `Content/Animations/Retargeted/*` originati da Motifect e retargettati via RTG_Remy (commit 100f8a2d), più eccezioni Mixamo (`SitIdle_Mixamo`, turn Mixamo in Retargeted/Locomotion).
+- Conseguenza: stessi personaggio/scheletro ma convenzioni di import/origine diverse (root motion, naming, range utile, posa ref) -> comportamento non uniforme.
+
+### P4 — Root motion: gestito in locomozione, NON gestito nel layer interazioni (FATTO VERIFICATO, rischio alto)
+- Locomozione: BeginPlay/UpdateThirdPersonAnim impostano ripetutamente `IgnoreRootMotion` su SingleNode/AnimInstance (Character.cpp: es. righe ~191-214, 2300+). Questo è coerente con movimento guidato da codice.
+- `UHuntixInteractionAnimComponent::PlayRange()` (`InteractionAnimComponent.cpp`) fa: `SetAnimationMode(AnimationSingleNode)`, `PlayAnimation`, `SetPlayRate`, `SetPosition` — **non imposta mai** `SetRootMotionMode`. Neanche `SwitchPreservingHips()`.
+- Le clip sorgente (Mixamo/Motifect) possono contenere traslazione root (il codice stesso lo nota per porte: "Le clip Mixamo OpenDoorInwards/Outwards contengono l'intero passaggio attraverso la porta (root motion)"; e per locomozione "Le clip Mixamo ... contengono traslazione root").
+- IPOTESI (alta): per clip interazione con root motion abilitato nell'asset, SingleNode può applicare drift root-motion non previsto (o confliggere con allineamento manuale capsula/mesh), producendo scatti/spostamenti/pose "storte" rispetto al prop. Va confermato per-asset.
+
+### P5 — Disallineamento "animazione in-place attesa" vs clip reali (FATTO VERIFICATO nel codice, causa plausibile)
+- Per porte il catalogo evita volutamente OpenDoorInwards/Outwards e usa `Doors/OpenDoor` con commento esplicito sul root motion delle varianti inward/outward.
+- Ma lo stesso problema può valere per altre clip (carry/push/climb ecc.) dove il personaggio si sposta nello spazio: il catalogo le riproduce come SingleNode in-place relative al personaggio, senza un sistema di motion warping/nav/trajectory matching.
+- Esempio: `ClimbStairsUp/Down`, `PushShoppingCart`, `Carry*` sono loop/full clip con range 0..-1 nel catalogo; se contengono avanzamento, il mesh/capsula si desincronizzano (IPOTESI).
+
+### P6 — Correzione "seduta deformata" aggirata, non risolta alla radice (FATTO VERIFICATO)
+- Storia git: `fd41d807` sostituisce `SitDownChair` (retarget deformato: ginocchia invertite/braccia aperte) con `SitIdleSlouched` tenuta come posa; `1998c17a` passa a `SitIdle_Mixamo` per `sit` e `tv_watch` e aggiunge turn Mixamo.
+- Codice attuale: `Seat.sit` -> `SitIdle_Mixamo` (hold). `DefaultIdleAnimation` per Seat/TV -> `SitIdleSlouched` (commento: "SitIdleUpright ha mostrato una posa a braccia divaricate su Remy"). `StandUp` usa `StandUpFromChair` retargettata.
+- Quindi la seduta "funziona" tramite fallback/posa Mixamo, ma la clip retargettata `SitDownChair` resta problematica (e la causa root del retarget errato non è eliminata). `SitIdleUpright/Slouched` retargettate restano nel progetto e vengono ancora usate come idle per seat/computer.
+
+### P7 — SwitchPreservingHips compensa solo traslazione hips, su mesh (FATTO VERIFICATO)
+- `SwitchPreservingHips` misura delta world hips prima/dopo cambio clip e applica correzione a `Mesh->RelativeLocation` (non all'Actor). Non corregge rotazione root/pelvis, non corregge scala, non corregge offset verticale diverso da hips->superficie se il riferimento è sbagliato.
+- `HandleInteractionAnimFinished` riallinea Z capsula in base a hips vs superficie seduta (tolleranza 120 cm, altrimenti salta). Buon fix difensivo, ma è compensazione runtime di un retarget/pose mismatch.
+
+### P8 — Incoerenze/fragilità nel codice di riproduzione (FATTO VERIFICATO)
+- `PlayRange`: il ramo `if (bLooping)` e `else` eseguono lo stesso codice (duplicato). Non è bug funzionale diretto, ma segnala complessità/deriva.
+- `PlayRange` non resetta il transform mesh alla base; `StopPlayback` sì. `SwitchPreservingHips` accumula offset relativo mesh (somma `LocalDelta`) senza prima ripristinare `BaseMeshRelativeTransform`; può accumulare drift su cambi clip ripetuti (IPOTESI, da testare).
+- `ApplyPose` chiama `SetPosition`+`RefreshBoneTransforms`; usata solo nel loop manuale, non nel path iniziale (il path iniziale usa SetPosition direttamente). Coerenza ok ma root motion mode resta indefinito.
+
+### P9 — Builder locomozione: assunzioni forti non validate a runtime (FATTO VERIFICATO nel builder)
+- `HuntixLocomotionAssetBuilder.cpp`: `BakeInPlaceAndCloseLoop` assume traccia `Hips` e rimuove traslazione hips rispetto al primo frame; inoltre chiude loop sugli ultimi frame. Calcola `OutNativeSpeed` da drift hips. Funzione presente; la sua applicazione ai sample del BlendSpace dipende da dove/come viene chiamata (nel file letto non è visibile la chiamata completa; serve verifica).
+- `ConfigureBlendSpace2DParameter` imposta griglia 5x5 e range ±520; runtime clampa a ±520. OK solo se gli assi campionati coincidono (Strafe/Forward).
+- Directional blendspace generato da rotazione yaw della clip base attorno al pivot hips (`YawAroundPivot`) + bake in-place: approccio valido per strafe/run direzionale semplice, ma dipende dalla qualità della clip sorgente e dalla coerenza dello scheletro (Hips = `mixamorig:Hips` in Remy, confermato da stringhe).
+
+### P10 — Strumenti import/retarget di prova rotti o non portabili (FATTO VERIFICATO)
+- `_anim_sources/import_test2.json` mostra `C_anim_on_remy` = `"EXC: 'str' object has no attribute 'package_name'"` e tutti gli asset false. `import_test.json` mostra imported vuoto/false.
+- Script retarget usano path hardcoded `/mnt/huntix/...` e assumono asset source `/Game/Animations/_Source/Motifect/...` già importati in progetto; non sono una pipeline end-to-end.
+
+### P11 — Evidenza skeleton/retarget parziale ma importante (FATTO VERIFICATO)
+- `strings` su `Remy_Skeleton.uasset` mostra ossa `mixamorig:*` (Hips, Spine, Spine1/2, Neck, Head, braccia/gambe/dita, Left/RightUpLeg, ecc.) -> scheletro Mixamo-like.
+- `strings` su `RTG_Remy.uasset` mostra `ERetargetTranslationMode::GloballyScaled` e nomi `RootSettings, Spine, LeftArm, RightArm, LeftLeg, RightLeg, TranslationMode` -> coerente con fix commit 100f8a2d (almeno per quelle chain).
+- `strings` su `IKRig_Remy.uasset` mostra chain/bone names (Hips, Spine, Spine1, Spine2, Neck, Head, LeftArm/Leg/UpLeg, RightArm/Leg, RootBone, RetargetDefinition). NON VERIFICABILE da qui: completezza catene, retarget root, pose reference (A/T), per-bone IK goals, settings per catena.
+
+## 4) Confronto tra animazioni funzionanti e difettose
+
+> Nota: "funzionanti/difettose" come riportato dall'utente. Non ho eseguito test visivi PIE/device in questo audit (nessuna esecuzione runtime/Editor richiesta e non sicura qui). Quindi la classificazione funzionale è FATTO VERIFICATO come *segnalazione utente* e i mapping clip/codice sono FATTO VERIFICATO da sorgente.
+
+### 4.1 Animazioni dichiarate funzionanti
+| Caso | Clip/path usato dal codice | Tipo pipeline | Osservazioni (FATTO VERIFICATO) |
+|---|---|---|---|
+| Camminata normale | `Huntix/Characters/Remy/Animations/Walk_mixamo_com` (e Idle/Run mixamo_com) dentro BlendSpace1D/2D | Mixamo import diretto sullo scheletro Remy (stessa convenzione naming) | Locomozione forza `IgnoreRootMotion`; velocità guidata da codice; PlayRate scalato da native speed. |
+| Apertura porte | `Animations/Retargeted/Doors/OpenDoor` (open/open_inward/open_outward) | Motifect retargettato (asset in Retargeted, rigenerato in 100f8a2d) | Range 0.4..4.7 (o 0..4.7), PlayRate 1.2. |
+| Chiusura porte | stessa clip `OpenDoor` con `bReverse=true`, range 0.4..4.7 | idem | Reverse gestito dal componente (`PlayRate` negativo / posizione rangeEnd). |
+
+### 4.2 Animazioni dichiarate problematiche (mappatura codice)
+| Caso | Clip/path codice | Pipeline | Punto critico osservabile |
+|---|---|---|---|
+| Seduta (azione sit) | `Sitting/SitIdle_Mixamo` (hold) + idle seduto `SitIdleSlouched` o hold posa finale | SitIdle_Mixamo = Mixamo diretto; SitIdleSlouched/StandUpFromChair = retarget Motifect | Seduta già workaroundata; clip SitDownChair retarget era deformata (git fd41d807). |
+| Salto | `Remy/Animations/Jump_mixamo_com` (SingleNode quando airborne) | Mixamo diretto | Nessun blend/curve root-motion: solo switch clip; transizione in/out gestita da stato airborne. |
+| Arrampicata/scale | `Retargeted/Locomotion/ClimbStairsUp/Down` | Motifect retarget | Clip probabilmente con locomozione spaziale; riprodotta in SingleNode senza root-motion handling dedicato né warping. |
+| Cadute/rialzate | `Bed/GetUpFromFloor`, `Bed/GetUpFromBed`, `Bed/LieDownOnBed` | Motifect retarget | Intervalli tagliati manualmente (LieDown 0..5.9 hold; GetUpFromBed 5.7..9.9). Alto rischio mismatch root/pelvis/letto. |
+| Movimenti braccia / emote | `Emotes/*`, `Household/ButtonPushing`, `Phone/*`, `Hygiene/*` | Motifect retarget (quasi tutti) | Dipendono da retarget catene braccia/spine/clavicle; nessun layer additive, solo full-body SingleNode. |
+| Interazioni oggetti | `Objects/PickUp*`, `PutDown*`, `Carry*`, `Kitchen/*`, `Computer/TypeOnKeyboard` ecc. | Motifect retarget | Molte sono full-body; alcune dovrebbero essere upper-body/additive in produzione reale, ma qui sostituiscono intero pose. |
+
+### 4.3 Differenze tecniche rilevanti (FATTO VERIFICATO)
+1. **Origine asset**
+   - Funzionanti locomozione: Mixamo importato direttamente su Remy (`*_mixamo_com`).
+   - Interazioni: principalmente Motifect retargettato via `RTG_Remy` verso mesh Remy.
+   - Eccezione seduta: `SitIdle_Mixamo` è Mixamo diretto (non retarget Motifect).
+
+2. **Uso runtime**
+   - Locomozione: path dedicato in `HuntixCharacter`, root motion esplicitamente ignorato, blendspace guidato da parametri.
+   - Interazioni: componente generico `PlayRange/SwitchPreservingHips`, nessun IgnoreRootMotion esplicito.
+
+3. **Root translation / in-place**
+   - Builder locomozione contiene `BakeInPlaceAndCloseLoop` (rimuove drift hips, loop chiuso) e calcola `OutNativeSpeed`. Ma la sua applicazione ai clip usati non è dimostrabile solo dal codice letto.
+   - Interazioni: nessun bake in-place nel runtime; si fida dell'asset importato/retargettato.
+
+4. **Range/hold**
+   - Clip interazione usano finestre manuali Start/End (molte tagliate) e flag hold/reverse/loop.
+   - Locomozione usa clip complete (blendspace samples / jump singolo).
+
+5. **Gestione reference pose / retarget**
+   - Retarget Motifect passa da `IKRetargetBatchOperation.duplicate_and_retarget(datas, mesh, remy, rt, ..., '_Remy', False)`. Parametri interni RTG/IKRig non ispezionabili da binario qui.
+   - Mixamo diretto sullo scheletro Remy evita mismatch cross-skeleton ma dipende da compatibilità scheletro/import.
+
+6. **Schema osseo**
+   - Remy skeleton ha naming Mixamo (`mixamorig:Hips` ecc., confermato da `strings`). Questo favorisce animazioni Mixamo con naming coerente; Motifect può avere convenzioni diverse e richiede IKRetargeter corretto.
+
+### 4.4 Perché "porte funzionano" ma altre no (IPOTESI supportata da fatti)
+- FATTO: porte usano `OpenDoor` (clip singola, corta, range stretto, reverse) e il codice evita esplicitamente varianti con root motion (`OpenDoorInwards/Outwards`).
+- FATTO: molte altre clip sono full-body, più lunghe, con contatto a terra/oggetto, root/pelvis significativa o necessità di in-place.
+- IPOTESI: OpenDoor è "tollerante" (gesto upper-body/semplice, poco spostamento, range scelto) quindi maschera eventuali problemi di retarget che emergono in jump/sit/climb/getup/carry.
+
+---
+
+## 5) Cause probabili, ordinate per livello di certezza
+
+### C1 — Incoerenza/fragilità della pipeline retarget (CERTEZZA ALTA, FATTO VERIFICATO)
+- Script di retarget in repo non copre tutte le clip usate/rigenerate (mismatch 31 list vs 56 file commit, asset extra non referenziati).
+- Esistono più origini (Motifect retarget, Mixamo diretto, Cosindra manuale) senza unico manifest/versioning.
+- Esito: asset eterogenei, difficile sapere quale clip è "buona", con quale RTG/settings è stata generata.
+
+### C2 — Root motion / traslazione root non normalizzata per le interazioni (CERTEZZA ALTA come rischio, IPOTESI come causa specifica per clip singola)
+- Runtime interazioni non forza `IgnoreRootMotion`.
+- Porte inward/outward già riconosciute problematiche per root motion dal codice.
+- Alcune clip (climb, carry, push, getup, lie down) hanno naturalmente spostamento; senza bake in-place/warping si vedono scatti o offset.
+
+### C3 — Retarget cross-pack (Motifect -> Remy Mixamo) con impostazioni sensibili (CERTEZZA MEDIA-ALTA)
+- Commit 100f8a2d indica che un errore di TranslationMode (None invece di GLOBALLY_SCALED su alcune chain) produceva gambe ribaltate. Questo dimostra che il retarget è sensibile.
+- Le chain corrette sono confermate solo parzialmente da `strings` (Spine/LeftArm/RightArm/LeftLeg/RightLeg/RootSettings presenti). Non verificabile qui: tutte le chain, retarget root, pose T/A, piedi/IK, clavicle/fingers, target/source retarget pose.
+- IPOTESI: le clip ancora difettose condividono problemi di retarget pelvis/legs/spine (translation mode/scale/reference pose) non completamente risolti o reintrodotti da rigenerazioni parziali.
+
+### C4 — Pose/reference mismatch tra source e target (CERTEZZA MEDIA)
+- Scheletro Remy è Mixamo (`mixamorig` bones). Le clip Motifect hanno altro rig/convenzione.
+- Se la retarget pose (A/T) o il retarget root non è coerente, compaiono pieghe ginocchia, braccia aperte, bacino ruotato (sintomi già osservati su seduta, FATTO da commenti/commit).
+- NON VERIFICABILE: pose effettive negli IKRig.
+
+### C5 — Applicazione runtime full-body via SingleNode (CERTEZZA MEDIA)
+- Ogni interazione sostituisce l'intera animazione con `PlayAnimation` SingleNode. Nessun layer upper-body/additive/mask.
+- Per gesti come bere, telefono, pulsante, wash hands questo può esporre artefatti di gambe/bacino della clip sorgente anche quando il gesto braccia è corretto.
+
+### C6 — Compensazioni runtime che mascherano ma non eliminano il difetto (CERTEZZA MEDIA)
+- `SwitchPreservingHips` corregge delta hips su mesh; Sit/Lie/StandUp fanno correzioni capsula/anchor/transition.
+- Questo può rendere "posizionata" una clip ma non corregge rotazioni articolari errate (ginocchia, gomiti, spina dorsale).
+
+### C7 — Errori di import/asset settings per-clip (CERTEZZA BASSA-MEDIA, NON VERIFICABILE)
+- Import FBX può variare per: convert scene, force front X, import uniform scale, root motion enable, add curve, resample, skeleton target, translation retargeting per bone.
+- Gli script import_test presenti sono falliti (JSON). Non c'è evidenza di import settings standard salvati.
+- `SitIdle_Mixamo` è import Mixamo diretto: può avere buon mapping osseo ma root/scale/pose diversi dalle clip Motifect retargettate.
+
+### C8 — Differenze specifiche non uniformi tra clip (CERTEZZA ALTA come categoria)
+- Non tutte le animazioni condividono la stessa causa: seduta già mitigata con clip Mixamo; porte ok con clip/range scelta; jump/turn/locomozione sono Mixamo diretti; interazioni varie sono Motifect retargettate.
+- Quindi il fix deve essere per-classi (locomozione Mixamo, interazioni prop-based, pose sedute/letto), non un singolo toggle.
+
+---
+
+## 6) Errori già corretti ma ancora presenti/indicativi in alcuni asset o nel workflow
+
+- FATTO VERIFICATO (git 100f8a2d): fix RTG_Remy `translation_mode=GLOBALLY_SCALED` per chain gambe/braccia/spine; rigenerate 31 clip.
+  - Rischio residuo: esistono asset retargettati in `Retargeted/` anche fuori dalla lista script 31; non è dimostrabile che *tutti* gli asset usati siano stati rigenerati con la stessa RTG post-fix.
+- FATTO VERIFICATO (git fd41d807/1998c17a): SitDownChair retarget deformata sostituita da pose Mixamo/slouched.
+  - Residuo: `SitDownChair` retargettata resta in `Retargeted/Sitting/SitDownChair.uasset`; `SitIdleUpright` è noto come problematico dal commento ma resta usato per Computer idle.
+- FATTO VERIFICATO: `OpenDoorInwards/Outwards` esistono ma il codice evita usarle per root motion; restano asset potenzialmente confondenti.
+- FATTO VERIFICATO: script import test falliti (`import_test2.json` eccezione), script retarget con path `/mnt/huntix` hardcoded.
+- FATTO VERIFICATO: duplicati locomozione (`*_mixamo_com` e `*_Take_001`) — possibile confusione import.
+
+## 7) Analisi runtime (sistemi coinvolti)
+
+### 7.1 HuntixCharacter.cpp (FATTO VERIFICATO)
+- Gestisce stato locomozione/interazione (lock, seated, sleeping, traversal).
+- Seleziona asset locomozione hardcoded; forza IgnoreRootMotion.
+- `UpdateThirdPersonAnim()`:
+  - se BlendSpace2D attivo: in air -> Jump single node; altrimenti BlendSpace2D con position = (LocalRight,LocalFwd), playrate scalato.
+  - se BlendSpace1D: axis speed 2D.
+  - se AnimBP: imposta variabili Speed/IsMoving/IsFalling via reflection.
+- Turn-in-place: attivo solo quando quasi fermo e yaw rate alto; clip turn Mixamo in single node non-loop.
+- Durante interaction lock/seated/sleeping/traversal: blocca locomozione.
+- Sit/Lie/StandUp muovono capsula con transizioni manuali; riducono capsula seduta; riallineano hips->surface al termine seduta.
+- `NotifyAnimationEvent` invia JSON ad Android (telemetria utile per debug).
+
+### 7.2 HuntixInteractionAnimComponent.cpp (FATTO VERIFICATO)
+- Riproduzione full-body single node, con range/loop/reverse/hold.
+- Nessun root motion mode esplicito.
+- `SwitchPreservingHips` corregge solo offset locale mesh.
+- Cache asset con `TWeakObjectPtr` statica (non invalida su ricarica asset in editor; minore in PIE ma da sapere).
+
+### 7.3 HuntixLocomotionAssetBuilder.cpp (FATTO VERIFICATO)
+- Editor-only. Costruisce BlendSpace1D/2D e in-place/loop bake.
+- `BakeInPlaceAndCloseLoop`: rimuove traslazione hips rispetto al frame 0 per tutti i frame (mantiene animazione in-place) e fa blend coda->inizio. Buono per loop locomozione.
+- Non è chiaro dal runtime se i blendspace attuali in Content siano stati generati da questa versione esatta (NON VERIFICABILE senza metadata/rigenerazione controllata).
+- Contiene anche retarget manuale Cosindra->Remy con mapping ossa esplicito e allineamento yaw -90 e scala per altezza pelvis/hips. Pipeline diversa dalla IKRetargeter Motifect.
+
+### 7.4 Rischi runtime specifici (IPOTESI)
+- Conflitto tra `SetActorLocation` (teleport/sweep) durante transizioni sit/stand e clip che muovono il root: possibile scatto se root motion fosse attivo.
+- Quando `PlayInteractionSpec` fallisce, si sblocca interaction (ok). Ma in alcuni rami seduta (vedi SitOnInternal fallback) si ancora la capsula e si continua in stato seated senza clip attiva: stato coerente ma "statico".
+- `PlayRange` su clip con EndTime < 0 usa `ClipLength - 0.001f`; per clip molto corte può essere borderline ma gestito.
+
+## 8) Valutazione pipeline futura (richiesta fondamentale)
+
+### Opzione A — Continuare con FBX Without Skin + retarget automatico su Remy
+- Pro: asset leggeri, workflow classico Mixamo; nessun mesh duplicato.
+- Contro: massima sensibilità a retarget root/translation/pose reference; errori emergono tardi (runtime). Già visto con gambe ribaltate (100f8a2d) e sedute deformate.
+- Automazione: media (scriptabile) ma fragile senza validazione.
+- Verdict: **sconsigliata come unica pipeline**.
+
+### Opzione B — Usare FBX With Skin come riferimento per verifica e poi trasferire su Remy
+- Pro: permette confronto visivo "ground truth" della clip originale; utile per QA e debug retarget.
+- Contro: più asset/peso; non risolve da sola il retarget se il target rig/RTG è errato.
+- Automazione: buona per test (import source+target preview, confronto pose/curve).
+- Verdict: **ottima come strumento di validazione**, non come pipeline finale da sola.
+
+### Opzione C — Usare direttamente Remy su Mixamo (download animazioni per personaggio Remy/Mixamo rig)
+- Pro: minimizza retarget cross-rig; Remy è già naming Mixamo (FATTO: mixamorig bones). Le clip `*_mixamo_com` locomozione funzionano.
+- Contro: funziona bene solo per animazioni Mixamo compatibili con quello stesso scheletro; pacchetti non-Mixamo (Motifect, Cosindra, marketplace) richiedono comunque retarget. "Remy su Mixamo" dipende dalla disponibilità del personaggio/rig in Mixamo.
+- Automazione: alta per catalogo Mixamo.
+- Verdict: **scelta preferita per nuove clip Mixamo** (stesso ecosistema rig), con import diretto sullo scheletro Remy.
+
+### Opzione D — Pipeline automatizzata import/retarget/verifica/generazione
+- Pro: unica strada scalabile per centinaia di clip e pacchetti misti.
+- Contro: richiede investimento iniziale (manifest, naming, build script, test). Deve includere QA automatica.
+- Automazione: massima.
+- Verdict: **necessaria**. Deve combinare C (quando Mixamo-compatibile) + B (reference validation) + retarget controllato per pack esterni.
+
+### Opzione E — Alternativa più affidabile (RACCOMANDATA)
+**Pipeline ibrida "Same-Rig First" + manifest + validazione automatica**:
+1. **Classificare sorgente per rig**: Mixamo-same-rig / Mixamo-altro / Motifect / altro.
+2. **Mixamo same-rig (preferita)**: import animazione *Without Skin* sullo skeleton Remy esistente (`Remy_Skeleton`) con impostazioni fisse; no IK retarget cross-rig. Usare With Skin solo come reference preview temporanea.
+3. **Pack esterni (Motifect/Cosindra ecc.)**: import source su skeleton sorgente, retarget via IK Retargeter verso IKRig_Remy con RTG versionato; poi bake/normalize.
+4. **Normalizzazione obbligatoria**: root motion policy per classe clip (in-place locomotion upper-body vs moving traversal), frame rate, additive/layer flag, range metadata.
+5. **Manifest JSON/YAML** per clip (source, target path, classe, in_place, root_motion, loop, range, retarget_profile, skeleton_source, checksum).
+6. **Test automatici** post-import (vedi sezione 9).
+7. **Solo dopo QA** la clip entra nel catalogo runtime.
+
+## 9) Controlli e test (proposta)
+
+### 9.1 Automatizzabili (Editor Python / commandlet / asset scan)
+- **Esistenza e naming**: ogni path usato da `HuntixAnimCatalog` esiste in Content; nessun path morto.
+- **Scheletro target**: tutte le clip runtime puntano allo skeleton Remy (`Remy_Skeleton`) o compatibile previsto.
+- **Root motion policy**: flag root motion/enable root motion coerente con classe (locomozione in-place = on/off secondo policy; interazioni in-place = disabilitato o baked). (NON VERIFICABILE ora: richiede Editor API/asset props).
+- **Track root/pelvis**: presenza track `Hips`/root; per clip in-place, delta traslazione hips X/Y entro soglia; Z entro soglia per non-jump.
+- **Scala/rotazione anomala**: campionare bone transforms (hips, feet, hands) su frame chiave; rilevare NaN, scale != ~1, rotazioni estreme, inversioni ginocchio (angolo ginocchio/piede).
+- **Lunghezza/range**: Start/End del catalogo dentro durata clip; End > Start; loop clips hanno primo/ultimo frame compatibili.
+- **Foot skating semplice**: per locomozione, velocità media hips vs playrate attesa (usa `BakeInPlaceAndCloseLoop` logic come reference).
+- **Confronto source-vs-retarget**: per stesse clip, distanza pose (pelvis height, foot contact frames, hand reach) tra source reference e retargeted.
+- **Build/Load test**: `LoadObject<UAnimSequence>` per tutti i path catalogo; report asset mancanti.
+
+### 9.2 Richiedono verifica visiva (viewport/PIE)
+- Naturalezza contatto mani/oggetti (porta, tastiera, tazza, telefono).
+- Penetrazione pavimento/seduta/letto.
+- Qualità loop e transizioni (idle->walk, sit->sit idle, stand up).
+- "Gambe invertite", gomiti storti, spalle esplose, torsioni spine.
+- Allineamento prop-specifico (altezza sedia/tavolo/letto).
+
+### 9.3 Test minimi da aggiungere al workflow
+1. Commandlet Python: `validate_anim_catalog.py` (load asset, skeleton, durata, range, root track, root motion flag).
+2. Commandlet Python: `sample_pose_metrics.py` (campiona frame 0/mid/end; esporta CSV con hips/feet/hands).
+3. Golden-list visuale: 1 scena test con Remy + prop per categoria (porta, sedia, letto, tavolo, pickup, telefono, PC).
+4. Regressione locomozione: walk/run/idle/jump/turn + BlendSpace2D diagonali.
+
+## 10) Soluzione tecnica consigliata
+
+### Raccomandazione principale
+Adottare **Opzione E (Same-Rig First + manifest + validazione)**.
+
+### Regole operative
+- **Nuove animazioni Mixamo per Remy**: scaricare in formato FBX compatibile Mixamo, importare **Without Skin** sullo `Remy_Skeleton` esistente; nessun retarget cross-pack. Conservare With Skin solo come reference QA.
+- **Animazioni non Mixamo (Motifect/marketplace/custom)**: passare da IKRig/IKRetargeter versionato, con preset RTG/IKRig salvati e verificati; mai usare clip retargettata senza report QA.
+- **Runtime**: per interazioni in-place impostare esplicitamente `IgnoreRootMotion` sul SingleNode (coerenza con locomozione) salvo clip progettate per root motion con supporto movement.
+- **Catalogo**: separare metadati da codice hardcoded (manifest data asset/table). Mantenere in C++ solo fallback/ID.
+- **Sedute/letto**: usare classi dedicate (pose statiche/loop + align surface) invece di riusare clip deformate.
+- **Un solo asset per azione**: eliminare ambiguità (OpenDoor vs OpenDoorInwards/Outwards, SitIdle variants non governate).
+
+### Quick wins tecnici (da implementare dopo approvazione, NON fatti qui)
+- Impostare root motion mode esplicito in `UHuntixInteractionAnimComponent::PlayRange()` (probabile IgnoreRootMotion per tutte le interazioni in-place).
+- Aggiungere log diagnostico quando una clip catalogo manca o ha skeleton diverso.
+- Ripristinare `BaseMeshRelativeTransform` prima di accumulare offset in `SwitchPreservingHips` (o rendere idempotente).
+- Generare manifest delle clip effettivamente usate.
+
+## 11) Piano di intervento proposto (fase per fase)
+
+### Fase 0 — Baseline (nessun cambiamento funzionale)
+- Inventario completo: catalogo -> asset -> source FBX -> skeleton -> pipeline usata.
+- Esportare report automatico (asset mancanti, duplicati, path non referenziati).
+- Catturare reference video/screenshot per clip "ok" e "ko".
+
+### Fase 1 — Stabilizzare scheletro e retarget
+- Ispezionare in Editor: `IKRig_Remy`, `RTG_Remy`, `IKRig_Motifect` (chain, root, retarget poses, translation mode per tutte le chain).
+- Verificare Remy_Skeleton (retargeting bone settings, root bone).
+- Congelare preset RTG_Remy versionato (nome/versione nel manifest).
+
+### Fase 2 — Normalizzare policy runtime
+- Definire per classe: root motion on/off, in-place, loop, hold, upper-body/full-body.
+- Uniformare `InteractionAnimComponent` e locomozione sulla stessa policy.
+- Separare clip "moving traversal" da "interaction in-place".
+
+### Fase 3 — Reimport/retarget controllato
+- Mixamo: reimport diretto su `Remy_Skeleton` per clip compatibili (without skin).
+- Motifect: reimport source + retarget batch da script unico con manifest completo (non lista parziale hardcoded).
+- Bake in-place dove richiesto.
+
+### Fase 4 — Validazione automatica
+- Eseguire validator (load, skeleton, tracks, hips delta, range, root motion flag).
+- QA visiva solo sulle clip che passano validazione automatica.
+
+### Fase 5 — Integrazione catalogo
+- Aggiornare catalogo/manifest.
+- Rimuovere o archiviare clip ambigue/deprecate (dopo conferma).
+- Test su device Android (perf + comportamento).
+
+## 12) Test necessari per dichiarare risolto il problema
+
+- Tutti i path di `HuntixAnimCatalog` caricano asset validi sullo `Remy_Skeleton` previsto. (AUTO)
+- Nessuna clip in-place usata da interazione applica drift root indesiderato (soglia definita). (AUTO+VISIVO)
+- Jump/land: nessuna deformazione arti/pelvis; transizione idle-jump-idle senza scatto. (VISIVO)
+- Sit/stand/lie/getup: allineamento seduta/letto corretto, nessuna gamba invertita, nessun braccio "a V" non intenzionale. (VISIVO)
+- Door open/close: nessuna regressione. (VISIVO)
+- Pickup floor/table, wash, eat/drink, phone, PC, emote: nessuna deformazione evidente. (VISIVO)
+- Climb/push/carry: policy dichiarata (in-place o moving) rispettata; nessun desync capsula/mesh. (VISIVO+LOG)
+- BlendSpace2D: diagonali/strafe/backward senza foot slide anomalo. (VISIVO)
+- Device Android: nessun peggioramento frame time rispetto a baseline locomozione. (TEST DEVICE)
+- Pipeline: import+retarget di 10 nuove clip Mixamo senza intervento manuale per-clip. (PROCESSO)
+
+## 13) Limiti dell'audit / cosa resta da verificare
+
+- NON VERIFICABILE CON GLI STRUMENTI DISPONIBILI: impostazioni interne `.uasset` (RTG_Remy chain complete, root bone/retarget root, pose reference, per-chain translation/rotation mode, blend defaults; IKRig_Remy goals/solvers; root motion flag per AnimSequence; BlendSpace sample points/weights; AnimBP graph).
+- NON VERIFICABILE CON GLI STRUMENTI DISPONIBILI: riproduzione visiva reale e deformazioni on-screen.
+- TEST ANCORA NECESSARIO: aprire progetto in Unreal Editor e ispezionare RTG/IKRig/AnimSequence/BlendSpace; eseguire validator Python in Editor; fare PIE su casi sit/jump/door/getup/pickup.
+- FATTO VERIFICATO: analisi basata su codice, struttura asset, git history, stringhe uasset, script e JSON presenti.
+

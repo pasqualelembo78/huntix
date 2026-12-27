@@ -1,0 +1,1 @@
+Applica con: git am /percorso/estratto/patch/0001-fix-avatar-loader.patch
