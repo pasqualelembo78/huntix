@@ -543,6 +543,8 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 	if (!bFrozen)
 	{
 		UpdateVerticalMovement(DeltaSeconds);
+		// Superamento automatico e senza input dedicato di ostacoli bassi (<= 50 cm).
+		TryAutoStepUp(DeltaSeconds);
 		// Dopo la frenata manuale: se il pawn e' incastrato contro un collider,
 		// impediamo che MOVE_Flying continui a tenere Velocity.XY a 190 (che
 		// verrebbe rilasciata tutta insieme allo scatto di ripartenza).
@@ -1265,6 +1267,114 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 				bPhysicalFloor ? *FloorHit : TEXT("none"), Lat, Lng));
 		}
 	}
+}
+
+
+bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
+{
+	if (DeltaSeconds <= 0.f || bTraversalActive || bInteractionLocked
+		|| bSeated || bSleeping || bWardrobePreviewMode || !bGrounded
+		|| !bMoveInputActive)
+	{
+		return false;
+	}
+
+	UWorld* World = GetWorld();
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	UCapsuleComponent* Capsule = GetCapsuleComponent();
+	if (!World || !Move || !Capsule) return false;
+
+	const double Now = World->GetTimeSeconds();
+	if (Now - LastAutoStepTime < 0.22) return false;
+
+	const float ForwardInput = LastMoveForward;
+	const float RightInput = LastMoveRight;
+	const FRotator Yaw(0.f, MoveInputYaw, 0.f);
+	FVector Direction = FRotationMatrix(Yaw).GetUnitAxis(EAxis::X) * ForwardInput
+		+ FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y) * RightInput;
+	Direction = Direction.GetSafeNormal2D();
+	if (Direction.IsNearlyZero()) return false;
+
+	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+	const float Radius = Capsule->GetScaledCapsuleRadius();
+	const float MaxAutoStepHeight = 50.f;
+	const FVector StartLocation = GetActorLocation();
+	const float FeetZ = StartLocation.Z - HalfHeight;
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Direction).GetSafeNormal2D();
+
+	FCollisionQueryParams Params(FName(TEXT("HuntixAutoStep")), false, this);
+	Params.bFindInitialOverlaps = false;
+	const FCollisionShape CapsuleShape = FCollisionShape::MakeCapsule(Radius, HalfHeight);
+
+	// Prima verifica che la capsula incontri davvero un ostacolo davanti:
+	// non attivare il passo automatico su terreno piano o per semplici pendenze.
+	FHitResult ObstacleHit;
+	const FVector ProbeEnd = StartLocation + Direction * (Radius + 22.f);
+	if (!World->SweepSingleByChannel(ObstacleHit, StartLocation, ProbeEnd,
+		FQuat::Identity, ECC_Pawn, CapsuleShape, Params) || !ObstacleHit.bBlockingHit)
+	{
+		return false;
+	}
+
+	// Cerca il piano superiore appena oltre il bordo della capsula, con tre
+	// campioni laterali per non dipendere da un singolo punto di collisione.
+	float BestTopZ = -TNumericLimits<float>::Max();
+	for (int32 Side = -1; Side <= 1; ++Side)
+	{
+		const FVector Sample = StartLocation + Direction * (Radius + 22.f)
+			+ Right * (static_cast<float>(Side) * Radius * 0.45f);
+		const FVector TraceStart = Sample + FVector(0.f, 0.f, -HalfHeight + MaxAutoStepHeight + 8.f);
+		const FVector TraceEnd = Sample + FVector(0.f, 0.f, -HalfHeight - 3.f);
+		FHitResult TopHit;
+		if (World->LineTraceSingleByChannel(TopHit, TraceStart, TraceEnd, ECC_WorldStatic, Params)
+			&& TopHit.ImpactNormal.Z >= 0.65f)
+		{
+			const float Height = TopHit.ImpactPoint.Z - FeetZ;
+			if (Height >= 2.f && Height <= MaxAutoStepHeight)
+			{
+				BestTopZ = FMath::Max(BestTopZ, TopHit.ImpactPoint.Z);
+			}
+		}
+	}
+	if (BestTopZ <= -TNumericLimits<float>::Max() * 0.5f) return false;
+
+	const float TargetCenterZ = BestTopZ + HalfHeight + GroundClearance + 2.f;
+	const float Rise = TargetCenterZ - StartLocation.Z;
+	if (Rise < 2.f || Rise > MaxAutoStepHeight + 3.f) return false;
+
+	// Salita verticale prima dell'avanzamento: controlla soffitti e sporgenze.
+	FHitResult LiftHit;
+	const FVector LiftedLocation(StartLocation.X, StartLocation.Y, TargetCenterZ);
+	SetActorLocation(LiftedLocation, true, &LiftHit, ETeleportType::None);
+	if (GetActorLocation().Z < TargetCenterZ - 2.f)
+	{
+		SetActorLocation(StartLocation, false, nullptr, ETeleportType::None);
+		return false;
+	}
+
+	// Avanza solo dopo aver liberato il bordo. Lo sweep della capsula impedisce
+	// di attraversare pareti o altri collider sul lato opposto dell'ostacolo.
+	const FVector TargetLocation = LiftedLocation + Direction * (Radius + 22.f);
+	FHitResult ForwardHit;
+	SetActorLocation(TargetLocation, true, &ForwardHit, ETeleportType::None);
+	if (FVector::Dist2D(GetActorLocation(), TargetLocation) > 3.f)
+	{
+		SetActorLocation(StartLocation, false, nullptr, ETeleportType::None);
+		return false;
+	}
+
+	Move->Velocity.Z = 0.f;
+	VerticalVelocity = 0.f;
+	bGrounded = true;
+	bPrevGrounded = true;
+	BlockedFrameCount = 0;
+	bMoveBlocked = false;
+	LastAutoStepTime = Now;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[AutoStep] success height=%.1fcm rise=%.1f direction=%.2f,%.2f pos=%.0f,%.0f,%.0f"),
+		BestTopZ - FeetZ, Rise, Direction.X, Direction.Y,
+		GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
+	return true;
 }
 
 void AHuntixCharacter::UpdateBlockedMovement(float DeltaSeconds)
