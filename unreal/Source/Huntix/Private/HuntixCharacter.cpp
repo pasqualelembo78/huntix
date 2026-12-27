@@ -72,14 +72,6 @@ namespace
 		TEXT("huntix.InvertLookY"), 0,
 		TEXT("Huntix: inverte l'asse verticale del joystick destro (0 = naturale, 1 = invertito)."));
 
-	/**
-	 * Zona di interazione delle due levette virtuali. Replica la geometria
-	 * di ConfigureDualJoysticks (HuntixPlayerController.cpp): le due
-	 * levette hanno centro x=0.16 (sinistra, movimento) e x=0.84 (destra,
-	 * camera), entrambe a y=CenterY, con half-extent di InterSize =
-	 * StickSize * 1.45 / 2. Serve per non confondere un tocco nelle zone
-	 * delle levette con tap/interazione sugli oggetti.
-	 */
 	// Stima il tempo positivo per raggiungere una quota con gravita' costante.
 	static float EstimateBallisticTimeToHeight(float CurrentZ, float TargetZ,
 		float VelocityZ, float GravityAccel)
@@ -91,6 +83,14 @@ namespace
 		return FMath::Max(0.03f, (VelocityZ + FMath::Sqrt(Discriminant)) / G);
 	}
 
+	/**
+	 * Zona di interazione delle due levette virtuali. Replica la geometria
+	 * di ConfigureDualJoysticks (HuntixPlayerController.cpp): le due
+	 * levette hanno centro x=0.16 (sinistra, movimento) e x=0.84 (destra,
+	 * camera), entrambe a y=CenterY, con half-extent di InterSize =
+	 * StickSize * 1.45 / 2. Serve per non confondere un tocco nelle zone
+	 * delle levette con tap/interazione sugli oggetti.
+	 */
 	bool IsVirtualJoystickZone(const FVector2D& ScreenPos, const FVector2D& ViewportSize)
 	{
 		if (ViewportSize.X <= 100.f || ViewportSize.Y <= 100.f) return false;
