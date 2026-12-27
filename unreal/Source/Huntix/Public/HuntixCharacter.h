@@ -433,6 +433,7 @@ private:
 	double LastBlockedLogS = -100.0;
 
 	bool bTraversalActive = false;
+	int32 TraversalBlockedFrames = 0;
 	float TraversalElapsed = 0.f;
 	float TraversalDuration = 0.f;
 	float TraversalArcHeight = 0.f;
