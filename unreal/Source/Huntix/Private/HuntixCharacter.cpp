@@ -80,6 +80,17 @@ namespace
 	 * StickSize * 1.45 / 2. Serve per non confondere un tocco nelle zone
 	 * delle levette con tap/interazione sugli oggetti.
 	 */
+	// Stima il tempo positivo per raggiungere una quota con gravita' costante.
+	static float EstimateBallisticTimeToHeight(float CurrentZ, float TargetZ,
+		float VelocityZ, float GravityAccel)
+	{
+		const float G = FMath::Max(1.f, GravityAccel);
+		const float HeightAboveTarget = CurrentZ - TargetZ;
+		const float Discriminant = VelocityZ * VelocityZ + 2.f * G * HeightAboveTarget;
+		if (Discriminant <= 0.f) return 0.03f;
+		return FMath::Max(0.03f, (VelocityZ + FMath::Sqrt(Discriminant)) / G);
+	}
+
 	bool IsVirtualJoystickZone(const FVector2D& ScreenPos, const FVector2D& ViewportSize)
 	{
 		if (ViewportSize.X <= 100.f || ViewportSize.Y <= 100.f) return false;
@@ -808,6 +819,12 @@ void AHuntixCharacter::Jump()
 	bGrounded = false;
 	bPrevGrounded = false;
 	VerticalVelocity = Move->JumpZVelocity > 0.f ? Move->JumpZVelocity : 460.f;
+	bJumpAnimationActive = true;
+	JumpAnimationElapsed = 0.f;
+	JumpAnimationStartZ = GetActorLocation().Z;
+	JumpAnimationRemaining = EstimateBallisticTimeToHeight(
+		JumpAnimationStartZ, JumpAnimationStartZ, VerticalVelocity,
+		FMath::Abs(Move->GetGravityZ()));
 	Move->Velocity.Z = VerticalVelocity;
 	const FVector P = GetActorLocation();
 	FHuntixAndroidBridge::Diag(FString::Printf(
@@ -829,6 +846,8 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		bGrounded = true;
 		return;
 	}
+
+	if (bJumpAnimationActive && !bGrounded) JumpAnimationElapsed += DeltaSeconds;
 
 	UWorld* World = GetWorld();
 	UGameInstance* GI = World != nullptr ? World->GetGameInstance() : nullptr;
@@ -907,6 +926,11 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			PrevFloorHit = TEXT("none");
 			const float GravityZ = Move->GetGravityZ();
 			const float GravityAccel = GravityZ < 0.f ? -GravityZ : 980.f;
+			if (bJumpAnimationActive)
+			{
+				JumpAnimationRemaining = EstimateBallisticTimeToHeight(
+					Loc.Z, JumpAnimationStartZ, VerticalVelocity, GravityAccel);
+			}
 			VerticalVelocity = FMath::Max(
 				VerticalVelocity - GravityAccel * DeltaSeconds, -MaxFallSpeed);
 			Move->Velocity.Z = VerticalVelocity;
@@ -1035,6 +1059,15 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		PrevFloorHit = FloorHit;
 	}
 	if (bGrounded) { bPrevGrounded = true; }
+
+	if (bJumpAnimationActive)
+	{
+		const float GravityAccel = FMath::Max(1.f, FMath::Abs(Move->GetGravityZ()));
+		const float TargetZ = bPhysicalFloor
+			? (FloorZ + HalfHeight + GroundClearance) : GroundCenterZ;
+		JumpAnimationRemaining = EstimateBallisticTimeToHeight(
+			Loc.Z, TargetZ, VerticalVelocity, GravityAccel);
+	}
 
 	// Gradini e lievi dislivelli: aggancio. Oltre la soglia il pawn si stacca
 	// (caduta reale) invece di essere teletrasportato di piano.
@@ -2294,6 +2327,14 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	if (bInteractionLocked || bSeated || bSleeping) return;
 	if (bTraversalActive) return;
 
+	if (bGrounded && bJumpAnimationActive)
+	{
+		bJumpAnimationActive = false;
+		JumpAnimationElapsed = 0.f;
+		JumpAnimationRemaining = 0.f;
+		JumpAnimPhase = 255;
+	}
+
 	if (bUsesLocomotionBlendSpace2D || bUsesLocomotionBlendSpace || bUsesLocomotionAnimBP)
 	{
 		const float Speed2D = GetVelocity().Size2D();
@@ -2353,11 +2394,6 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				// la stessa clip sugli stessi frame quando cambiava il segno di Vz,
 				// causando salti di posa e discontinuita' del bacino.
 				const float ClipLength = FMath::Max(0.01f, JumpAnim->GetPlayLength());
-				const float GravityAccel = FMath::Max(1.f, FMath::Abs(Move->GetGravityZ()));
-				const float ExpectedFlight = FMath::Clamp(
-					(2.f * FMath::Max(1.f, Move->JumpZVelocity)) / GravityAccel,
-					0.55f, 1.5f);
-				const float JumpPlayRate = FMath::Clamp(ClipLength / ExpectedFlight, 0.55f, 1.8f);
 
 				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode
 					|| CurrentAsset != JumpAnim || JumpAnimPhase == 255)
@@ -2366,20 +2402,28 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 					MeshComp->PlayAnimation(JumpAnim, false);
 					Single = MeshComp->GetSingleNodeInstance();
 					JumpAnimPhase = 0;
-					MeshComp->SetPlayRate(JumpPlayRate);
+					if (Single && bJumpAnimationActive) Single->SetPlayRate(0.f);
 					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Anim] JUMP continuous length=%.2f expected=%.2f rate=%.2f"),
-						ClipLength, ExpectedFlight, JumpPlayRate));
+						TEXT("[Anim] JUMP duration-sync length=%.2f active=%d"),
+						ClipLength, bJumpAnimationActive ? 1 : 0));
 				}
 
 				if (!Single) Single = MeshComp->GetSingleNodeInstance();
 				if (Single)
 				{
 					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-					// Se il clip finisce prima dell'atterraggio, conserva la posa
-					// finale senza riavviare o saltare indietro nell'animazione.
-					if (!MeshComp->IsPlaying())
+					if (bJumpAnimationActive)
 					{
+						const float TotalFlight = FMath::Max(
+							0.03f, JumpAnimationElapsed + JumpAnimationRemaining);
+						const float Progress = FMath::Clamp(
+							JumpAnimationElapsed / TotalFlight, 0.f, 1.f);
+						Single->SetPlayRate(0.f);
+						Single->SetPosition(ClipLength * Progress, false);
+					}
+					else if (!MeshComp->IsPlaying())
+					{
+						// Fallback per cadute non iniziate dal comando Jump.
 						Single->SetPosition(FMath::Max(0.f, ClipLength - 0.01f), false);
 					}
 				}
@@ -2448,11 +2492,6 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				// la stessa clip sugli stessi frame quando cambiava il segno di Vz,
 				// causando salti di posa e discontinuita' del bacino.
 				const float ClipLength = FMath::Max(0.01f, JumpAnim->GetPlayLength());
-				const float GravityAccel = FMath::Max(1.f, FMath::Abs(Move->GetGravityZ()));
-				const float ExpectedFlight = FMath::Clamp(
-					(2.f * FMath::Max(1.f, Move->JumpZVelocity)) / GravityAccel,
-					0.55f, 1.5f);
-				const float JumpPlayRate = FMath::Clamp(ClipLength / ExpectedFlight, 0.55f, 1.8f);
 
 				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode
 					|| CurrentAsset != JumpAnim || JumpAnimPhase == 255)
@@ -2461,20 +2500,28 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 					MeshComp->PlayAnimation(JumpAnim, false);
 					Single = MeshComp->GetSingleNodeInstance();
 					JumpAnimPhase = 0;
-					MeshComp->SetPlayRate(JumpPlayRate);
+					if (Single && bJumpAnimationActive) Single->SetPlayRate(0.f);
 					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Anim] JUMP continuous length=%.2f expected=%.2f rate=%.2f"),
-						ClipLength, ExpectedFlight, JumpPlayRate));
+						TEXT("[Anim] JUMP duration-sync length=%.2f active=%d"),
+						ClipLength, bJumpAnimationActive ? 1 : 0));
 				}
 
 				if (!Single) Single = MeshComp->GetSingleNodeInstance();
 				if (Single)
 				{
 					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-					// Se il clip finisce prima dell'atterraggio, conserva la posa
-					// finale senza riavviare o saltare indietro nell'animazione.
-					if (!MeshComp->IsPlaying())
+					if (bJumpAnimationActive)
 					{
+						const float TotalFlight = FMath::Max(
+							0.03f, JumpAnimationElapsed + JumpAnimationRemaining);
+						const float Progress = FMath::Clamp(
+							JumpAnimationElapsed / TotalFlight, 0.f, 1.f);
+						Single->SetPlayRate(0.f);
+						Single->SetPosition(ClipLength * Progress, false);
+					}
+					else if (!MeshComp->IsPlaying())
+					{
+						// Fallback per cadute non iniziate dal comando Jump.
 						Single->SetPosition(FMath::Max(0.f, ClipLength - 0.01f), false);
 					}
 				}
