@@ -473,8 +473,9 @@ bool UHuntixLocomotionAssetBuilder::BakeRemyAnimationInPlace(UAnimSequence* Seq,
 }
 
 bool UHuntixLocomotionAssetBuilder::RetargetExternalAnimation(UAnimSequence* Source, USkeletalMesh* SourceMesh,
-	UIKRetargeter* Retargeter, USkeletalMesh* TargetMesh, const FString& DestPath, bool bBakeInPlace)
+	UObject* RetargeterObj, USkeletalMesh* TargetMesh, const FString& DestPath, bool bBakeInPlace)
 {
+	UIKRetargeter* Retargeter = Cast<UIKRetargeter>(RetargeterObj);
 	if (!Source || !SourceMesh || !TargetMesh || !Retargeter || DestPath.IsEmpty())
 	{
 		return false;

@@ -33,7 +33,7 @@ public:
 
 	/** Retargetizza una clip di rig esterno usando esclusivamente UE IK Retargeter (headless-safe). */
 	UFUNCTION(BlueprintCallable, Category = "Huntix|Editor")
-	static bool RetargetExternalAnimation(UAnimSequence* Source, USkeletalMesh* SourceMesh, UIKRetargeter* Retargeter,
+	static bool RetargetExternalAnimation(UAnimSequence* Source, USkeletalMesh* SourceMesh, UObject* Retargeter,
 		USkeletalMesh* TargetMesh, const FString& DestPath, bool bBakeInPlace = true);
 #endif
 };
