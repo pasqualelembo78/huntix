@@ -176,8 +176,8 @@ AHuntixCharacter::AHuntixCharacter()
 		// La mesh Remy e' alta ~378 cm (origini ai piedi): la capsula e' 176 cm.
 		// Senza questa scala il personaggio sembra un gigante (2.1x). 0.46 -> ~174 cm.
 		GetMesh()->SetRelativeScale3D(FVector(0.46f));
-		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -88.f));
 		GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+		SyncMeshToCapsule();
 		GetMesh()->SetOwnerNoSee(true);
 		GetMesh()->SetVisibility(true, true);
 	}
@@ -200,6 +200,20 @@ AHuntixCharacter::AHuntixCharacter()
 	if (LocoBPObj.Succeeded()) LocomotionAnimClass = LocoBPObj.Class;
 	if (LocoBSObj.Succeeded()) LocomotionBlendSpace = LocoBSObj.Object;
 	if (LocoBS2DObj.Succeeded()) LocomotionBlendSpace2D = LocoBS2DObj.Object;
+}
+
+void AHuntixCharacter::SyncMeshToCapsule()
+{
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	const UCapsuleComponent* Capsule = GetCapsuleComponent();
+	if (!MeshComp || !Capsule) return;
+
+	// La mesh Remy ha origine ai piedi. Il suo offset locale deve seguire
+	// la semialtezza reale della capsula: -88 cm in piedi, circa -34 cm
+	// quando la capsula viene ridotta per sedersi.
+	FVector MeshLocation = MeshComp->GetRelativeLocation();
+	MeshLocation.Z = -Capsule->GetUnscaledCapsuleHalfHeight();
+	MeshComp->SetRelativeLocation(MeshLocation);
 }
 
 void AHuntixCharacter::BeginPlay()
@@ -3602,6 +3616,7 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 		const float SeatedHalfHeight = FMath::Max(SavedCapsuleRadius,
 			FMath::Min(40.f, SavedCapsuleHalfHeight));
 		Capsule->SetCapsuleSize(SavedCapsuleRadius, SeatedHalfHeight, true);
+		SyncMeshToCapsule();
 		bSeatCapsuleReduced = true;
 	}
 
@@ -3881,6 +3896,7 @@ void AHuntixCharacter::FinishStandUp()
 		if (UCapsuleComponent* Capsule = GetCapsuleComponent())
 		{
 			Capsule->SetCapsuleSize(SavedCapsuleRadius, SavedCapsuleHalfHeight, true);
+			SyncMeshToCapsule();
 		}
 		bSeatCapsuleReduced = false;
 	}
