@@ -93,14 +93,16 @@
       "source": "/Game/Huntix/Characters/Remy/Animations/Traversal/vault_Src",
       "rig": "Manny/Cosindra",
       "in_place": true,
-      "close_loop": false
+      "close_loop": false,
+      "play_rate": 1.6
     },
     "traversal.jump_forward": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Traversal/Cosindra_jump_forward",
       "source": "/Game/Huntix/Characters/Remy/Animations/Traversal/jump_forward_Src",
       "rig": "Manny/Cosindra",
       "in_place": true,
-      "close_loop": false
+      "close_loop": false,
+      "play_rate": 1.7
     },
     "traversal.long_jump": {
       "asset": "/Game/Huntix/Characters/Remy/Animations/Traversal/Cosindra_long_jump",

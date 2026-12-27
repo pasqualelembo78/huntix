@@ -1,6 +1,7 @@
 #include "HuntixCharacter.h"
 
 #include "HuntixAndroidBridge.h"
+#include "HuntixAnimRegistry.h"
 #include "Animation/AnimInstance.h"
 #include "UObject/UnrealType.h"
 #include "HuntixGeo.h"
@@ -193,6 +194,17 @@ AHuntixCharacter::AHuntixCharacter()
 void AHuntixCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Registro additivo: il codice richiede solo ruoli logici, mai path di asset.
+	// I ConstructorHelpers qui sopra restano come fallback per il cook, ma e' il
+	// JSON a decidere quali clip vengono riprodotte a runtime.
+	UHuntixAnimRegistry::Reload();
+	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("locomotion.idle"))) IdleAnim = Seq;
+	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("locomotion.walk"))) WalkAnim = Seq;
+	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("locomotion.run"))) RunAnim = Seq;
+	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("jump.full"))) JumpAnim = Seq;
+	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("traversal.vault"))) TraversalVaultAnim = Seq;
+	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("traversal.jump_forward"))) TraversalJumpAnim = Seq;
 
 	if (InteractionAnim)
 	{
@@ -1425,13 +1437,11 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	const bool bLowObstacleBlock = !bTallObstacle && bWallAhead && (bMoveBlocked || BlockedFrameCount >= 3);
 	if (!bTallObstacle && !bLowObstacleBlock) return false;
 
-	const FString BaseDir = TEXT("/Game/Huntix/Characters/Remy/Animations/Traversal/");
-	auto LoadClip = [&](const TCHAR* Name, TObjectPtr<UAnimSequence>& Cache) -> UAnimSequence*
+	auto LoadRole = [](FName Role, TObjectPtr<UAnimSequence>& Cache) -> UAnimSequence*
 	{
 		if (!Cache)
 		{
-			const FString Path = FString::Printf(TEXT("%sCosindra_%s.Cosindra_%s"), *BaseDir, Name, Name);
-			Cache = LoadObject<UAnimSequence>(nullptr, *Path);
+			Cache = UHuntixAnimRegistry::GetRoleSequence(Role);
 		}
 		return Cache.Get();
 	};
@@ -1444,20 +1454,20 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	if (bTallObstacle && Height > 125.f)
 	{
 		Kind = TEXT("jump");
-		TraversalAnim = LoadClip(TEXT("jump_forward"), TraversalJumpAnim);
+		TraversalAnim = LoadRole(TEXT("traversal.jump_forward"), TraversalJumpAnim);
 		ForwardDist = Radius + 120.f;
 		ArcHeight = FMath::Clamp(Height + 35.f, 100.f, 190.f);
 		Duration = 1.1f;
-		PlayRate = 1.7f;
+		PlayRate = UHuntixAnimRegistry::GetRolePlayRate(TEXT("traversal.jump_forward"));
 	}
 	else
 	{
 		Kind = TEXT("vault");
-		TraversalAnim = LoadClip(TEXT("vault"), TraversalVaultAnim);
+		TraversalAnim = LoadRole(TEXT("traversal.vault"), TraversalVaultAnim);
 		ForwardDist = Radius + (bTallObstacle ? 95.f : 85.f);
 		ArcHeight = bTallObstacle ? FMath::Clamp(Height + 45.f, 80.f, 150.f) : 70.f;
 		Duration = bTallObstacle ? 1.05f : 0.95f;
-		PlayRate = 1.6f;
+		PlayRate = UHuntixAnimRegistry::GetRolePlayRate(TEXT("traversal.vault"));
 	}
 	if (!TraversalAnim) return false;
 
@@ -2303,7 +2313,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 					FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE jump"));
 				}
 				if (Single) { Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion); }
-				MeshComp->SetPlayRate(1.f);
+				MeshComp->SetPlayRate(UHuntixAnimRegistry::GetRolePlayRate(TEXT("jump.full")));
 				CurrentAnimState = 3;
 				return;
 			}
@@ -2372,7 +2382,7 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 					FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE jump"));
 				}
 				if (Single) { Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion); }
-				MeshComp->SetPlayRate(1.f);
+				MeshComp->SetPlayRate(UHuntixAnimRegistry::GetRolePlayRate(TEXT("jump.full")));
 				CurrentAnimState = 3;
 				return;
 			}
