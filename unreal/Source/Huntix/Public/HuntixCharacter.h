@@ -293,7 +293,7 @@ protected:
 	 * degli edifici OSM dentro la villa) e sembrava "in aria".
 	 */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
-	float MaxStepUp = 50.0f;
+	float MaxStepUp = 45.0f;
 
 	/** Velocita' massima di caduta in cm/s (solo per il clamp verticale manuale). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
