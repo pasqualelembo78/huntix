@@ -293,7 +293,7 @@ protected:
 	 * degli edifici OSM dentro la villa) e sembrava "in aria".
 	 */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
-	float MaxStepUp = 45.0f;
+	float MaxStepUp = 50.0f;
 
 	/** Velocita' massima di caduta in cm/s (solo per il clamp verticale manuale). */
 	UPROPERTY(EditAnywhere, Category = "Huntix|Pedone")
@@ -301,6 +301,7 @@ protected:
 
 	void UpdateThirdPersonAnim();
 	bool UpdateTraversal(float DeltaSeconds);
+	bool TryAutoStepUp(float DeltaSeconds);
 	bool TryStartTraversal(float DeltaSeconds);
 
 	UFUNCTION()
@@ -444,6 +445,7 @@ private:
 	bool bTraversalActive = false;
 	int32 TraversalBlockedFrames = 0;
 	float TraversalElapsed = 0.f;
+	double LastAutoStepTime = -100.0;
 	float TraversalDuration = 0.f;
 	float TraversalArcHeight = 0.f;
 	FVector TraversalStart = FVector::ZeroVector;
