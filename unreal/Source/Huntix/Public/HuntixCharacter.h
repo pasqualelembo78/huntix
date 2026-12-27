@@ -393,6 +393,7 @@ private:
 	uint8 JumpAnimPhase = 255;
 	// Sincronizzazione della clip Jump con la traiettoria fisica reale.
 	bool bJumpAnimationActive = false;
+	bool bLandingAnimationPending = false;
 	float JumpAnimationElapsed = 0.f;
 	float JumpAnimationRemaining = 0.f;
 	float JumpAnimationStartZ = 0.f;
