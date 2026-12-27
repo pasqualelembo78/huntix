@@ -2599,10 +2599,41 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 		return;
 	}
 
+	// Anche il percorso di animazione fallback (senza BlendSpace/AnimBP) deve
+	// seguire la durata reale del salto, non riprodurre la clip a velocita' fissa.
+	const bool bAirborne = !bGrounded;
+	if (bAirborne && JumpAnim && bJumpAnimationActive)
+	{
+		UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance();
+		UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
+		const float ClipLength = FMath::Max(0.01f, JumpAnim->GetPlayLength());
+		if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode
+			|| CurrentAsset != JumpAnim || CurrentAnimState != 3)
+		{
+			MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			MeshComp->PlayAnimation(JumpAnim, false);
+			Single = MeshComp->GetSingleNodeInstance();
+			FHuntixAndroidBridge::Diag(TEXT("[Anim] JUMP duration-sync fallback"));
+		}
+		if (!Single) Single = MeshComp->GetSingleNodeInstance();
+		if (Single)
+		{
+			const float TotalFlight = FMath::Max(
+				0.03f, JumpAnimationElapsed + JumpAnimationRemaining);
+			const float Progress = FMath::Clamp(
+				JumpAnimationElapsed / TotalFlight, 0.f, 1.f);
+			Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+			Single->SetPlayRate(0.f);
+			Single->SetPosition(ClipLength * Progress, false);
+		}
+		CurrentAnimState = 3;
+		return;
+	}
+
 	uint8 Desired = 0;
 	UAnimSequence* DesiredAnim = IdleAnim;
 	// In MOVE_Flying IsFalling() e' sempre false: usiamo il nostro stato verticale.
-	const bool bAirborne = !bGrounded;
+
 	const float Speed2D = GetVelocity().Size2D();
 
 	if (bAirborne && JumpAnim)
