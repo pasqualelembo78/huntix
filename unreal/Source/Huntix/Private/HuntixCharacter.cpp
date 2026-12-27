@@ -1244,6 +1244,10 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		bGrounded = true;
 		if (!bWasGrounded)
 		{
+			// Richiede una sola volta la breve sezione di atterraggio del clip Jump.
+			// La capsula e' gia' stata portata sul pavimento; la mesh completa la posa
+			// di contatto prima di tornare alla locomozione.
+			bLandingAnimationPending = true;
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Ground] TRANSITION grounded=1 reason=landing pawnZ=%.0f floorZ=%.0f phys=%d hit=%s"),
 				Loc.Z, FloorZ, bPhysicalFloor ? 1 : 0, bPhysicalFloor ? *FloorHit : TEXT("none")));
@@ -2347,6 +2351,49 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 		JumpAnimationElapsed = 0.f;
 		JumpAnimationRemaining = 0.f;
 		JumpAnimPhase = 255;
+	}
+
+	// Transizione di atterraggio: usa il frame range dichiarato nel registro
+	// (jump.land), senza inventare un nuovo asset o alterare la traiettoria.
+	if (bLandingAnimationPending)
+	{
+		bLandingAnimationPending = false;
+		int32 StartFrame = INDEX_NONE;
+		int32 EndFrame = INDEX_NONE;
+		const bool bHasLandingRange = JumpAnim
+			&& UHuntixAnimRegistry::GetRoleFrameRange(TEXT("jump.land"), StartFrame, EndFrame);
+		if (bHasLandingRange && EndFrame > StartFrame)
+		{
+			const int32 NumKeys = FMath::Max(2, JumpAnim->GetNumberOfSampledKeys());
+			const double ClipLength = FMath::Max(0.001, JumpAnim->GetPlayLength());
+			const double FrameDuration = ClipLength / static_cast<double>(NumKeys - 1);
+			const float StartTime = static_cast<float>(FMath::Clamp(StartFrame, 0, NumKeys - 1) * FrameDuration);
+			const float EndTime = static_cast<float>(FMath::Clamp(EndFrame, 0, NumKeys - 1) * FrameDuration);
+			if (EndTime > StartTime + 0.01f)
+			{
+				MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+				MeshComp->PlayAnimation(JumpAnim, false);
+				if (UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance())
+				{
+					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+					Single->SetPosition(StartTime, false);
+				}
+				MeshComp->SetPlayRate(1.f);
+				CurrentAnimState = 7;
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Anim] LANDING range=%d-%d time=%.3f-%.3f"),
+					StartFrame, EndFrame, StartTime, EndTime));
+				return;
+			}
+		}
+		FHuntixAndroidBridge::Diag(TEXT("[Anim] LANDING range unavailable; locomotion fallback"));
+	}
+
+	// Mantieni la posa di atterraggio fino al termine della sezione one-shot.
+	if (CurrentAnimState == 7)
+	{
+		if (MeshComp->IsPlaying()) return;
+		CurrentAnimState = 255;
 	}
 
 	if (bUsesLocomotionBlendSpace2D || bUsesLocomotionBlendSpace || bUsesLocomotionAnimBP)
