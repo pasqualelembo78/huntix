@@ -445,10 +445,8 @@ FVector AHuntixWorldBuilder::ToLocal(double Lat, double Lng, float Z) const
 
 bool AHuntixWorldBuilder::InBuildRing(int32 I, int32 J) const
 {
-	const FIntPoint Chunk(I, J);
 	return FMath::Abs(I - CenterI) <= BuildRadiusChunks &&
-		FMath::Abs(J - CenterJ) <= BuildRadiusChunks &&
-		!BuiltChunks.Contains(Chunk);
+		FMath::Abs(J - CenterJ) <= BuildRadiusChunks;
 }
 
 float AHuntixWorldBuilder::BuildingHeight(const FString& Type, int64 Id, int32 Levels, float HeightMeters) const
@@ -949,6 +947,9 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					ElevationAt(P1.Lat, P1.Lng) * 100.f + RoadZ);
 				const FVector Delta = B - A;
 				const float Length = Delta.Size2D();
+				// Overlap minimo fra due istanze consecutive: elimina i micro-gap
+				// visibili ai confini degli asset (mesh 6x6 e DEM irregolare).
+				const float RoadLength = Length + FMath::Clamp(Width * 100.f * 0.08f, 20.f, 80.f);
 				if (Length < 100.f)
 				{
 					++RoadTooShort;
@@ -959,14 +960,17 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const float Yaw = FMath::RadiansToDegrees(
 					FMath::Atan2(Delta.Y, Delta.X));
 				const FRotator SegmentRot(0.f, Yaw, 0.f);
-				FVector RoadScale((Length + 2.f) * 0.01f, Width, RoadThickness);
+				FVector RoadScale(RoadLength * 0.01f, Width, RoadThickness);
 				if (UStaticMesh* RoadMesh = Roads->GetStaticMesh())
 				{
 					const FBoxSphereBounds RB = RoadMesh->GetBounds();
 					const FVector RExt = RB.BoxExtent * 2.f;
-					const float RSX = RExt.X > 1.f ? ((Length + 2.f)) / RExt.X : RoadScale.X;
-					const float RSY = RExt.Y > 1.f ? (Width * 100.f) / RExt.Y : RoadScale.Y;
-					const float RSZ = RExt.Z > 1.f ? (RoadThickness * 100.f) / RExt.Z : RoadScale.Z;
+					const float RSX = RExt.X > 1.f
+						? RoadLength / RExt.X : RoadScale.X;
+					const float RSY = RExt.Y > 1.f
+						? (Width * 100.f) / RExt.Y : RoadScale.Y;
+					const float RSZ = RExt.Z > 1.f
+						? (RoadThickness * 100.f) / RExt.Z : RoadScale.Z;
 					RoadScale = FVector(RSX, RSY, RSZ);
 				}
 				const FTransform Transform(SegmentRot, Mid, RoadScale);
@@ -989,7 +993,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					const float SideOffsetM = Width * 0.5f + 1.25f;
 					const FVector SideAcross(0.f, SideOffsetM * 100.f, 0.f);
 					const FVector SideShift = SegmentRot.RotateVector(SideAcross);
-					const FVector SideScale((Length + 2.f) * 0.01f, 2.5f, 0.16f);
+					const FVector SideScale(RoadLength * 0.01f, 2.5f, 0.16f);
 					Sidewalks->AddInstance(FTransform(SegmentRot,
 						Mid + SideShift + FVector(0.f, 0.f, 3.f), SideScale));
 					Sidewalks->AddInstance(FTransform(SegmentRot,
@@ -1001,7 +1005,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				{
 					RoadLines->AddInstance(FTransform(SegmentRot,
 						Mid + FVector(0.f, 0.f, 11.5f),
-						FVector((Length - 100.f) * 0.01f, 0.18f, 0.03f)));
+						FVector(RoadLength * 0.01f, 0.18f, 0.03f)));
 				}
 
 				if (Length > BestLabelLen)
