@@ -3472,7 +3472,7 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 		if (InteractionAnim)
 		{
 			bSitPoseStarted = InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime,
-				Spec.PlayRate, false, Spec.bHoldAtEnd, false);
+				Spec.PlayRate, false, Spec.bHoldAtEnd, false, Spec.bAllowRootMotion);
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[AnimTrace] action=sit anim=%s len=%.2f range=%.2f-%.2f rate=%.2f hold=%d seated=1 started=%d"),
 				*Seq->GetName(), Seq->GetPlayLength(), Spec.StartTime, Spec.EndTime,
@@ -3569,7 +3569,7 @@ void AHuntixCharacter::LieOnInternal(AActor* Bed)
 		if (InteractionAnim)
 		{
 			InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime, Spec.PlayRate,
-				false, true, false);
+				false, true, false, Spec.bAllowRootMotion);
 		}
 	}
 	else
@@ -3640,7 +3640,7 @@ void AHuntixCharacter::StandUp()
 
 		// Alzata dedicata, riprodotta in avanti dall'inizio alla fine.
 		InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
-			Spec.PlayRate, false, false, false);
+			Spec.PlayRate, false, false, false, Spec.bAllowRootMotion);
 		NotifyAnimationEvent(TEXT("start"));
 		return;
 	}
@@ -3666,7 +3666,7 @@ void AHuntixCharacter::StandUp()
 		SetInteractionLocked(true);
 		CurrentInteractionAction = TEXT("getup");
 		InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
-			Spec.PlayRate, false, false, false);
+			Spec.PlayRate, false, false, false, Spec.bAllowRootMotion);
 		NotifyAnimationEvent(TEXT("start"));
 		return;
 	}
@@ -3821,7 +3821,7 @@ void AHuntixCharacter::HandleInteractionAnimFinished()
 			if (InteractionAnim)
 			{
 				InteractionAnim->SwitchPreservingHips(Seq, Next.StartTime, Next.EndTime,
-					Next.PlayRate, Next.bLoop, Next.bHoldAtEnd, Next.bReverse);
+					Next.PlayRate, Next.bLoop, Next.bHoldAtEnd, Next.bReverse, Next.bAllowRootMotion);
 			}
 			CurrentInteractionAction = Next.bSeatedPose ? TEXT("seated") : TEXT("idle");
 		}
@@ -3912,7 +3912,7 @@ bool AHuntixCharacter::PlayInteractionSpec(const FHuntixAnimSpec& Spec, AActor* 
 	InteractionTarget = Target;
 	CurrentAnimState = 255;
 	const bool bOk = InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime,
-		Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse);
+		Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse, Spec.bAllowRootMotion);
 	if (!bOk)
 	{
 		SetInteractionLocked(false);
@@ -3950,7 +3950,7 @@ void AHuntixCharacter::BeginSeatedAction(AActor* Source, const FString& ActionId
 			{
 				SetInteractionLocked(true);
 				InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
-					Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse);
+					Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse, Spec.bAllowRootMotion);
 				CurrentInteractionAction = ActionId;
 				NotifyAnimationEvent(TEXT("start"));
 			}

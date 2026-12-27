@@ -5,11 +5,13 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "UObject/StrongObjectPtr.h"
+#include "Animation/AnimSingleNodeInstance.h"
 
 namespace
 {
 	FHuntixAnimSpec MakeSpec(const TCHAR* Path, float Start, float End, float Rate,
-		bool bLoop = false, bool bHold = false, bool bReverse = false, bool bSeated = false)
+		bool bLoop = false, bool bHold = false, bool bReverse = false, bool bSeated = false,
+		bool bAllowRootMotion = false)
 	{
 		FHuntixAnimSpec S;
 		S.Path = Path;
@@ -20,6 +22,7 @@ namespace
 		S.bHoldAtEnd = bHold;
 		S.bReverse = bReverse;
 		S.bSeatedPose = bSeated;
+		S.bAllowRootMotion = bAllowRootMotion;
 		return S;
 	}
 
@@ -68,8 +71,8 @@ namespace HuntixAnimCatalog
 			// attraverso la porta (root motion): per un'apertura da fermo usiamo la
 			// clip "OpenDoor" in-place, gia' convertita sullo scheletro di Remy.
 			if (A == TEXT("open"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.4f, 4.7f, 1.2f);
-			if (A == TEXT("open_inward")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.f, 4.7f, 1.2f);
-			if (A == TEXT("open_outward")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.f, 4.7f, 1.2f);
+			if (A == TEXT("open_inward")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.4f, 4.7f, 1.2f);
+			if (A == TEXT("open_outward")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.4f, 4.7f, 1.2f);
 			if (A == TEXT("close")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/OpenDoor"), 0.4f, 4.7f, 1.2f, false, false, true);
 			if (A == TEXT("knock")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Doors/KnockOnDoor"), 0.f, 2.5f, 1.25f);
 			break;
@@ -218,7 +221,7 @@ namespace HuntixAnimCatalog
 		if (EmoteId == TEXT("hug"))        return MakeSpec(TEXT("/Game/Animations/Retargeted/Emotes/HugGreeting"), 0.f, -1.f, 1.0f);
 		if (EmoteId == TEXT("handshake"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Emotes/ShakeHands"), 0.f, -1.f, 1.0f);
 		if (EmoteId == TEXT("present"))    return MakeSpec(TEXT("/Game/Animations/Retargeted/Emotes/PresentToAudience"), 0.f, -1.f, 1.0f);
-		if (EmoteId == TEXT("jacket"))     return MakeSpec(TEXT("/Game/Animations/Retargeted/Household/PutOnJacket"), 0.f, -1.f, 1.0f);
+		if (EmoteId == TEXT("jacket"))     return MakeSpec(TEXT("/Game/Animations/Retargeted/Household/PutOnJacket"), 0.0f, 4.5f, 1.0f);
 		if (EmoteId == TEXT("whiteboard")) return MakeSpec(TEXT("/Game/Animations/Retargeted/Computer/WriteOnWhiteboard"), 0.f, -1.f, 1.0f);
 		if (EmoteId == TEXT("push_cart"))  return MakeSpec(TEXT("/Game/Animations/Retargeted/Objects/PushShoppingCart"), 0.f, -1.f, 1.0f, true);
 		return FHuntixAnimSpec();
@@ -308,7 +311,7 @@ void UHuntixInteractionAnimComponent::ApplyPose(float Position)
 }
 
 bool UHuntixInteractionAnimComponent::PlayRange(UAnimSequence* Sequence, float StartTime,
-	float EndTime, float InPlayRate, bool InLoop, bool InHoldAtEnd, bool InReverse)
+	float EndTime, float InPlayRate, bool InLoop, bool InHoldAtEnd, bool InReverse, bool bAllowRootMotion)
 {
 	if (!Mesh || !Sequence) return false;
 
@@ -331,21 +334,28 @@ bool UHuntixInteractionAnimComponent::PlayRange(UAnimSequence* Sequence, float S
 		RangeEnd = ClipLength - 0.001f;
 	}
 
-	Mesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-	if (bLooping)
+	// Ripristina transform base: una clip avviata "da zero" non deve ereditare
+	// offset hips lasciati da uno switch precedente.
+	if (bHasBaseMeshTransform)
 	{
-		// I loop ritagliati devono ignorare le code statiche delle clip.
-		Mesh->PlayAnimation(Sequence, false);
-		Mesh->SetPlayRate(bReverse ? -PlayRate : PlayRate);
-		Mesh->SetPosition(bReverse ? RangeEnd : RangeStart);
-		Duration = (RangeEnd - RangeStart) / PlayRate;
+		Mesh->SetRelativeTransform(BaseMeshRelativeTransform);
 	}
-	else
+
+	Mesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	// I loop ritagliati devono ignorare le code statiche delle clip.
+	Mesh->PlayAnimation(Sequence, false);
+	Mesh->SetPlayRate(bReverse ? -PlayRate : PlayRate);
+	Mesh->SetPosition(bReverse ? RangeEnd : RangeStart);
+	Duration = (RangeEnd - RangeStart) / PlayRate;
+
+	// Politica root motion esplicita per categoria.
+	// Default interazioni: IgnoreRootMotion (movimento gestito da codice/capsula).
+	// Solo clip esplicitamente marcate AllowRootMotion possono estrarre root motion.
+	if (UAnimSingleNodeInstance* Single = Mesh->GetSingleNodeInstance())
 	{
-		Mesh->PlayAnimation(Sequence, false);
-		Mesh->SetPlayRate(bReverse ? -PlayRate : PlayRate);
-		Mesh->SetPosition(bReverse ? RangeEnd : RangeStart);
-		Duration = (RangeEnd - RangeStart) / PlayRate;
+		Single->SetRootMotionMode(bAllowRootMotion
+			? ERootMotionMode::RootMotionFromEverything
+			: ERootMotionMode::IgnoreRootMotion);
 	}
 
 	bActive = true;
@@ -355,14 +365,24 @@ bool UHuntixInteractionAnimComponent::PlayRange(UAnimSequence* Sequence, float S
 }
 
 bool UHuntixInteractionAnimComponent::SwitchPreservingHips(UAnimSequence* Sequence,
-	float StartTime, float EndTime, float InPlayRate, bool InLoop, bool InHoldAtEnd, bool InReverse)
+	float StartTime, float EndTime, float InPlayRate, bool InLoop, bool InHoldAtEnd, bool InReverse, bool bAllowRootMotion)
 {
 	if (!Mesh || !Sequence) return false;
 
+	// Cattura la posizione mondo delle anche PRIMA del reset: è la posa visiva
+	// corrente da preservare (può includere un offset già applicato).
 	Mesh->RefreshBoneTransforms();
 	const FVector HipsBefore = Mesh->GetBoneLocation(HipsBoneName, EBoneSpaces::WorldSpace);
 
-	if (!PlayRange(Sequence, StartTime, EndTime, InPlayRate, InLoop, InHoldAtEnd, InReverse))
+	// Ripristina il transform base della mesh prima di applicare un nuovo offset.
+	// Questo evita accumulo progressivo di delta su switch consecutivi (idempotenza).
+	if (bHasBaseMeshTransform)
+	{
+		Mesh->SetRelativeTransform(BaseMeshRelativeTransform);
+		Mesh->RefreshBoneTransforms();
+	}
+
+	if (!PlayRange(Sequence, StartTime, EndTime, InPlayRate, InLoop, InHoldAtEnd, InReverse, bAllowRootMotion))
 	{
 		return false;
 	}
@@ -381,7 +401,10 @@ bool UHuntixInteractionAnimComponent::SwitchPreservingHips(UAnimSequence* Sequen
 			// trascinava anche capsula, collisioni e punto d'interazione.
 			const FVector LocalDelta =
 				Owner->GetActorTransform().InverseTransformVectorNoScale(Delta);
-			Mesh->SetRelativeLocation(Mesh->GetRelativeLocation() + LocalDelta);
+			const FVector BaseLoc = bHasBaseMeshTransform
+				? BaseMeshRelativeTransform.GetLocation()
+				: Mesh->GetRelativeLocation();
+			Mesh->SetRelativeLocation(BaseLoc + LocalDelta);
 			Mesh->RefreshBoneTransforms();
 		}
 	}
