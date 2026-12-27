@@ -165,9 +165,21 @@ void ConfigureDualJoysticks(const TSharedPtr<SVirtualJoystick>& Joy,
 		EKeys::Gamepad_RightX, EKeys::Gamepad_RightY, TouchIface);
 	Right.InteractionSize = StickSize * 1.45f;
 
+	// Pulsante azione salto/vault: tondo, compatto, sopra la levetta camera.
+	// SVirtualJoystick genera SpaceBar al tocco; il Character usa lo stesso
+	// binding del PC/controller e decide automaticamente tra salto e traversal.
+	SVirtualJoystick::FControlInfo JumpButton;
+	ConfigureStickControl(JumpButton,
+		FVector2D(0.86f, FMath::Clamp(CenterY - StickSize.Y * 1.35f, 0.12f, 0.72f)),
+		StickSize * 0.62f, EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom, TouchIface);
+	JumpButton.bTreatAsButton = true;
+	JumpButton.ThumbSize = JumpButton.VisualSize * 0.9f;
+	JumpButton.InteractionSize = JumpButton.VisualSize * 1.55f;
+
 	TArray<SVirtualJoystick::FControlInfo> Controls;
 	Controls.Add(Left);
 	Controls.Add(Right);
+	Controls.Add(JumpButton);
 	Joy->SetControls(Controls);
 }
 
