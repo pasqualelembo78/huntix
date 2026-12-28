@@ -1295,14 +1295,13 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[ROAD_DIAG] build_result tiles=%d geos=%d addedNow=%d totalInstances=%d "
 			"short=%d outsideRing=%d mesh=%s extent=(%.1f,%.1f,%.1f) "
-			"registered=%d visible=%d componentVisible=%d material=%s "
+			"registered=%d visible=%d material=%s "
 			"componentLoc=(%.0f,%.0f,%.0f) actorLoc=(%.0f,%.0f,%.0f)"),
 		Tiles->GetLoadedTileCount(), Tiles->GetLoadedGeos().Num(),
 		RoadSegments, Roads->GetInstanceCount(), RoadTooShort, RoadPointsOutsideRing,
 		DiagRoadMesh ? *DiagRoadMesh->GetPathName() : TEXT("NULL"),
 		DiagRoadBounds.BoxExtent.X, DiagRoadBounds.BoxExtent.Y, DiagRoadBounds.BoxExtent.Z,
 		Roads->IsRegistered() ? 1 : 0, Roads->IsVisible() ? 1 : 0,
-		Roads->GetVisibility() ? 1 : 0,
 		DiagRoadMat ? *DiagRoadMat->GetPathName() : TEXT("NULL"),
 		Roads->GetComponentLocation().X, Roads->GetComponentLocation().Y,
 		Roads->GetComponentLocation().Z,
