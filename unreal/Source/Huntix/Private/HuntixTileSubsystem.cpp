@@ -256,7 +256,7 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId,
 					{
 						FTimerHandle RetryHandle;
 						World->GetTimerManager().SetTimer(RetryHandle,
-							[this, Key, BatchId, RetryAttempt]()
+							[this, Key, BatchId, RetryAttempt, bSkipCache]()
 							{
 								if (BatchId == ActiveBatch)
 								{
