@@ -172,6 +172,9 @@ void AHuntixWorldBuilder::BeginPlay()
 {
 	Super::BeginPlay();
 	FHuntixAndroidBridge::Diag(TEXT("[WorldBuilder] BeginPlay"));
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[ROAD_DIAG] WorldBuilder BeginPlay actor=%s location=(%.0f,%.0f,%.0f)"),
+		*GetName(), GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
 	SetupMaterials();
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Strade] begin: mesh=%s materiale=%s collisione=%d"),
@@ -829,6 +832,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[WorldBuilder] RebuildAround start: in=(%d,%d) center=(%d,%d) built=%d terrainDirty=%d geos=%d"),
 		InI, InJ, CenterI, CenterJ, bBuilt ? 1 : 0, bTerrainDirty ? 1 : 0, Tiles->GetLoadedGeos().Num()));
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[ROAD_DIAG] rebuild_enter tiles=%d geos=%d fullRebuildPending=%d radius=%d center=(%d,%d)"),
+		Tiles->GetLoadedTileCount(), Tiles->GetLoadedGeos().Num(),
+		(!bBuilt || bTerrainDirty) ? 1 : 0, BuildRadiusChunks, InI, InJ));
 
 	const bool bWasBuilt = bBuilt;
 	CenterI = InI;
@@ -1281,6 +1288,25 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		RoadTooShort, RoadPointsOutsideRing,
 		Roads->GetStaticMesh() ? TEXT("ok") : TEXT("NULL"),
 		RoadMaterial ? TEXT("ok") : TEXT("NULL")));
+	const UStaticMesh* DiagRoadMesh = Roads->GetStaticMesh();
+	const FBoxSphereBounds DiagRoadBounds = DiagRoadMesh != nullptr
+		? DiagRoadMesh->GetBounds() : FBoxSphereBounds(EForceInit::ForceInit);
+	UMaterialInterface* DiagRoadMat = Roads->GetMaterial(0);
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[ROAD_DIAG] build_result tiles=%d geos=%d addedNow=%d totalInstances=%d "
+			"short=%d outsideRing=%d mesh=%s extent=(%.1f,%.1f,%.1f) "
+			"registered=%d visible=%d componentVisible=%d material=%s "
+			"componentLoc=(%.0f,%.0f,%.0f) actorLoc=(%.0f,%.0f,%.0f)"),
+		Tiles->GetLoadedTileCount(), Tiles->GetLoadedGeos().Num(),
+		RoadSegments, Roads->GetInstanceCount(), RoadTooShort, RoadPointsOutsideRing,
+		DiagRoadMesh ? *DiagRoadMesh->GetPathName() : TEXT("NULL"),
+		DiagRoadBounds.BoxExtent.X, DiagRoadBounds.BoxExtent.Y, DiagRoadBounds.BoxExtent.Z,
+		Roads->IsRegistered() ? 1 : 0, Roads->IsVisible() ? 1 : 0,
+		Roads->GetVisibility() ? 1 : 0,
+		DiagRoadMat ? *DiagRoadMat->GetPathName() : TEXT("NULL"),
+		Roads->GetComponentLocation().X, Roads->GetComponentLocation().Y,
+		Roads->GetComponentLocation().Z,
+		GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z)));
 
 	SeedTraffic(TrafficCandidates);
 
