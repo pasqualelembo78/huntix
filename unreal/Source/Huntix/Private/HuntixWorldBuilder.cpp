@@ -1305,7 +1305,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		DiagRoadMat ? *DiagRoadMat->GetPathName() : TEXT("NULL"),
 		Roads->GetComponentLocation().X, Roads->GetComponentLocation().Y,
 		Roads->GetComponentLocation().Z,
-		GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z)));
+		GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
 
 	SeedTraffic(TrafficCandidates);
 
