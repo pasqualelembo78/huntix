@@ -29,7 +29,10 @@
 
 namespace
 {
-	constexpr float RoadZ = 5.f;
+	// Mantiene l'asfalto nettamente sopra la triangolazione DEM: 5 cm erano insufficienti
+	// nei punti in cui l'interpolazione della strada e quella del terreno divergevano,
+	// causando z-fighting o tratti coperti dal terreno su Android.
+	constexpr float RoadZ = 25.f;
 
 	/**
 	 * SAT (separating axis theorem) fra due rettangoli: A e' assi-allineato
