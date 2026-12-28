@@ -217,11 +217,11 @@ void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 }
 
 void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId,
-	int32 RetryAttempt)
+	int32 RetryAttempt, bool bSkipCache)
 {
 	const FString Path = CacheFilePath(Key);
 	FString Cached;
-	if (FFileHelper::LoadFileToString(Cached, *Path))
+	if (!bSkipCache && FFileHelper::LoadFileToString(Cached, *Path))
 	{
 		FHuntixAndroidBridge::Diag(FString::Printf(
 			TEXT("[Tile] %s: cache HIT (%d byte)"), *Key, Cached.Len()));
@@ -237,7 +237,7 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId,
 	Request->SetVerb(TEXT("GET"));
 	Request->SetTimeout(45.f);
 	Request->OnProcessRequestComplete().BindLambda(
-		[this, Key, BatchId, RetryAttempt](FHttpRequestPtr, FHttpResponsePtr Response, bool bSuccess)
+		[this, Key, BatchId, RetryAttempt, bSkipCache](FHttpRequestPtr, FHttpResponsePtr Response, bool bSuccess)
 		{
 			if (BatchId != ActiveBatch) return;
 
@@ -260,14 +260,14 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId,
 							{
 								if (BatchId == ActiveBatch)
 								{
-									RequestTile(Key, BatchId, RetryAttempt + 1);
+									RequestTile(Key, BatchId, RetryAttempt + 1, bSkipCache);
 								}
 							},
 							DelaySeconds, false);
 						return;
 					}
 					// Se il World non e' disponibile, il batch non deve bloccarsi.
-					RequestTile(Key, BatchId, RetryAttempt + 1);
+					RequestTile(Key, BatchId, RetryAttempt + 1, bSkipCache);
 					return;
 				}
 
@@ -319,7 +319,7 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 		{
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Tile] cache geo invalida rimossa; nuovo download key=%s"), *Key));
-			RequestTile(Key, BatchId, 0);
+			RequestTile(Key, BatchId, 0, true);
 			return;
 		}
 		++FailedTiles;
