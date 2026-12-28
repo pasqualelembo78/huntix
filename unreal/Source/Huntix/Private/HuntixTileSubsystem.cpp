@@ -307,6 +307,16 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 	if (bParsed && Geo.Key.IsEmpty()) Geo.Key = Key;
 	if (Geo.IsValid())
 	{
+		int32 RoadPointCount = 0;
+		for (const FHuntixRoadRec& Road : Geo.RoadShapes)
+		{
+			RoadPointCount += Road.Points.Num();
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[ROAD_DIAG] tile_parsed key=%s cache=%d bytes=%lld roadsArray=%d roadShapes=%d roadPoints=%d bbox=(%.6f,%.6f,%.6f,%.6f)"),
+			*Key, bFromCache ? 1 : 0, (long long)Bytes, Geo.Roads,
+			Geo.RoadShapes.Num(), RoadPointCount,
+			Geo.LatMin, Geo.LngMin, Geo.LatMax, Geo.LngMax));
 		LoadedTiles.Add(Key);
 		LoadedGeos.Add(Geo);
 		RegisterPoiEggs(Geo);
@@ -352,6 +362,20 @@ void UHuntixTileSubsystem::FinalizeAreaLoad(int32 BatchId)
 
 	// Finalizzazione unica sia con tutte le tile valide sia con caricamento
 	// parziale/fallito: il GameMode riceve sempre il segnale di completamento.
+	int32 RoadShapesTotal = 0;
+	int32 RoadPointsTotal = 0;
+	for (const FHuntixTileGeo& Geo : LoadedGeos)
+	{
+		RoadShapesTotal += Geo.RoadShapes.Num();
+		for (const FHuntixRoadRec& Road : Geo.RoadShapes)
+		{
+			RoadPointsTotal += Road.Points.Num();
+		}
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[ROAD_DIAG] tiles_final valid=%d expected=%d failed=%d roadShapes=%d roadPoints=%d bytes=%lld"),
+		LoadedTiles.Num(), ExpectedTiles, FailedTiles, RoadShapesTotal,
+		RoadPointsTotal, (long long)TotalBytes));
 	OnTilesLoaded.Broadcast();
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Tile] area completata: %d/%d tile valide, fallite=%d, %d uova POI, bytes=%lld"),
