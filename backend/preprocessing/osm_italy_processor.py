@@ -303,7 +303,12 @@ class RoadsEmit(osmium.SimpleHandler):
         for run in split_way_by_tile(pts):
             if len(run) < 2:
                 continue
-            key = tile_key(*pts[run[0]])
+            # La tile proprietaria e' quella del punto medio del primo
+            # segmento della run, non quella del nodo iniziale condiviso.
+            first_a = pts[run[0]]
+            first_b = pts[run[0] + 1]
+            key = tile_key((first_a[0] + first_b[0]) * 0.5,
+                           (first_a[1] + first_b[1]) * 0.5)
             seg_pts = [list(p) for p in pts[run[0]:run[-1] + 1]]
             seg_ids = ids[run[0]:run[-1] + 1]
             # Profilo di impalcato (dh): IDENTICO sui record grafo ("g",
