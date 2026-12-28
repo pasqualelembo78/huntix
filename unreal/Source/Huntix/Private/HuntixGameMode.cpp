@@ -203,21 +203,19 @@ void AHuntixGameMode::BeginPlay()
 		bTeleportToStarterHouse ? 1 : 0));
 	if (Eggs != nullptr) Eggs->RegisterStadiumEggs();
 
-	// Se per qualunque motivo niente ha caricato tile (nessun evento Android),
-	// forza almeno l'area di origine: senza HandleTilesReady non viene spawnata
-	// la casa di partenza e il player resta allo spawn di default (strada).
-	if (Tiles != nullptr && Tiles->GetLoadedTileCount() == 0)
-	{
-		FHuntixAndroidBridge::Diag(TEXT("[GameMode] nessuna tile caricata: LoadArea fallback su ref"));
-		Tiles->LoadArea(Tiles->GetRefLat(), Tiles->GetRefLng(), 3);
-	}
-
-	// Prima area OSM: 3x3 tile cache-first, con uova POI posizionali.
+	// Una sola richiesta iniziale: FlushPending restituisce true anche quando
+	// Android ha gia' avviato un LoadArea ma le tile non sono ancora arrivate.
+	// Non lanciare un secondo batch che renderebbe obsolete le prime risposte.
 	if (Tiles != nullptr && !bAndroidLoadedArea)
 	{
 		FHuntixAndroidBridge::Diag(
 			TEXT("[GameMode] Nessun PlayerPosition/LoadArea da Android: carico area default (3x3)"));
 		Tiles->LoadArea(Tiles->GetRefLat(), Tiles->GetRefLng(), 1);
+	}
+	else if (Tiles != nullptr)
+	{
+		FHuntixAndroidBridge::Diag(
+			TEXT("[GameMode] Area iniziale gia' richiesta dagli eventi Android; nessun fallback duplicato."));
 	}
 	else if (Tiles != nullptr && bAndroidLoadedArea)
 	{
