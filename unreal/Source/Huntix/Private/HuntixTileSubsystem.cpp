@@ -20,6 +20,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "TimerManager.h"
 
 namespace
 {
@@ -198,6 +199,7 @@ void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 	LoadedTiles.Reset();
 	LoadedGeos.Reset();
 	TotalBytes = 0;
+	FailedTiles = 0;
 	EggsRegisteredThisBatch = 0;
 	PendingTiles = ExpectedTiles = Keys.Num();
 	bCityReadySent = false;
@@ -214,7 +216,8 @@ void UHuntixTileSubsystem::LoadArea(double Lat, double Lng, int32 RadiusTiles)
 	}
 }
 
-void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId)
+void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId,
+	int32 RetryAttempt)
 {
 	const FString Path = CacheFilePath(Key);
 	FString Cached;
@@ -234,7 +237,7 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId)
 	Request->SetVerb(TEXT("GET"));
 	Request->SetTimeout(240.f);
 	Request->OnProcessRequestComplete().BindLambda(
-		[this, Key, BatchId](FHttpRequestPtr, FHttpResponsePtr Response, bool bSuccess)
+		[this, Key, BatchId, RetryAttempt](FHttpRequestPtr, FHttpResponsePtr Response, bool bSuccess)
 		{
 			if (BatchId != ActiveBatch) return;
 
@@ -242,11 +245,40 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId)
 				Response->GetResponseCode() != 200)
 			{
 				const int32 Code = Response.IsValid() ? Response->GetResponseCode() : -1;
+				constexpr int32 MaxRetries = 3;
+				if (RetryAttempt < MaxRetries)
+				{
+					const float DelaySeconds = static_cast<float>(1 << RetryAttempt);
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Tile] retry %d/%d key=%s http=%d delay=%.1fs"),
+						RetryAttempt + 1, MaxRetries, *Key, Code, DelaySeconds));
+					if (UWorld* World = FindGameWorld())
+					{
+						FTimerHandle RetryHandle;
+						World->GetTimerManager().SetTimer(RetryHandle,
+							[this, Key, BatchId, RetryAttempt]()
+							{
+								if (BatchId == ActiveBatch)
+								{
+									RequestTile(Key, BatchId, RetryAttempt + 1);
+								}
+							},
+							DelaySeconds, false);
+						return;
+					}
+					// Se il World non e' disponibile, il batch non deve bloccarsi.
+					RequestTile(Key, BatchId, RetryAttempt + 1);
+					return;
+				}
+
+				++FailedTiles;
 				UE_LOG(LogHuntix, Warning,
-					TEXT("Tile %s non scaricata: la tratta come vuota."), *Key);
+					TEXT("Tile %s non scaricata dopo %d tentativi (HTTP %d)."),
+					*Key, MaxRetries + 1, Code);
 				FHuntixAndroidBridge::Diag(FString::Printf(
-					TEXT("[Tile] DOWNLOAD FAIL key=%s success=%d http=%d pending=%d"),
-					*Key, bSuccess ? 1 : 0, Code, PendingTiles - 1));
+					TEXT("[Tile] DOWNLOAD FAILED FINAL key=%s attempts=%d success=%d http=%d failed=%d pending=%d"),
+					*Key, MaxRetries + 1, bSuccess ? 1 : 0, Code,
+					FailedTiles, PendingTiles - 1));
 				--PendingTiles;
 				ReportProgress(TEXT("Mappa"),
 					FMath::Clamp((ExpectedTiles - PendingTiles) * 40 /
@@ -281,9 +313,21 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 	}
 	else
 	{
+		if (bFromCache)
+		{
+			// Una cache corrotta non deve mascherare per sempre una tile valida
+			// sul server: elimina il file e richiedi nuovamente la geometria.
+			IFileManager::Get().Delete(*CacheFilePath(Key));
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Tile] cache geo invalida rimossa; nuovo download key=%s"), *Key));
+			RequestTile(Key, BatchId, 0);
+			return;
+		}
+		++FailedTiles;
 		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[Tile] geo invalida key=%s parsed=%d jsonBytes=%lld"),
-			*Key, bParsed ? 1 : 0, (long long)Bytes));
+			TEXT("[Tile] geo invalida key=%s parsed=%d cache=%d jsonBytes=%lld failed=%d"),
+			*Key, bParsed ? 1 : 0, bFromCache ? 1 : 0,
+			(long long)Bytes, FailedTiles));
 	}
 
 	--PendingTiles;
@@ -311,8 +355,9 @@ void UHuntixTileSubsystem::FinalizeAreaLoad(int32 BatchId)
 	// parziale/fallito: il GameMode riceve sempre il segnale di completamento.
 	OnTilesLoaded.Broadcast();
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[Tile] area completata: %d/%d tile valide, %d uova POI, bytes=%lld"),
-		LoadedTiles.Num(), ExpectedTiles, EggsRegisteredThisBatch, (long long)TotalBytes));
+		TEXT("[Tile] area completata: %d/%d tile valide, fallite=%d, %d uova POI, bytes=%lld"),
+		LoadedTiles.Num(), ExpectedTiles, FailedTiles,
+		EggsRegisteredThisBatch, (long long)TotalBytes));
 	SendPlayerPosition(CenterLat, CenterLng);
 	FHuntixAndroidBridge::SendToAndroid(TEXT("CityReady"), TEXT("{}"));
 	UE_LOG(LogHuntix, Log, TEXT("Area Unreal pronta: %d/%d tile valide."),
