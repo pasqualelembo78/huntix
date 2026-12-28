@@ -157,7 +157,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(
 		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshAsset(
-		TEXT("/Game/DowntownKit/Meshes/Street_2Lane_noSidewalk.Street_2Lane_noSidewalk"));
+		TEXT("/Game/DowntownKit/Meshes/Street_Asphalt_6x6.Street_Asphalt_6x6"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
 		TEXT("/Game/DowntownKit/Meshes/Building_Small_1.Building_Small_1"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> MediumBld(
@@ -1003,15 +1003,20 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					FMath::Atan2(Delta.Y, Delta.X)) - 90.f;
 				const FRotator SegmentRot(0.f, Yaw, 0.f);
 				FVector RoadScale(1.f, 1.f, 1.f);
+				float RoadPivotZCompensation = 15.0f;
 				if (UStaticMesh* RoadMesh = Roads->GetStaticMesh())
 				{
-					const FVector RExt = RoadMesh->GetBounds().BoxExtent * 2.f;
+					const FBoxSphereBounds RoadMeshBounds = RoadMesh->GetBounds();
+					const FVector RExt = RoadMeshBounds.BoxExtent * 2.f;
 					RoadScale.X = RExt.X > 1.f ? (Width * 100.f) / RExt.X : 1.f;
 					RoadScale.Y = RExt.Y > 1.f ? RoadLength / RExt.Y : 1.f;
+					// Porta la faccia superiore della mesh a quota Mid.Z (che include RoadZ).
+					const float TopLocalZ = RoadMeshBounds.Origin.Z + RoadMeshBounds.BoxExtent.Z;
+					RoadPivotZCompensation = -TopLocalZ;
 				}
-				// Pivot locale Z=-14.8 cm: compensalo. Mid include gia' RoadZ.
+				// Compensa pivot verticale mesh (Mid include gia' RoadZ).
 				// Superficie superiore finale = Elevation + RoadZ.
-				const FVector RoadMeshCenter = Mid + FVector(0.f, 0.f, 14.8f);
+				const FVector RoadMeshCenter = Mid + FVector(0.f, 0.f, RoadPivotZCompensation);
 				const int32 RoadInstanceIndex = Roads->AddInstance(
 					FTransform(SegmentRot, RoadMeshCenter, RoadScale));
 				++RoadSegments;
