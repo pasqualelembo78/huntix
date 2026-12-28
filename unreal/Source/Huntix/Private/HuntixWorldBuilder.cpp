@@ -137,7 +137,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(
 		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshAsset(
-		TEXT("/Game/DowntownKit/Meshes/Street_Asphalt_6x6.Street_Asphalt_6x6"));
+		TEXT("/Game/DowntownKit/Meshes/Street_2Lane_noSidewalk.Street_2Lane_noSidewalk"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
 		TEXT("/Game/DowntownKit/Meshes/Building_Small_1.Building_Small_1"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> MediumBld(
@@ -957,23 +957,28 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				}
 
 				const FVector Mid = (A + B) * 0.5f;
+				// Le mesh DowntownKit ha' l'asse longitudinale locale Y:
+				// la sua direzione deve coincidere con il vettore OSM A->B.
 				const float Yaw = FMath::RadiansToDegrees(
-					FMath::Atan2(Delta.Y, Delta.X));
+					FMath::Atan2(Delta.Y, Delta.X)) - 90.f;
 				const FRotator SegmentRot(0.f, Yaw, 0.f);
-				FVector RoadScale(RoadLength * 0.01f, Width, RoadThickness);
+				// Il mesh no-sidewalk e' largo 600 cm sull'asse X,
+				// lungo l'asse Y e ha una superficie sottile a Z=-14.8 cm.
+				// Si scala X per la larghezza OSM e Y per la lunghezza;
+				// Z resta 1 per non moltiplicare lo spessore/pivot del piano.
+				FVector RoadScale(1.f, 1.f, 1.f);
 				if (UStaticMesh* RoadMesh = Roads->GetStaticMesh())
 				{
-					const FBoxSphereBounds RB = RoadMesh->GetBounds();
-					const FVector RExt = RB.BoxExtent * 2.f;
-					const float RSX = RExt.X > 1.f
-						? RoadLength / RExt.X : RoadScale.X;
-					const float RSY = RExt.Y > 1.f
-						? (Width * 100.f) / RExt.Y : RoadScale.Y;
-					const float RSZ = RExt.Z > 1.f
-						? (RoadThickness * 100.f) / RExt.Z : RoadScale.Z;
-					RoadScale = FVector(RSX, RSY, RSZ);
+					const FVector RExt = RoadMesh->GetBounds().BoxExtent * 2.f;
+					RoadScale.X = RExt.X > 1.f
+						? (Width * 100.f) / RExt.X : 1.f;
+					RoadScale.Y = RExt.Y > 1.f
+						? RoadLength / RExt.Y : 1.f;
 				}
-				const FTransform Transform(SegmentRot, Mid, RoadScale);
+				// Compensa il pivot verticale del piano: la faccia superiore
+				// finisce esattamente a quota strada (Elevation + RoadZ).
+				const FVector RoadMeshCenter = Mid + FVector(0.f, 0.f, 14.8f);
+				const FTransform Transform(SegmentRot, RoadMeshCenter, RoadScale);
 				Roads->AddInstance(Transform);
 				++RoadSegments;
 				if (RoadSegments == 1)
@@ -991,9 +996,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				if (bDrivable && Width >= 5.f && Length >= 500.f)
 				{
 					const float SideOffsetM = Width * 0.5f + 1.25f;
-					const FVector SideAcross(0.f, SideOffsetM * 100.f, 0.f);
+					// Con asse strada locale Y, l'asse X e' quello trasversale.
+					const FVector SideAcross(SideOffsetM * 100.f, 0.f, 0.f);
 					const FVector SideShift = SegmentRot.RotateVector(SideAcross);
-					const FVector SideScale(RoadLength * 0.01f, 2.5f, 0.16f);
+					const FVector SideScale(2.5f, RoadLength * 0.01f, 0.16f);
 					Sidewalks->AddInstance(FTransform(SegmentRot,
 						Mid + SideShift + FVector(0.f, 0.f, 3.f), SideScale));
 					Sidewalks->AddInstance(FTransform(SegmentRot,
@@ -1005,7 +1011,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				{
 					RoadLines->AddInstance(FTransform(SegmentRot,
 						Mid + FVector(0.f, 0.f, 11.5f),
-						FVector(RoadLength * 0.01f, 0.18f, 0.03f)));
+						FVector(0.18f, RoadLength * 0.01f, 0.03f)));
 				}
 
 				if (Length > BestLabelLen)
