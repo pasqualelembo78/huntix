@@ -1007,6 +1007,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				// niente mesh quadrate stirate per ogni segmento. Le UV seguono
 				// la lunghezza reale e permettono di ripetere la texture asfaltata.
 				const FVector Direction = Delta.GetSafeNormal2D();
+				const FVector Mid = (A + B) * 0.5f;
+				const float Yaw = FMath::RadiansToDegrees(
+					FMath::Atan2(Delta.Y, Delta.X)) - 90.f;
+				const FRotator SegmentRot(0.f, Yaw, 0.f);
 				const FVector Side(-Direction.Y, Direction.X, 0.f);
 				const float HalfWidth = Width * 50.f;
 				const float Extra = (RoadLength - Length) * 0.5f;
@@ -1030,14 +1034,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				RoadTriangles.Add(Base + 3);
 				RoadTriangles.Add(Base + 2);
 				++RoadSegments;
-				if (RoadSegments == 1)
-				{
-					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Strade] primo segmento hw=%s mid=(%.0f,%.0f,%.0f) "
-							"lunghezza=%.0f larghezza=%.1f scala=(%.2f,%.2f,%.2f)"),
-						*Road.Highway, Mid.X, Mid.Y, Mid.Z, Length, Width,
-						RoadScale.X, RoadScale.Y, RoadScale.Z));
-				}
 
 				// Marciapiedi: due lastre chiare ai lati della carreggiata.
 				// Solo strade carrabili larghe e segmenti non minuscoli, per
