@@ -113,11 +113,6 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Terrain->SetCastShadow(false);
 
 	Roads = MakeISM(TEXT("Roads"));
-	RoadSurface = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("RoadSurface"));
-	RoadSurface->SetupAttachment(Root);
-	RoadSurface->SetMobility(EComponentMobility::Movable);
-	RoadSurface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	RoadSurface->SetCastShadow(false);
 	Sidewalks = MakeISM(TEXT("Sidewalks"));
 	RoadLines = MakeISM(TEXT("RoadLines"));
 	BuildingsSmall = MakeISM(TEXT("BuildingsSmall"));
@@ -413,7 +408,6 @@ void AHuntixWorldBuilder::SetupMaterials()
 	MakeColor(VehicleMaterial, FlatBase, FLinearColor(0.65f, 0.18f, 0.12f));
 
 	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
-	if (RoadMaterial != nullptr) RoadSurface->SetMaterial(0, RoadMaterial);
 	if (SidewalkMaterial != nullptr) Sidewalks->SetMaterial(0, SidewalkMaterial);
 	if (LineMaterial != nullptr) RoadLines->SetMaterial(0, LineMaterial);
 	// Edifici: applica materiale colorato (i materiali DowntownKit risultano neri su mobile).
@@ -458,10 +452,6 @@ void AHuntixWorldBuilder::ClearInstances()
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
 	}
-	RoadVertices.Reset();
-	RoadTriangles.Reset();
-	RoadUVs.Reset();
-	if (RoadSurface != nullptr) RoadSurface->ClearAllMeshSections();
 	BuiltChunks.Reset();
 }
 
@@ -1006,36 +996,22 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					continue;
 				}
 
-				// Quad stradale costruito direttamente sulla polilinea OSM:
-				// niente mesh quadrate stirate per ogni segmento. Le UV seguono
-				// la lunghezza reale e permettono di ripetere la texture asfaltata.
-				const FVector Direction = Delta.GetSafeNormal2D();
+				// Rendering affidato alla mesh statica DowntownKit tramite HISM:
+				// ripristina il percorso mobile usato prima della conversione procedurale.
 				const FVector Mid = (A + B) * 0.5f;
 				const float Yaw = FMath::RadiansToDegrees(
 					FMath::Atan2(Delta.Y, Delta.X)) - 90.f;
 				const FRotator SegmentRot(0.f, Yaw, 0.f);
-				const FVector Side(-Direction.Y, Direction.X, 0.f);
-				const float HalfWidth = Width * 50.f;
-				const float Extra = (RoadLength - Length) * 0.5f;
-				const FVector Start = A - Direction * Extra;
-				const FVector End = B + Direction * Extra;
-				const int32 Base = RoadVertices.Num();
-				RoadVertices.Add(Start - Side * HalfWidth);
-				RoadVertices.Add(Start + Side * HalfWidth);
-				RoadVertices.Add(End + Side * HalfWidth);
-				RoadVertices.Add(End - Side * HalfWidth);
-				const float RepeatU = RoadLength / 400.f;
-				RoadUVs.Add(FVector2D(0.f, 0.f));
-				RoadUVs.Add(FVector2D(0.f, 1.f));
-				RoadUVs.Add(FVector2D(RepeatU, 1.f));
-				RoadUVs.Add(FVector2D(RepeatU, 0.f));
-				// Indici antiorari visti dall'alto: normali rivolte verso +Z.
-				RoadTriangles.Add(Base);
-				RoadTriangles.Add(Base + 2);
-				RoadTriangles.Add(Base + 1);
-				RoadTriangles.Add(Base);
-				RoadTriangles.Add(Base + 3);
-				RoadTriangles.Add(Base + 2);
+				FVector RoadScale(1.f, 1.f, 1.f);
+				if (UStaticMesh* RoadMesh = Roads->GetStaticMesh())
+				{
+					const FVector RExt = RoadMesh->GetBounds().BoxExtent * 2.f;
+					RoadScale.X = RExt.X > 1.f ? (Width * 100.f) / RExt.X : 1.f;
+					RoadScale.Y = RExt.Y > 1.f ? RoadLength / RExt.Y : 1.f;
+				}
+				// Pivot locale Z=-14.8 cm: compensalo e mantieni il distacco DEM RoadZ.
+				const FVector RoadMeshCenter = Mid + FVector(0.f, 0.f, RoadZ + 14.8f);
+				Roads->AddInstance(FTransform(SegmentRot, RoadMeshCenter, RoadScale));
 				++RoadSegments;
 
 				// Marciapiedi: due lastre chiare ai lati della carreggiata.
@@ -1344,39 +1320,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		}
 	}
 
-	if (RoadVertices.Num() >= 4 && RoadTriangles.Num() >= 6)
-	{
-		TArray<FVector> RoadNormals;
-		TArray<FLinearColor> RoadColors;
-		TArray<FProcMeshTangent> RoadTangents;
-		RoadNormals.Init(FVector::UpVector, RoadVertices.Num());
-		RoadColors.Init(FLinearColor(1.f, 1.f, 1.f, 1.f), RoadVertices.Num());
-		RoadTangents.Init(FProcMeshTangent(1.f, 0.f, 0.f), RoadVertices.Num());
-		RoadSurface->CreateMeshSection_LinearColor(0, RoadVertices, RoadTriangles,
-			RoadNormals, RoadUVs, RoadColors, RoadTangents, false);
-
-		// Diagnostica mirata: verifica che la sezione sia stata creata e resa visibile
-		// dal componente, distinguendo la geometria generata dal suo stato di rendering.
-		const int32 RoadSectionCount = RoadSurface->GetNumSections();
-		const bool bRoadSectionVisible = RoadSectionCount > 0 &&
-			RoadSurface->IsMeshSectionVisible(0);
-		const FBoxSphereBounds RoadComponentBounds = RoadSurface->Bounds;
-		UMaterialInterface* CreatedRoadMaterial = RoadSurface->GetMaterial(0);
-		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[ROAD_RENDER_DIAG] section_created sections=%d section0Visible=%d "
-				"componentRegistered=%d componentVisible=%d "
-				"boundsOrigin=(%.0f,%.0f,%.0f) boundsExtent=(%.0f,%.0f,%.0f) "
-				"sphereRadius=%.0f material=%s"),
-			RoadSectionCount, bRoadSectionVisible ? 1 : 0,
-			RoadSurface->IsRegistered() ? 1 : 0,
-			RoadSurface->IsVisible() ? 1 : 0,
-			RoadComponentBounds.Origin.X, RoadComponentBounds.Origin.Y,
-			RoadComponentBounds.Origin.Z,
-			RoadComponentBounds.BoxExtent.X, RoadComponentBounds.BoxExtent.Y,
-			RoadComponentBounds.BoxExtent.Z,
-			RoadComponentBounds.SphereRadius,
-			CreatedRoadMaterial ? *CreatedRoadMaterial->GetPathName() : TEXT("NULL")));
-	}
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Strade] risultato: segmenti=%d verticiMesh=%d triangoliMesh=%d marciapiedi=%d linee=%d "
 			"scartatiCorti=%d puntiFuoriAnello=%d mesh=%s mat=%s"),
@@ -1413,56 +1356,32 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		{
 			if (APawn* Pawn = PC->GetPawn())
 			{
-				PlayerLocation = Pawn->GetActorLocation();
-			}
-		}
-	}
-	const double PlayerGroundZ = bHasPlayerGeo ? ElevationAt(PlayerLat, PlayerLng) * 100.0 : 0.0;
-	const FVector PlayerGeoLocal = bHasPlayerGeo
-		? ToLocal(PlayerLat, PlayerLng, static_cast<float>(PlayerGroundZ))
-		: FVector::ZeroVector;
-	UMaterialInterface* DiagRoadMat = RoadSurface->GetMaterial(0);
-	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[ROAD_DIAG] build_result tiles=%d geos=%d segments=%d vertices=%d triangles=%d "
-			"short=%d outsideRing=%d registered=%d visible=%d material=%s "
-			"componentLoc=(%.0f,%.0f,%.0f) actorLoc=(%.0f,%.0f,%.0f)"),
-		Tiles->GetLoadedTileCount(), Tiles->GetLoadedGeos().Num(),
-		RoadSegments, RoadVertices.Num(), RoadTriangles.Num() / 3,
+				PlayerLocation = Pawn->GetActorLo	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Strade] risultato: segmenti=%d istanze=%d marciapiedi=%d linee=%d "
+			"scartatiCorti=%d puntiFuoriAnello=%d mesh=%s mat=%s"),
+		RoadSegments, Roads->GetInstanceCount(),
+		Sidewalks->GetInstanceCount(), RoadLines->GetInstanceCount(),
 		RoadTooShort, RoadPointsOutsideRing,
-		RoadSurface->IsRegistered() ? 1 : 0, RoadSurface->IsVisible() ? 1 : 0,
+		Roads->GetStaticMesh() ? TEXT("ok") : TEXT("NULL"),
+		RoadMaterial ? TEXT("ok") : TEXT("NULL")));
+	const FBoxSphereBounds StaticRoadBounds = Roads->Bounds;
+	UMaterialInterface* DiagRoadMat = Roads->GetMaterial(0);
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[ROAD_RENDER_DIAG] static_mesh instances=%d registered=%d visible=%d "
+			"mesh=%s material=%s boundsOrigin=(%.0f,%.0f,%.0f) boundsExtent=(%.0f,%.0f,%.0f)"),
+		Roads->GetInstanceCount(), Roads->IsRegistered() ? 1 : 0,
+		Roads->IsVisible() ? 1 : 0,
+		Roads->GetStaticMesh() ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
 		DiagRoadMat ? *DiagRoadMat->GetPathName() : TEXT("NULL"),
-		RoadSurface->GetComponentLocation().X, RoadSurface->GetComponentLocation().Y,
-		RoadSurface->GetComponentLocation().Z,
-		GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
+		StaticRoadBounds.Origin.X, StaticRoadBounds.Origin.Y, StaticRoadBounds.Origin.Z,
+		StaticRoadBounds.BoxExtent.X, StaticRoadBounds.BoxExtent.Y, StaticRoadBounds.BoxExtent.Z));
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[ROAD_DIAG] bounds has=%d localMin=(%.0f,%.0f,%.0f) localMax=(%.0f,%.0f,%.0f) "
-			"worldMin=(%.0f,%.0f,%.0f) worldMax=(%.0f,%.0f,%.0f) "
-			"first=(%.0f,%.0f,%.0f) last=(%.0f,%.0f,%.0f)"),
-		bHasRoadBounds ? 1 : 0,
-		bHasRoadBounds ? RoadLocalBounds.Min.X : 0.f,
-		bHasRoadBounds ? RoadLocalBounds.Min.Y : 0.f,
-		bHasRoadBounds ? RoadLocalBounds.Min.Z : 0.f,
-		bHasRoadBounds ? RoadLocalBounds.Max.X : 0.f,
-		bHasRoadBounds ? RoadLocalBounds.Max.Y : 0.f,
-		bHasRoadBounds ? RoadLocalBounds.Max.Z : 0.f,
-		bHasRoadBounds ? RoadWorldBounds.Min.X : 0.f,
-		bHasRoadBounds ? RoadWorldBounds.Min.Y : 0.f,
-		bHasRoadBounds ? RoadWorldBounds.Min.Z : 0.f,
-		bHasRoadBounds ? RoadWorldBounds.Max.X : 0.f,
-		bHasRoadBounds ? RoadWorldBounds.Max.Y : 0.f,
-		bHasRoadBounds ? RoadWorldBounds.Max.Z : 0.f,
-		RoadFirst.X, RoadFirst.Y, RoadFirst.Z,
-		RoadLast.X, RoadLast.Y, RoadLast.Z));
-	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[ROAD_DIAG] player hasGeo=%d geo=(%.6f,%.6f) ref=(%.6f,%.6f) "
-			"playerWorld=(%.0f,%.0f,%.0f) geoLocal=(%.0f,%.0f,%.0f) "
-			"roadFirstWorld=(%.0f,%.0f,%.0f) roadLastWorld=(%.0f,%.0f,%.0f)"),
-		bHasPlayerGeo ? 1 : 0, PlayerLat, PlayerLng,
-		RefLat, RefLng,
-		PlayerLocation.X, PlayerLocation.Y, PlayerLocation.Z,
-		PlayerGeoLocal.X, PlayerGeoLocal.Y, PlayerGeoLocal.Z,
-		RoadFirstWorld.X, RoadFirstWorld.Y, RoadFirstWorld.Z,
-		RoadLastWorld.X, RoadLastWorld.Y, RoadLastWorld.Z));
+		TEXT("[ROAD_DIAG] build_result tiles=%d geos=%d segments=%d instances=%d "
+			"short=%d outsideRing=%d registered=%d visible=%d material=%s"),
+		Tiles->GetLoadedTileCount(), Tiles->GetLoadedGeos().Num(),
+		RoadSegments, Roads->GetInstanceCount(), RoadTooShort, RoadPointsOutsideRing,
+		Roads->IsRegistered() ? 1 : 0, Roads->IsVisible() ? 1 : 0,
+		DiagRoadMat ? *DiagRoadMat->GetPathName() : TEXT("NULL")));
 	SeedTraffic(TrafficCandidates);
 
 	// Il set dei chunk renderizzati viene mantenuto tra gli spostamenti;
