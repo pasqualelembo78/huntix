@@ -939,6 +939,17 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					Lane.Reset();
 					continue;
 				}
+				// Nei rebuild incrementali mantieni le istanze gia' presenti:
+				// il segmento e' posseduto dal chunk del suo punto medio.
+				if (!bFullRebuild && BuiltChunks.Contains(FIntPoint(I, J)))
+				{
+					if (bDrivable && Lane.Num() >= 2)
+					{
+						TrafficCandidates.Add(MoveTemp(Lane));
+					}
+					Lane.Reset();
+					continue;
+				}
 
 				const FVector A = ToLocal(P0.Lat, P0.Lng,
 					ElevationAt(P0.Lat, P0.Lng) * 100.f + RoadZ);
@@ -949,7 +960,9 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				// Overlap minimo fra due istanze consecutive: elimina i micro-gap
 				// visibili ai confini degli asset (mesh 6x6 e DEM irregolare).
 				const float RoadLength = Length + FMath::Clamp(Width * 100.f * 0.08f, 20.f, 80.f);
-				if (Length < 100.f)
+				// Le coordinate OSM sono arrotondate a 5 decimali: elimina solo
+				// segmenti realmente degeneri, non i normali nodi ravvicinati.
+				if (Length < 10.f)
 				{
 					++RoadTooShort;
 					continue;
@@ -1078,6 +1091,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			int32 J = 0;
 			HuntixGeo::ChunkIndex(Lat, Lng, I, J);
 			if (!InBuildRing(I, J)) continue;
+			if (!bFullRebuild && BuiltChunks.Contains(FIntPoint(I, J))) continue;
 
 			// Il landmark demo ha la sua stanza 6x6 m: un edificio OSM qui
 			// riempirebbe l'interno con un cubo di collisione invisibile e
@@ -1217,6 +1231,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			int32 J = 0;
 			HuntixGeo::ChunkIndex(Lat, Lng, I, J);
 			if (!InBuildRing(I, J)) continue;
+			if (!bFullRebuild && BuiltChunks.Contains(FIntPoint(I, J))) continue;
 
 			const double CosLat = FMath::Cos(FMath::DegreesToRadians(Lat));
 			const float Width = FMath::Clamp(
@@ -1240,6 +1255,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			int32 J = 0;
 			HuntixGeo::ChunkIndex(Tree.Lat, Tree.Lng, I, J);
 			if (!InBuildRing(I, J)) continue;
+			if (!bFullRebuild && BuiltChunks.Contains(FIntPoint(I, J))) continue;
 
 			const float GroundZ = ElevationAt(Tree.Lat, Tree.Lng) * 100.f;
 			const FTransform Transform(FRotator::ZeroRotator,
