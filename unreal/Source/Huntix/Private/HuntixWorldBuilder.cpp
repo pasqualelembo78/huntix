@@ -110,6 +110,11 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Terrain->SetCastShadow(false);
 
 	Roads = MakeISM(TEXT("Roads"));
+	RoadSurface = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("RoadSurface"));
+	RoadSurface->SetupAttachment(Root);
+	RoadSurface->SetMobility(EComponentMobility::Movable);
+	RoadSurface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RoadSurface->SetCastShadow(false);
 	Sidewalks = MakeISM(TEXT("Sidewalks"));
 	RoadLines = MakeISM(TEXT("RoadLines"));
 	BuildingsSmall = MakeISM(TEXT("BuildingsSmall"));
@@ -405,6 +410,7 @@ void AHuntixWorldBuilder::SetupMaterials()
 	MakeColor(VehicleMaterial, FlatBase, FLinearColor(0.65f, 0.18f, 0.12f));
 
 	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
+	if (RoadMaterial != nullptr) RoadSurface->SetMaterial(0, RoadMaterial);
 	if (SidewalkMaterial != nullptr) Sidewalks->SetMaterial(0, SidewalkMaterial);
 	if (LineMaterial != nullptr) RoadLines->SetMaterial(0, LineMaterial);
 	// Edifici: applica materiale colorato (i materiali DowntownKit risultano neri su mobile).
@@ -449,6 +455,10 @@ void AHuntixWorldBuilder::ClearInstances()
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
 	}
+	RoadVertices.Reset();
+	RoadTriangles.Reset();
+	RoadUVs.Reset();
+	if (RoadSurface != nullptr) RoadSurface->ClearAllMeshSections();
 	BuiltChunks.Reset();
 }
 
@@ -993,30 +1003,28 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					continue;
 				}
 
-				const FVector Mid = (A + B) * 0.5f;
-				// Le mesh DowntownKit ha' l'asse longitudinale locale Y:
-				// la sua direzione deve coincidere con il vettore OSM A->B.
-				const float Yaw = FMath::RadiansToDegrees(
-					FMath::Atan2(Delta.Y, Delta.X)) - 90.f;
-				const FRotator SegmentRot(0.f, Yaw, 0.f);
-				// Il mesh no-sidewalk e' largo 600 cm sull'asse X,
-				// lungo l'asse Y e ha una superficie sottile a Z=-14.8 cm.
-				// Si scala X per la larghezza OSM e Y per la lunghezza;
-				// Z resta 1 per non moltiplicare lo spessore/pivot del piano.
-				FVector RoadScale(1.f, 1.f, 1.f);
-				if (UStaticMesh* RoadMesh = Roads->GetStaticMesh())
-				{
-					const FVector RExt = RoadMesh->GetBounds().BoxExtent * 2.f;
-					RoadScale.X = RExt.X > 1.f
-						? (Width * 100.f) / RExt.X : 1.f;
-					RoadScale.Y = RExt.Y > 1.f
-						? RoadLength / RExt.Y : 1.f;
-				}
-				// Compensa il pivot verticale del piano: la faccia superiore
-				// finisce esattamente a quota strada (Elevation + RoadZ).
-				const FVector RoadMeshCenter = Mid + FVector(0.f, 0.f, 14.8f);
-				const FTransform Transform(SegmentRot, RoadMeshCenter, RoadScale);
-				Roads->AddInstance(Transform);
+				// Quad stradale costruito direttamente sulla polilinea OSM:
+				// niente mesh quadrate stirate per ogni segmento. Le UV seguono
+				// la lunghezza reale e permettono di ripetere la texture asfaltata.
+				const FVector Direction = Delta.GetSafeNormal2D();
+				const FVector Side(-Direction.Y, Direction.X, 0.f);
+				const float HalfWidth = Width * 50.f;
+				const float Extra = (RoadLength - Length) * 0.5f;
+				const FVector Start = A - Direction * Extra;
+				const FVector End = B + Direction * Extra;
+				const int32 Base = RoadVertices.Num();
+				RoadVertices.Add(Start - Side * HalfWidth);
+				RoadVertices.Add(Start + Side * HalfWidth);
+				RoadVertices.Add(End + Side * HalfWidth);
+				RoadVertices.Add(End - Side * HalfWidth);
+				const float RepeatU = RoadLength / 400.f;
+				RoadUVs.Add(FVector2D(0.f, 0.f));
+				RoadUVs.Add(FVector2D(0.f, 1.f));
+				RoadUVs.Add(FVector2D(RepeatU, 1.f));
+				RoadUVs.Add(FVector2D(RepeatU, 0.f));
+				// Indici antiorari visti dall'alto: normali rivolte verso +Z.
+				RoadTriangles.Append({ Base, Base + 2, Base + 1,
+					Base, Base + 3, Base + 2 });
 				++RoadSegments;
 				if (RoadSegments == 1)
 				{
@@ -1333,31 +1341,37 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		}
 	}
 
+	if (RoadVertices.Num() >= 4 && RoadTriangles.Num() >= 6)
+	{
+		TArray<FVector> RoadNormals;
+		TArray<FLinearColor> RoadColors;
+		TArray<FProcMeshTangent> RoadTangents;
+		RoadNormals.Init(FVector::UpVector, RoadVertices.Num());
+		RoadColors.Init(FLinearColor(1.f, 1.f, 1.f, 1.f), RoadVertices.Num());
+		RoadTangents.Init(FProcMeshTangent(1.f, 0.f, 0.f), RoadVertices.Num());
+		RoadSurface->CreateMeshSection_LinearColor(0, RoadVertices, RoadTriangles,
+			RoadNormals, RoadUVs, RoadColors, RoadTangents, false);
+	}
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[Strade] risultato: segmenti=%d istanze=%d marciapiedi=%d linee=%d "
+		TEXT("[Strade] risultato: segmenti=%d verticiMesh=%d triangoliMesh=%d marciapiedi=%d linee=%d "
 			"scartatiCorti=%d puntiFuoriAnello=%d mesh=%s mat=%s"),
-		RoadSegments, Roads->GetInstanceCount(),
+		RoadSegments, RoadVertices.Num(), RoadTriangles.Num() / 3,
 		Sidewalks->GetInstanceCount(), RoadLines->GetInstanceCount(),
 		RoadTooShort, RoadPointsOutsideRing,
 		Roads->GetStaticMesh() ? TEXT("ok") : TEXT("NULL"),
 		RoadMaterial ? TEXT("ok") : TEXT("NULL")));
-	const UStaticMesh* DiagRoadMesh = Roads->GetStaticMesh();
-	const FBoxSphereBounds DiagRoadBounds = DiagRoadMesh != nullptr
-		? DiagRoadMesh->GetBounds() : FBoxSphereBounds(EForceInit::ForceInit);
-	UMaterialInterface* DiagRoadMat = Roads->GetMaterial(0);
+	UMaterialInterface* DiagRoadMat = RoadSurface->GetMaterial(0);
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[ROAD_DIAG] build_result tiles=%d geos=%d addedNow=%d totalInstances=%d "
-			"short=%d outsideRing=%d mesh=%s extent=(%.1f,%.1f,%.1f) "
-			"registered=%d visible=%d material=%s "
+		TEXT("[ROAD_DIAG] build_result tiles=%d geos=%d segments=%d vertices=%d triangles=%d "
+			"short=%d outsideRing=%d registered=%d visible=%d material=%s "
 			"componentLoc=(%.0f,%.0f,%.0f) actorLoc=(%.0f,%.0f,%.0f)"),
 		Tiles->GetLoadedTileCount(), Tiles->GetLoadedGeos().Num(),
-		RoadSegments, Roads->GetInstanceCount(), RoadTooShort, RoadPointsOutsideRing,
-		DiagRoadMesh ? *DiagRoadMesh->GetPathName() : TEXT("NULL"),
-		DiagRoadBounds.BoxExtent.X, DiagRoadBounds.BoxExtent.Y, DiagRoadBounds.BoxExtent.Z,
-		Roads->IsRegistered() ? 1 : 0, Roads->IsVisible() ? 1 : 0,
+		RoadSegments, RoadVertices.Num(), RoadTriangles.Num() / 3,
+		RoadTooShort, RoadPointsOutsideRing,
+		RoadSurface->IsRegistered() ? 1 : 0, RoadSurface->IsVisible() ? 1 : 0,
 		DiagRoadMat ? *DiagRoadMat->GetPathName() : TEXT("NULL"),
-		Roads->GetComponentLocation().X, Roads->GetComponentLocation().Y,
-		Roads->GetComponentLocation().Z,
+		RoadSurface->GetComponentLocation().X, RoadSurface->GetComponentLocation().Y,
+		RoadSurface->GetComponentLocation().Z,
 		GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
 
 	SeedTraffic(TrafficCandidates);
