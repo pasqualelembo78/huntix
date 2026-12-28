@@ -121,7 +121,9 @@ FILTERS = {
 # 3 = altezze reali degli edifici: ogni area porta `l` (building:levels) e/o
 #     `h` (height in metri). Senza bump le geo gia' scritte non hanno i campi
 #     e Unreal continuerebbe a indovinare l'altezza dal tipo di edificio.
-GEO_FORMAT_BASE = 3
+# 4 = ownership dei segmenti stradali per punto medio: rigenera le geo tile
+#     cosi' i tratti a cavallo dei confini finiscono nella tile corretta.
+GEO_FORMAT_BASE = 4
 
 
 def _filter_sig() -> str:
