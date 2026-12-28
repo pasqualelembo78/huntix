@@ -1,6 +1,10 @@
 """Regression tests for OSM road ownership at tile boundaries."""
 
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from tile_builder import split_way_by_tile, tile_key
 
