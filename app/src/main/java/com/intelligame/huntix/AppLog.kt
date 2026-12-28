@@ -74,7 +74,7 @@ object AppLog {
         "[Joy] TOUCH_START", "[Joy] TOUCH_END", "[Touch] begin", "[Touch] end",
         // Diagnostica temporanea del mondo OSM: necessaria per verificare
         // caricamento tile, generazione strade, terreno e vegetazione.
-        "[ROAD_DIAG]", "[WorldBuilder]", "[Tile]", "[Strade]", "[Subsystem]",
+        "[ROAD_DIAG]", "[ROAD_RENDER_DIAG]", "[WorldBuilder]", "[Tile]", "[Strade]", "[Subsystem]",
         "[GameMode]", "[bridge]"
     )
 
