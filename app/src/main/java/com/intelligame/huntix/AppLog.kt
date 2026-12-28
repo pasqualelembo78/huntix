@@ -71,7 +71,11 @@ object AppLog {
         "[MoveTrace]", "[Input]", "[Camera]", "[Character]", "[Floor]",
         "[AnimTrace]", "[InteractTrace]", "[SitTrace]",
         "[Module]", "[GameMode] BeginPlay", "[Joy] creazione joystick",
-        "[Joy] TOUCH_START", "[Joy] TOUCH_END", "[Touch] begin", "[Touch] end"
+        "[Joy] TOUCH_START", "[Joy] TOUCH_END", "[Touch] begin", "[Touch] end",
+        // Diagnostica temporanea del mondo OSM: necessaria per verificare
+        // caricamento tile, generazione strade, terreno e vegetazione.
+        "[ROAD_DIAG]", "[WorldBuilder]", "[Tile]", "[Strade]", "[Subsystem]",
+        "[GameMode]", "[bridge]"
     )
 
     private val entries = mutableListOf<Entry>()
