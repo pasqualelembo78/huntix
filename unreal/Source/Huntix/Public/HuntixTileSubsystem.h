@@ -81,7 +81,7 @@ public:
 	bool IsFirstGame() const { return bFirstGame; }
 
 private:
-	void RequestTile(const FString& Key, int32 BatchId);
+	void RequestTile(const FString& Key, int32 BatchId, int32 RetryAttempt = 0);
 	void OnTileReady(const FString& Key, const FString& Json,
 		int64 Bytes, bool bFromCache, int32 BatchId);
 	void FinalizeAreaLoad(int32 BatchId);
@@ -103,6 +103,7 @@ private:
 	int32 PendingTiles = 0;
 	int32 ExpectedTiles = 0;
 	int32 EggsRegisteredThisBatch = 0;
+	int32 FailedTiles = 0;
 	int64 TotalBytes = 0;
 	bool bCityReadySent = false;
 	bool bGeoOriginInitialized = false;
