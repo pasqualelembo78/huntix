@@ -1023,8 +1023,12 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				RoadUVs.Add(FVector2D(RepeatU, 1.f));
 				RoadUVs.Add(FVector2D(RepeatU, 0.f));
 				// Indici antiorari visti dall'alto: normali rivolte verso +Z.
-				RoadTriangles.Append({ Base, Base + 2, Base + 1,
-					Base, Base + 3, Base + 2 });
+				RoadTriangles.Add(Base);
+				RoadTriangles.Add(Base + 2);
+				RoadTriangles.Add(Base + 1);
+				RoadTriangles.Add(Base);
+				RoadTriangles.Add(Base + 3);
+				RoadTriangles.Add(Base + 2);
 				++RoadSegments;
 				if (RoadSegments == 1)
 				{
