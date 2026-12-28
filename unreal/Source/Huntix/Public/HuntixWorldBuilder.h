@@ -111,14 +111,6 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Roads;
 
-	/** Superficie stradale continua generata dai segmenti OSM con UV ripetibili. */
-	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UProceduralMeshComponent> RoadSurface;
-
-	TArray<FVector> RoadVertices;
-	TArray<int32> RoadTriangles;
-	TArray<FVector2D> RoadUVs;
-
 	/** Marciapiedi ai lati delle strade (lastre chiare, nessuna collisione). */
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Sidewalks;
