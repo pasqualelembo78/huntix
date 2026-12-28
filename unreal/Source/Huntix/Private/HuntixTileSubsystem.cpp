@@ -235,7 +235,7 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId,
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Tile] %s: cache MISS, GET %s"), *Key, *Request->GetURL()));
 	Request->SetVerb(TEXT("GET"));
-	Request->SetTimeout(45.f);
+	Request->SetTimeout(240.f);
 	Request->OnProcessRequestComplete().BindLambda(
 		[this, Key, BatchId, RetryAttempt, bSkipCache](FHttpRequestPtr, FHttpResponsePtr Response, bool bSuccess)
 		{
