@@ -1321,42 +1321,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	}
 
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[Strade] risultato: segmenti=%d verticiMesh=%d triangoliMesh=%d marciapiedi=%d linee=%d "
-			"scartatiCorti=%d puntiFuoriAnello=%d mesh=%s mat=%s"),
-		RoadSegments, RoadVertices.Num(), RoadTriangles.Num() / 3,
-		Sidewalks->GetInstanceCount(), RoadLines->GetInstanceCount(),
-		RoadTooShort, RoadPointsOutsideRing,
-		Roads->GetStaticMesh() ? TEXT("ok") : TEXT("NULL"),
-		RoadMaterial ? TEXT("ok") : TEXT("NULL")));
-	// Bounds calcolati direttamente dai vertici: indipendenti dal fatto che il renderer
-	// abbia gia' aggiornato i bounds interni del ProceduralMeshComponent.
-	FBox RoadLocalBounds(ForceInit);
-	FBox RoadWorldBounds(ForceInit);
-	for (const FVector& Vertex : RoadVertices)
-	{
-		RoadLocalBounds += Vertex;
-		RoadWorldBounds += RoadSurface->GetComponentTransform().TransformPosition(Vertex);
-	}
-	const bool bHasRoadBounds = RoadVertices.Num() > 0;
-	const FVector RoadFirst = bHasRoadBounds ? RoadVertices[0] : FVector::ZeroVector;
-	const FVector RoadLast = bHasRoadBounds ? RoadVertices.Last() : FVector::ZeroVector;
-	const FVector RoadFirstWorld = bHasRoadBounds
-		? RoadSurface->GetComponentTransform().TransformPosition(RoadFirst)
-		: FVector::ZeroVector;
-	const FVector RoadLastWorld = bHasRoadBounds
-		? RoadSurface->GetComponentTransform().TransformPosition(RoadLast)
-		: FVector::ZeroVector;
-	FVector PlayerLocation = FVector::ZeroVector;
-	double PlayerLat = 0.0;
-	double PlayerLng = 0.0;
-	const bool bHasPlayerGeo = TryGetPlayerGeo(PlayerLat, PlayerLng);
-	if (UWorld* World = GetWorld())
-	{
-		if (APlayerController* PC = World->GetFirstPlayerController())
-		{
-			if (APawn* Pawn = PC->GetPawn())
-			{
-				PlayerLocation = Pawn->GetActorLo	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Strade] risultato: segmenti=%d istanze=%d marciapiedi=%d linee=%d "
 			"scartatiCorti=%d puntiFuoriAnello=%d mesh=%s mat=%s"),
 		RoadSegments, Roads->GetInstanceCount(),
