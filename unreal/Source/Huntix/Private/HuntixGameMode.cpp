@@ -217,11 +217,6 @@ void AHuntixGameMode::BeginPlay()
 		FHuntixAndroidBridge::Diag(
 			TEXT("[GameMode] Area iniziale gia' richiesta dagli eventi Android; nessun fallback duplicato."));
 	}
-	else if (Tiles != nullptr && bAndroidLoadedArea)
-	{
-		FHuntixAndroidBridge::Diag(
-			TEXT("[GameMode] LoadArea avviato da eventi Android (PlayerPosition)."));
-	}
 }
 
 void AHuntixGameMode::SetupSceneLighting()
