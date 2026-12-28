@@ -1009,10 +1009,28 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					RoadScale.X = RExt.X > 1.f ? (Width * 100.f) / RExt.X : 1.f;
 					RoadScale.Y = RExt.Y > 1.f ? RoadLength / RExt.Y : 1.f;
 				}
-				// Pivot locale Z=-14.8 cm: compensalo e mantieni il distacco DEM RoadZ.
-				const FVector RoadMeshCenter = Mid + FVector(0.f, 0.f, RoadZ + 14.8f);
-				Roads->AddInstance(FTransform(SegmentRot, RoadMeshCenter, RoadScale));
+				// Pivot locale Z=-14.8 cm: compensalo. Mid include gia' RoadZ.
+				// Superficie superiore finale = Elevation + RoadZ.
+				const FVector RoadMeshCenter = Mid + FVector(0.f, 0.f, 14.8f);
+				const int32 RoadInstanceIndex = Roads->AddInstance(
+					FTransform(SegmentRot, RoadMeshCenter, RoadScale));
 				++RoadSegments;
+				if (RoadSegments == 1)
+				{
+					const UStaticMesh* RoadMesh = Roads->GetStaticMesh();
+					const FBoxSphereBounds RoadMeshBounds = RoadMesh
+						? RoadMesh->GetBounds() : FBoxSphereBounds(FVector::ZeroVector, FVector::ZeroVector, 0.f);
+					const int32 RoadMeshLODs = RoadMesh ? RoadMesh->GetNumLODs() : 0;
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[ROAD_DIAG] first_segment hw=%s len=%.0f width=%.1f mid=(%.0f,%.0f,%.0f) center=(%.0f,%.0f,%.0f) yaw=%.1f scale=(%.3f,%.3f,%.3f) meshBoundsOrigin=(%.1f,%.1f,%.1f) meshBoundsExtent=(%.1f,%.1f,%.1f) lods=%d instance=%d"),
+						*Road.Highway, Length, Width,
+						Mid.X, Mid.Y, Mid.Z,
+						RoadMeshCenter.X, RoadMeshCenter.Y, RoadMeshCenter.Z,
+						Yaw, RoadScale.X, RoadScale.Y, RoadScale.Z,
+						RoadMeshBounds.Origin.X, RoadMeshBounds.Origin.Y, RoadMeshBounds.Origin.Z,
+						RoadMeshBounds.BoxExtent.X, RoadMeshBounds.BoxExtent.Y, RoadMeshBounds.BoxExtent.Z,
+						RoadMeshLODs, RoadInstanceIndex));
+				}
 
 				// Marciapiedi: due lastre chiare ai lati della carreggiata.
 				// Solo strade carrabili larghe e segmenti non minuscoli, per
@@ -1320,6 +1338,21 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		}
 	}
 
+	// Aggiorna bounds/render state degli HISM: senza questo il renderer mobile
+	// puo' frustum-cullare il componente (Bounds rimasti a 0,0,0 dopo AddInstance).
+	for (UHierarchicalInstancedStaticMeshComponent* ISM :
+		{ Roads.Get(), Sidewalks.Get(), RoadLines.Get(),
+		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
+		  Roofs.Get(), Parks.Get(), Trees.Get(), Trunks.Get(), Vehicles.Get(),
+		  BuildingColliders.Get() })
+	{
+		if (ISM != nullptr && ISM->GetInstanceCount() > 0)
+		{
+			ISM->UpdateBounds();
+			ISM->MarkRenderStateDirty();
+		}
+	}
+
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Strade] risultato: segmenti=%d istanze=%d marciapiedi=%d linee=%d "
 			"scartatiCorti=%d puntiFuoriAnello=%d mesh=%s mat=%s"),
@@ -1329,16 +1362,34 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		Roads->GetStaticMesh() ? TEXT("ok") : TEXT("NULL"),
 		RoadMaterial ? TEXT("ok") : TEXT("NULL")));
 	const FBoxSphereBounds StaticRoadBounds = Roads->Bounds;
+	const FBoxSphereBounds StaticRoadCalcBounds = Roads->CalcBounds(Roads->GetComponentTransform());
+	FTransform FirstRoadInstance;
+	const bool bHasFirstRoadInstance = Roads->GetInstanceCount() > 0 &&
+		Roads->GetInstanceTransform(0, FirstRoadInstance, true);
+	const FVector FirstRoadLoc = bHasFirstRoadInstance
+		? FirstRoadInstance.GetLocation() : FVector::ZeroVector;
+	const FVector FirstRoadScale = bHasFirstRoadInstance
+		? FirstRoadInstance.GetScale3D() : FVector::ZeroVector;
 	UMaterialInterface* DiagRoadMat = Roads->GetMaterial(0);
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[ROAD_RENDER_DIAG] static_mesh instances=%d registered=%d visible=%d "
-			"mesh=%s material=%s boundsOrigin=(%.0f,%.0f,%.0f) boundsExtent=(%.0f,%.0f,%.0f)"),
+			"mesh=%s material=%s boundsOrigin=(%.0f,%.0f,%.0f) boundsExtent=(%.0f,%.0f,%.0f) "
+			"calcOrigin=(%.0f,%.0f,%.0f) calcExtent=(%.0f,%.0f,%.0f)"),
 		Roads->GetInstanceCount(), Roads->IsRegistered() ? 1 : 0,
 		Roads->IsVisible() ? 1 : 0,
 		Roads->GetStaticMesh() ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
 		DiagRoadMat ? *DiagRoadMat->GetPathName() : TEXT("NULL"),
 		StaticRoadBounds.Origin.X, StaticRoadBounds.Origin.Y, StaticRoadBounds.Origin.Z,
-		StaticRoadBounds.BoxExtent.X, StaticRoadBounds.BoxExtent.Y, StaticRoadBounds.BoxExtent.Z));
+		StaticRoadBounds.BoxExtent.X, StaticRoadBounds.BoxExtent.Y, StaticRoadBounds.BoxExtent.Z,
+		StaticRoadCalcBounds.Origin.X, StaticRoadCalcBounds.Origin.Y, StaticRoadCalcBounds.Origin.Z,
+		StaticRoadCalcBounds.BoxExtent.X, StaticRoadCalcBounds.BoxExtent.Y, StaticRoadCalcBounds.BoxExtent.Z));
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[ROAD_RENDER_DIAG] firstInstance has=%d loc=(%.0f,%.0f,%.0f) scale=(%.3f,%.3f,%.3f) compLoc=(%.0f,%.0f,%.0f) compScale=(%.2f,%.2f,%.2f)"),
+		bHasFirstRoadInstance ? 1 : 0,
+		FirstRoadLoc.X, FirstRoadLoc.Y, FirstRoadLoc.Z,
+		FirstRoadScale.X, FirstRoadScale.Y, FirstRoadScale.Z,
+		Roads->GetComponentLocation().X, Roads->GetComponentLocation().Y, Roads->GetComponentLocation().Z,
+		Roads->GetComponentScale().X, Roads->GetComponentScale().Y, Roads->GetComponentScale().Z));
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[ROAD_DIAG] build_result tiles=%d geos=%d segments=%d instances=%d "
 			"short=%d outsideRing=%d registered=%d visible=%d material=%s"),
