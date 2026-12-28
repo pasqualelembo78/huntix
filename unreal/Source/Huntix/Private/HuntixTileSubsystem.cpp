@@ -235,7 +235,7 @@ void UHuntixTileSubsystem::RequestTile(const FString& Key, int32 BatchId,
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Tile] %s: cache MISS, GET %s"), *Key, *Request->GetURL()));
 	Request->SetVerb(TEXT("GET"));
-	Request->SetTimeout(240.f);
+	Request->SetTimeout(45.f);
 	Request->OnProcessRequestComplete().BindLambda(
 		[this, Key, BatchId, RetryAttempt](FHttpRequestPtr, FHttpResponsePtr Response, bool bSuccess)
 		{
@@ -313,11 +313,10 @@ void UHuntixTileSubsystem::OnTileReady(const FString& Key, const FString& Json,
 	}
 	else
 	{
+		// Non conservare risposte/cache non interpretabili come se fossero tile.
+		IFileManager::Get().Delete(*CacheFilePath(Key));
 		if (bFromCache)
 		{
-			// Una cache corrotta non deve mascherare per sempre una tile valida
-			// sul server: elimina il file e richiedi nuovamente la geometria.
-			IFileManager::Get().Delete(*CacheFilePath(Key));
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Tile] cache geo invalida rimossa; nuovo download key=%s"), *Key));
 			RequestTile(Key, BatchId, 0);
