@@ -1360,6 +1360,42 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		RoadTooShort, RoadPointsOutsideRing,
 		Roads->GetStaticMesh() ? TEXT("ok") : TEXT("NULL"),
 		RoadMaterial ? TEXT("ok") : TEXT("NULL")));
+	// Bounds calcolati direttamente dai vertici: indipendenti dal fatto che il renderer
+	// abbia gia' aggiornato i bounds interni del ProceduralMeshComponent.
+	FBox RoadLocalBounds(ForceInit);
+	FBox RoadWorldBounds(ForceInit);
+	for (const FVector& Vertex : RoadVertices)
+	{
+		RoadLocalBounds += Vertex;
+		RoadWorldBounds += RoadSurface->GetComponentTransform().TransformPosition(Vertex);
+	}
+	const bool bHasRoadBounds = RoadVertices.Num() > 0;
+	const FVector RoadFirst = bHasRoadBounds ? RoadVertices[0] : FVector::ZeroVector;
+	const FVector RoadLast = bHasRoadBounds ? RoadVertices.Last() : FVector::ZeroVector;
+	const FVector RoadFirstWorld = bHasRoadBounds
+		? RoadSurface->GetComponentTransform().TransformPosition(RoadFirst)
+		: FVector::ZeroVector;
+	const FVector RoadLastWorld = bHasRoadBounds
+		? RoadSurface->GetComponentTransform().TransformPosition(RoadLast)
+		: FVector::ZeroVector;
+	FVector PlayerLocation = FVector::ZeroVector;
+	double PlayerLat = 0.0;
+	double PlayerLng = 0.0;
+	const bool bHasPlayerGeo = TryGetPlayerGeo(PlayerLat, PlayerLng);
+	if (UWorld* World = GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (APawn* Pawn = PC->GetPawn())
+			{
+				PlayerLocation = Pawn->GetActorLocation();
+			}
+		}
+	}
+	const double PlayerGroundZ = bHasPlayerGeo ? ElevationAt(PlayerLat, PlayerLng) * 100.0 : 0.0;
+	const FVector PlayerGeoLocal = bHasPlayerGeo
+		? ToLocal(PlayerLat, PlayerLng, static_cast<float>(PlayerGroundZ))
+		: FVector::ZeroVector;
 	UMaterialInterface* DiagRoadMat = RoadSurface->GetMaterial(0);
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[ROAD_DIAG] build_result tiles=%d geos=%d segments=%d vertices=%d triangles=%d "
@@ -1373,7 +1409,35 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		RoadSurface->GetComponentLocation().X, RoadSurface->GetComponentLocation().Y,
 		RoadSurface->GetComponentLocation().Z,
 		GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
-
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[ROAD_DIAG] bounds has=%d localMin=(%.0f,%.0f,%.0f) localMax=(%.0f,%.0f,%.0f) "
+			"worldMin=(%.0f,%.0f,%.0f) worldMax=(%.0f,%.0f,%.0f) "
+			"first=(%.0f,%.0f,%.0f) last=(%.0f,%.0f,%.0f)"),
+		bHasRoadBounds ? 1 : 0,
+		bHasRoadBounds ? RoadLocalBounds.Min.X : 0.f,
+		bHasRoadBounds ? RoadLocalBounds.Min.Y : 0.f,
+		bHasRoadBounds ? RoadLocalBounds.Min.Z : 0.f,
+		bHasRoadBounds ? RoadLocalBounds.Max.X : 0.f,
+		bHasRoadBounds ? RoadLocalBounds.Max.Y : 0.f,
+		bHasRoadBounds ? RoadLocalBounds.Max.Z : 0.f,
+		bHasRoadBounds ? RoadWorldBounds.Min.X : 0.f,
+		bHasRoadBounds ? RoadWorldBounds.Min.Y : 0.f,
+		bHasRoadBounds ? RoadWorldBounds.Min.Z : 0.f,
+		bHasRoadBounds ? RoadWorldBounds.Max.X : 0.f,
+		bHasRoadBounds ? RoadWorldBounds.Max.Y : 0.f,
+		bHasRoadBounds ? RoadWorldBounds.Max.Z : 0.f,
+		RoadFirst.X, RoadFirst.Y, RoadFirst.Z,
+		RoadLast.X, RoadLast.Y, RoadLast.Z));
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[ROAD_DIAG] player hasGeo=%d geo=(%.6f,%.6f) ref=(%.6f,%.6f) "
+			"playerWorld=(%.0f,%.0f,%.0f) geoLocal=(%.0f,%.0f,%.0f) "
+			"roadFirstWorld=(%.0f,%.0f,%.0f) roadLastWorld=(%.0f,%.0f,%.0f)"),
+		bHasPlayerGeo ? 1 : 0, PlayerLat, PlayerLng,
+		RefLat, RefLng,
+		PlayerLocation.X, PlayerLocation.Y, PlayerLocation.Z,
+		PlayerGeoLocal.X, PlayerGeoLocal.Y, PlayerGeoLocal.Z,
+		RoadFirstWorld.X, RoadFirstWorld.Y, RoadFirstWorld.Z,
+		RoadLastWorld.X, RoadLastWorld.Y, RoadLastWorld.Z));
 	SeedTraffic(TrafficCandidates);
 
 	// Il set dei chunk renderizzati viene mantenuto tra gli spostamenti;
