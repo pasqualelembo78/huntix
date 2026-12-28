@@ -1351,6 +1351,28 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		RoadTangents.Init(FProcMeshTangent(1.f, 0.f, 0.f), RoadVertices.Num());
 		RoadSurface->CreateMeshSection_LinearColor(0, RoadVertices, RoadTriangles,
 			RoadNormals, RoadUVs, RoadColors, RoadTangents, false);
+
+		// Diagnostica mirata: verifica che la sezione sia stata creata e resa visibile
+		// dal componente, distinguendo la geometria generata dal suo stato di rendering.
+		const int32 RoadSectionCount = RoadSurface->GetNumSections();
+		const bool bRoadSectionVisible = RoadSectionCount > 0 &&
+			RoadSurface->IsMeshSectionVisible(0);
+		const FBoxSphereBounds RoadComponentBounds = RoadSurface->Bounds;
+		UMaterialInterface* CreatedRoadMaterial = RoadSurface->GetMaterial(0);
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[ROAD_RENDER_DIAG] section_created sections=%d section0Visible=%d "
+				"componentRegistered=%d componentVisible=%d "
+				"boundsOrigin=(%.0f,%.0f,%.0f) boundsExtent=(%.0f,%.0f,%.0f) "
+				"sphereRadius=%.0f material=%s"),
+			RoadSectionCount, bRoadSectionVisible ? 1 : 0,
+			RoadSurface->IsRegistered() ? 1 : 0,
+			RoadSurface->IsVisible() ? 1 : 0,
+			RoadComponentBounds.Origin.X, RoadComponentBounds.Origin.Y,
+			RoadComponentBounds.Origin.Z,
+			RoadComponentBounds.BoxExtent.X, RoadComponentBounds.BoxExtent.Y,
+			RoadComponentBounds.BoxExtent.Z,
+			RoadComponentBounds.SphereRadius,
+			CreatedRoadMaterial ? *CreatedRoadMaterial->GetPathName() : TEXT("NULL")));
 	}
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Strade] risultato: segmenti=%d verticiMesh=%d triangoliMesh=%d marciapiedi=%d linee=%d "
