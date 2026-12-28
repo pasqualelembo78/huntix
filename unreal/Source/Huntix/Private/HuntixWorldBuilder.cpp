@@ -39,6 +39,24 @@ namespace
 	 * Serve per lo sgombero della villa: il test sul solo centro lasciava
 	 * passare i blocchi OSM grandi, il cui cubo di collisione entrava in casa.
 	 */
+	bool IsPointInsideGeoPolygon(double Lat, double Lng, const TArray<FHuntixGeoPoint>& Polygon)
+	{
+		bool bInside = false;
+		const int32 Count = Polygon.Num();
+		if (Count < 3) return false;
+		for (int32 I = 0, J = Count - 1; I < Count; J = I++)
+		{
+			const double Yi = Polygon[I].Lat;
+			const double Xi = Polygon[I].Lng;
+			const double Yj = Polygon[J].Lat;
+			const double Xj = Polygon[J].Lng;
+			const bool bCrosses = ((Yi > Lat) != (Yj > Lat)) &&
+				(Lng < (Xj - Xi) * (Lat - Yi) / ((Yj - Yi) + 1.0e-12) + Xi);
+			if (bCrosses) bInside = !bInside;
+		}
+		return bInside;
+	}
+
 	bool FootprintsOverlap(const FVector2D& CA, const FVector2D& HA,
 		const FVector2D& CB, float HBx, float HBy, float YawRad)
 	{
@@ -1254,6 +1272,41 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				FVector(Width, Depth, 0.04f));
 			Parks->AddInstance(Transform);
 			++ParkCount;
+
+			// OSM descrive spesso boschi e aree verdi come poligoni, non come
+			// singoli nodi natural=tree. Popola questi poligoni con alberi
+			// deterministici, mantenuti rigorosamente all'interno del contorno.
+			const bool bWooded = Park.Kind == TEXT("wood") || Park.Kind == TEXT("forest") ||
+				Park.Kind == TEXT("orchard") || Park.Kind == TEXT("scrub");
+			const bool bParkGreen = Park.Kind == TEXT("park") || Park.Kind == TEXT("garden") ||
+				Park.Kind == TEXT("golf_course");
+			if ((bWooded || bParkGreen) && TreeCount < 1200)
+			{
+				const double StepLat = bWooded ? 0.00018 : 0.00030; // circa 20/33 m
+				const double StepLng = StepLat / FMath::Max(0.2, FMath::Cos(FMath::DegreesToRadians(Lat)));
+				const double StartLat = LatMin + StepLat * 0.5;
+				const double StartLng = LngMin + StepLng * 0.5;
+				int32 SpawnedInPolygon = 0;
+				for (double TreeLat = StartLat; TreeLat < LatMax && SpawnedInPolygon < 300 && TreeCount < 1200; TreeLat += StepLat)
+				{
+					for (double TreeLng = StartLng; TreeLng < LngMax && SpawnedInPolygon < 300 && TreeCount < 1200; TreeLng += StepLng)
+					{
+						if (!IsPointInsideGeoPolygon(TreeLat, TreeLng, Park.Polygon)) continue;
+					int32 TreeI = 0;
+					int32 TreeJ = 0;
+					HuntixGeo::ChunkIndex(TreeLat, TreeLng, TreeI, TreeJ);
+					if (!InBuildRing(TreeI, TreeJ)) continue;
+					const float TreeGroundZ = ElevationAt(TreeLat, TreeLng) * 100.f;
+					const FVector TreeLocation = ToLocal(TreeLat, TreeLng, TreeGroundZ);
+					Trees->AddInstance(FTransform(FRotator::ZeroRotator,
+						TreeLocation + FVector(0.f, 0.f, 200.f), FVector(3.f, 3.f, 4.f)));
+					Trunks->AddInstance(FTransform(FRotator::ZeroRotator,
+						TreeLocation + FVector(0.f, 0.f, 100.f), FVector(0.5f, 0.5f, 2.0f)));
+					++SpawnedInPolygon;
+					++TreeCount;
+				}
+				}
+			}
 		}
 
 		for (const FHuntixGeoPoint& Tree : Geo.Trees)
@@ -1273,7 +1326,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			// Tronco: cilindro marrone sotto la chioma a cono. Il pivot del
 			// cilindro engine e' alla base, quindi poggia a GroundZ.
 			const FTransform TrunkTransform(FRotator::ZeroRotator,
-				ToLocal(Tree.Lat, Tree.Lng, GroundZ),
+				ToLocal(Tree.Lat, Tree.Lng, GroundZ + 100.f),
 				FVector(0.5f, 0.5f, 2.0f));
 			Trunks->AddInstance(TrunkTransform);
 			++TreeCount;
