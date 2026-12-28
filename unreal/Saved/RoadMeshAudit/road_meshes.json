@@ -1,0 +1,1769 @@
+[
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_ArrowForwardLeft.Decal_ArrowForwardLeft",
+    "asset_name": "Decal_ArrowForwardLeft",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -135.819,
+      "y": -137.377,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 41.769,
+      "y": 130.082,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 177.588,
+      "y": 267.459,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 135.819,
+      "y": 137.377,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_ArrowForwardRight.Decal_ArrowForwardRight",
+    "asset_name": "Decal_ArrowForwardRight",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -41.769,
+      "y": -137.377,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 135.819,
+      "y": 130.082,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 177.588,
+      "y": 267.459,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 41.769,
+      "y": 137.377,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_ArrowStraight.Decal_ArrowStraight",
+    "asset_name": "Decal_ArrowStraight",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -47.143,
+      "y": -118.484,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 47.143,
+      "y": 118.484,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 94.286,
+      "y": 236.969,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 47.143,
+      "y": 118.484,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_ArrowTurnLeft.Decal_ArrowTurnLeft",
+    "asset_name": "Decal_ArrowTurnLeft",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -114.564,
+      "y": -123.453,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 84.215,
+      "y": 126.8,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 198.778,
+      "y": 250.253,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 114.564,
+      "y": 123.453,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_ArrowTurnRight.Decal_ArrowTurnRight",
+    "asset_name": "Decal_ArrowTurnRight",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -84.215,
+      "y": -123.453,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 114.564,
+      "y": 126.8,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 198.778,
+      "y": 250.253,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 84.215,
+      "y": 123.453,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Bikelane.Decal_Bikelane",
+    "asset_name": "Decal_Bikelane",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -146.107,
+      "y": -175.367,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 150.432,
+      "y": 106.252,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 296.538,
+      "y": 281.619,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 146.107,
+      "y": 175.367,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_BrokenLine_Straight.Decal_BrokenLine_Straight",
+    "asset_name": "Decal_BrokenLine_Straight",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -300.0,
+      "y": -10.0,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 300.0,
+      "y": 10.0,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 600.0,
+      "y": 20.0,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 300.0,
+      "y": 10.0,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Crosswalk.Decal_Crosswalk",
+    "asset_name": "Decal_Crosswalk",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -226.909,
+      "y": -271.302,
+      "z": -14.8
+    },
+    "bounds_max": {
+      "x": 226.909,
+      "y": 271.302,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 453.819,
+      "y": 542.604,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 226.909,
+      "y": 271.302,
+      "z": 14.8
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Crosswalk_Wide.Decal_Crosswalk_Wide",
+    "asset_name": "Decal_Crosswalk_Wide",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -233.313,
+      "y": -570.788,
+      "z": -14.8
+    },
+    "bounds_max": {
+      "x": 233.313,
+      "y": 570.788,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 466.626,
+      "y": 1141.575,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 233.313,
+      "y": 570.788,
+      "z": 14.8
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Curve_2Lane_Stripe.Decal_Curve_2Lane_Stripe",
+    "asset_name": "Decal_Curve_2Lane_Stripe",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -0.0,
+      "y": -0.0,
+      "z": -14.8
+    },
+    "bounds_max": {
+      "x": 880.0,
+      "y": 880.0,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 880.0,
+      "y": 880.0,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 14.8
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Curve_4LaneShort.Decal_Curve_4LaneShort",
+    "asset_name": "Decal_Curve_4LaneShort",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": 0.0,
+      "y": -0.002,
+      "z": -14.8
+    },
+    "bounds_max": {
+      "x": 909.999,
+      "y": 910.0,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 909.999,
+      "y": 910.002,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.0,
+      "y": 0.002,
+      "z": 14.8
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Curve_4LaneShort_DoubleYellow.Decal_Curve_4LaneShort_DoubleYellow",
+    "asset_name": "Decal_Curve_4LaneShort_DoubleYellow",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": 0.0,
+      "y": -0.002,
+      "z": -14.8
+    },
+    "bounds_max": {
+      "x": 919.692,
+      "y": 919.693,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 919.692,
+      "y": 919.694,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.0,
+      "y": 0.002,
+      "z": 14.8
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Curve_4LaneShort_Stripe.Decal_Curve_4LaneShort_Stripe",
+    "asset_name": "Decal_Curve_4LaneShort_Stripe",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -0.0,
+      "y": -0.001,
+      "z": -14.8
+    },
+    "bounds_max": {
+      "x": 1479.999,
+      "y": 1480.0,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 1479.999,
+      "y": 1480.001,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.0,
+      "y": 0.001,
+      "z": 14.8
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_DoubleYellow_Straight.Decal_DoubleYellow_Straight",
+    "asset_name": "Decal_DoubleYellow_Straight",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -300.0,
+      "y": -19.693,
+      "z": -11.0
+    },
+    "bounds_max": {
+      "x": 300.0,
+      "y": 19.693,
+      "z": -11.0
+    },
+    "dimensions_cm": {
+      "x": 600.0,
+      "y": 39.385,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 300.0,
+      "y": 19.693,
+      "z": 11.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Only.Decal_Only",
+    "asset_name": "Decal_Only",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -144.99,
+      "y": -69.094,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 144.99,
+      "y": 69.094,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 289.98,
+      "y": 138.187,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 144.99,
+      "y": 69.094,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Slow.Decal_Slow",
+    "asset_name": "Decal_Slow",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -146.942,
+      "y": -70.252,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 146.942,
+      "y": 70.252,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 293.885,
+      "y": 140.503,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 146.942,
+      "y": 70.252,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Decal_Stop.Decal_Stop",
+    "asset_name": "Decal_Stop",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -147.972,
+      "y": -76.099,
+      "z": -13.0
+    },
+    "bounds_max": {
+      "x": 147.972,
+      "y": 76.099,
+      "z": -13.0
+    },
+    "dimensions_cm": {
+      "x": 295.943,
+      "y": 152.198,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 147.972,
+      "y": 76.099,
+      "z": 13.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Sidewalk_Corner_Flat_3m.Sidewalk_Corner_Flat_3m",
+    "asset_name": "Sidewalk_Corner_Flat_3m",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -151.0,
+      "y": -150.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 150.0,
+      "y": 151.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 301.0,
+      "y": 301.0,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 151.0,
+      "y": 150.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Sidewalk_Corner_Flat_3m_Stripe.Sidewalk_Corner_Flat_3m_Stripe",
+    "asset_name": "Sidewalk_Corner_Flat_3m_Stripe",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -190.016,
+      "y": -150.0,
+      "z": -14.8
+    },
+    "bounds_max": {
+      "x": 150.0,
+      "y": 190.022,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 340.016,
+      "y": 340.022,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 190.016,
+      "y": 150.0,
+      "z": 14.8
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Sidewalk_Corner_Round_3m.Sidewalk_Corner_Round_3m",
+    "asset_name": "Sidewalk_Corner_Round_3m",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -151.0,
+      "y": -150.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 150.0,
+      "y": 151.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 301.0,
+      "y": 301.0,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 151.0,
+      "y": 150.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Sidewalk_Corner_Round_3m_Stripe.Sidewalk_Corner_Round_3m_Stripe",
+    "asset_name": "Sidewalk_Corner_Round_3m_Stripe",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -190.0,
+      "y": -150.0,
+      "z": -14.6
+    },
+    "bounds_max": {
+      "x": 150.0,
+      "y": 190.0,
+      "z": -14.6
+    },
+    "dimensions_cm": {
+      "x": 340.0,
+      "y": 340.0,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 190.0,
+      "y": 150.0,
+      "z": 14.6
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Sidewalk_NoCurb_3m.Sidewalk_NoCurb_3m",
+    "asset_name": "Sidewalk_NoCurb_3m",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -150.0,
+      "y": -150.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 150.0,
+      "y": 150.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 300.0,
+      "y": 300.0,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 150.0,
+      "y": 150.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Sidewalk_Planter.Sidewalk_Planter",
+    "asset_name": "Sidewalk_Planter",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -98.655,
+      "y": -88.27,
+      "z": -0.0
+    },
+    "bounds_max": {
+      "x": 98.654,
+      "y": 88.27,
+      "z": 50.574
+    },
+    "dimensions_cm": {
+      "x": 197.309,
+      "y": 176.54,
+      "z": 50.574
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 98.655,
+      "y": 88.27,
+      "z": 0.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      },
+      {
+        "index": 1,
+        "slot_name": "MI_Dirt",
+        "material": "MI_Dirt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Dirt.MI_Dirt"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Sidewalk_Straight_3m.Sidewalk_Straight_3m",
+    "asset_name": "Sidewalk_Straight_3m",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -150.0,
+      "y": -150.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 150.0,
+      "y": 151.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 300.0,
+      "y": 301.0,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 150.0,
+      "y": 150.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Sidewalk_Straight_3m_Stripe.Sidewalk_Straight_3m_Stripe",
+    "asset_name": "Sidewalk_Straight_3m_Stripe",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -150.0,
+      "y": 170.0,
+      "z": -14.8
+    },
+    "bounds_max": {
+      "x": 150.0,
+      "y": 190.0,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 300.0,
+      "y": 20.0,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 150.0,
+      "y": -170.0,
+      "z": 14.8
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_2Lane.Street_2Lane",
+    "asset_name": "Street_2Lane",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -300.0,
+      "y": -600.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 300.0,
+      "y": 600.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 600.0,
+      "y": 1200.0,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 300.0,
+      "y": 600.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      },
+      {
+        "index": 1,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      },
+      {
+        "index": 2,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_2Lane_noSidewalk.Street_2Lane_noSidewalk",
+    "asset_name": "Street_2Lane_noSidewalk",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -300.0,
+      "y": -300.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 300.0,
+      "y": 300.0,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 600.0,
+      "y": 600.0,
+      "z": 0.2
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 300.0,
+      "y": 300.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      },
+      {
+        "index": 1,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_4Lane.Street_4Lane",
+    "asset_name": "Street_4Lane",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -300.0,
+      "y": -900.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 300.0,
+      "y": 900.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 600.0,
+      "y": 1800.0,
+      "z": 15.001
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 300.0,
+      "y": 900.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      },
+      {
+        "index": 1,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      },
+      {
+        "index": 2,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_4Lane_noSidewalk.Street_4Lane_noSidewalk",
+    "asset_name": "Street_4Lane_noSidewalk",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -300.0,
+      "y": -600.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 300.0,
+      "y": 600.0,
+      "z": -14.8
+    },
+    "dimensions_cm": {
+      "x": 600.0,
+      "y": 1200.0,
+      "z": 0.2
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 300.0,
+      "y": 600.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      },
+      {
+        "index": 1,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_4WayIntersection.Street_4WayIntersection",
+    "asset_name": "Street_4WayIntersection",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -1233.313,
+      "y": -1233.313,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 1233.313,
+      "y": 1233.313,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 2466.626,
+      "y": 2466.626,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 1233.313,
+      "y": 1233.313,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      },
+      {
+        "index": 1,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      },
+      {
+        "index": 2,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_Asphalt_6x6.Street_Asphalt_6x6",
+    "asset_name": "Street_Asphalt_6x6",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -300.0,
+      "y": -300.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 300.0,
+      "y": 300.0,
+      "z": -15.0
+    },
+    "dimensions_cm": {
+      "x": 600.0,
+      "y": 600.0,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 300.0,
+      "y": 300.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_Asphalt_9x9.Street_Asphalt_9x9",
+    "asset_name": "Street_Asphalt_9x9",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -900.0,
+      "y": -900.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -15.0
+    },
+    "dimensions_cm": {
+      "x": 900.0,
+      "y": 900.0,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 900.0,
+      "y": 900.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_Asphalt_Curve_2Lane.Street_Asphalt_Curve_2Lane",
+    "asset_name": "Street_Asphalt_Curve_2Lane",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -0.0,
+      "y": 0.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 1000.0,
+      "y": 1000.0,
+      "z": -15.0
+    },
+    "dimensions_cm": {
+      "x": 1000.0,
+      "y": 1000.0,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.0,
+      "y": -0.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_Asphalt_Curve_4Lane_Short.Street_Asphalt_Curve_4Lane_Short",
+    "asset_name": "Street_Asphalt_Curve_4Lane_Short",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -0.001,
+      "y": 0.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 1600.0,
+      "y": 1600.0,
+      "z": -15.0
+    },
+    "dimensions_cm": {
+      "x": 1600.001,
+      "y": 1600.0,
+      "z": 0.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.001,
+      "y": -0.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_Curve_2Lane.Street_Curve_2Lane",
+    "asset_name": "Street_Curve_2Lane",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -0.0,
+      "y": -0.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 1200.0,
+      "y": 1200.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 1200.0,
+      "y": 1200.0,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      },
+      {
+        "index": 1,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      },
+      {
+        "index": 2,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_Curve_2Lane_Curb.Street_Curve_2Lane_Curb",
+    "asset_name": "Street_Curve_2Lane_Curb",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -0.0,
+      "y": -0.0,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 1200.0,
+      "y": 1200.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 1200.0,
+      "y": 1200.0,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_Curve_4LaneShort.Street_Curve_4LaneShort",
+    "asset_name": "Street_Curve_4LaneShort",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -0.001,
+      "y": -0.001,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 1799.999,
+      "y": 1800.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 1799.999,
+      "y": 1800.001,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.001,
+      "y": 0.001,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      },
+      {
+        "index": 1,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      },
+      {
+        "index": 2,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_Curve_4Lane_Short_Curb.Street_Curve_4Lane_Short_Curb",
+    "asset_name": "Street_Curve_4Lane_Short_Curb",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -0.0,
+      "y": -0.001,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 1799.999,
+      "y": 1800.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 1799.999,
+      "y": 1800.001,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 0.0,
+      "y": 0.001,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  },
+  {
+    "asset_path": "/Game/DowntownKit/Meshes/Street_TIntersection.Street_TIntersection",
+    "asset_name": "Street_TIntersection",
+    "class": "StaticMesh",
+    "bounds_min": {
+      "x": -1233.313,
+      "y": -1233.313,
+      "z": -15.0
+    },
+    "bounds_max": {
+      "x": 1233.313,
+      "y": 900.0,
+      "z": 0.0
+    },
+    "dimensions_cm": {
+      "x": 2466.626,
+      "y": 2133.314,
+      "z": 15.0
+    },
+    "pivot_offset_from_bounds_min_cm": {
+      "x": 1233.313,
+      "y": 1233.313,
+      "z": 15.0
+    },
+    "materials": [
+      {
+        "index": 0,
+        "slot_name": "MI_Asphalt",
+        "material": "MI_Asphalt",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Asphalt.MI_Asphalt"
+      },
+      {
+        "index": 1,
+        "slot_name": "MI_StreetDecals",
+        "material": "MI_StreetDecals",
+        "material_path": "/Game/DowntownKit/Meshes/MI_StreetDecals.MI_StreetDecals"
+      },
+      {
+        "index": 2,
+        "slot_name": "MI_Trim_MetalConcrete",
+        "material": "MI_Trim_MetalConcrete",
+        "material_path": "/Game/DowntownKit/Meshes/MI_Trim_MetalConcrete.MI_Trim_MetalConcrete"
+      }
+    ],
+    "collision": {
+      "has_body_setup": true,
+      "collision_trace_flag": "<CollisionTraceFlag.CTF_USE_DEFAULT: 0>",
+      "box_count": 0,
+      "sphere_count": 0,
+      "capsule_count": 0,
+      "convex_count": 1,
+      "error": ""
+    },
+    "sockets": []
+  }
+]
