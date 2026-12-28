@@ -69,21 +69,32 @@ def tile_bbox(key: str) -> Tuple[float, float, float, float]:
 
 
 def split_way_by_tile(points: Sequence[Tuple[float, float]]) -> List[List[int]]:
-    """Indici dei nodi raggruppati per tile contigua; il nodo di confine viene
-    duplicato come chiusura della run precedente e apertura della successiva."""
-    runs: List[List[int]] = []
+    """Raggruppa i segmenti per tile usando il punto medio di ogni segmento.
+
+    Ogni segmento originale appartiene a una sola tile; quando cambia tile,
+    il nodo condiviso viene mantenuto come ultimo punto della run precedente
+    e primo punto della successiva. Le coordinate OSM non vengono modificate.
+    """
     if len(points) < 2:
-        return runs
-    cur = [0]
-    cur_key = tile_key(*points[0])
-    for i in range(1, len(points)):
-        k = tile_key(*points[i])
-        if k != cur_key:
-            runs.append(cur)
-            cur = [i - 1]
-            cur_key = k
-        cur.append(i)
-    runs.append(cur)
+        return []
+
+    runs: List[List[int]] = []
+    run_start = 0
+    first_mid = ((points[0][0] + points[1][0]) * 0.5,
+                 (points[0][1] + points[1][1]) * 0.5)
+    current_key = tile_key(*first_mid)
+
+    # j identifica il segmento points[j] -> points[j + 1].
+    for j in range(1, len(points) - 1):
+        midpoint = ((points[j][0] + points[j + 1][0]) * 0.5,
+                    (points[j][1] + points[j + 1][1]) * 0.5)
+        segment_key = tile_key(*midpoint)
+        if segment_key != current_key:
+            runs.append(list(range(run_start, j + 1)))
+            run_start = j
+            current_key = segment_key
+
+    runs.append(list(range(run_start, len(points))))
     return runs
 
 
