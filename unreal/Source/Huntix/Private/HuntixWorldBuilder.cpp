@@ -30,7 +30,6 @@
 namespace
 {
 	constexpr float RoadZ = 5.f;
-	constexpr float RoadThickness = 0.2f;
 
 	/**
 	 * SAT (separating axis theorem) fra due rettangoli: A e' assi-allineato
