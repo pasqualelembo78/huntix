@@ -391,15 +391,14 @@ void AHuntixWorldBuilder::SetupMaterials()
 
 	if (bPreferMobileSafeBase)
 	{
-		// Terreno/parchi: materiali texturizzati (erba reale, non tinta piatta).
 		// Strada: tinta piatta scura affidabile per leggibilita' su mobile.
+		// Terreno/parchi: verde solido affidabile (M_HuntixGrass su alcuni device
+		// mobile non campiona correttamente la texture => erba invisibile/nera).
 		// Marciapiede: materiale dedicato con fallback tinta.
 		MakeColor(RoadMaterial, SafeColorBase, FLinearColor(0.16f, 0.16f, 0.17f));
-		MakeMID(TerrainMaterial, GrassBase != nullptr ? GrassBase : SafeColorBase);
-		MakeMID(ParkMaterial, GrassBase != nullptr ? GrassBase : SafeColorBase);
+		MakeColor(TerrainMaterial, SafeColorBase, FLinearColor(0.18f, 0.42f, 0.14f));
+		MakeColor(ParkMaterial, SafeColorBase, FLinearColor(0.14f, 0.36f, 0.12f));
 		MakeMID(SidewalkMaterial, SidewalkBase != nullptr ? SidewalkBase : SafeColorBase);
-		if (TerrainMaterial == nullptr) MakeColor(TerrainMaterial, SafeColorBase, FLinearColor(0.20f, 0.33f, 0.16f));
-		if (ParkMaterial == nullptr) MakeColor(ParkMaterial, SafeColorBase, FLinearColor(0.18f, 0.38f, 0.16f));
 		if (SidewalkMaterial == nullptr) MakeColor(SidewalkMaterial, SafeColorBase, FLinearColor(0.62f, 0.62f, 0.60f));
 	}
 	else
@@ -660,6 +659,9 @@ void AHuntixWorldBuilder::SeedTraffic(TArray<TArray<FVector>>& Lanes)
 	UE_LOG(LogHuntix, Log,
 		TEXT("Traffico Unreal: %d veicoli su %d percorsi."),
 		TrafficVehicles.Num(), TrafficLanes.Num());
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Traffic] veicoli=%d percorsi=%d max=120"),
+		TrafficVehicles.Num(), TrafficLanes.Num()));
 }
 
 FTransform AHuntixWorldBuilder::TrafficTransform(

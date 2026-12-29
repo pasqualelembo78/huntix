@@ -512,7 +512,7 @@ private:
 	TObjectPtr<UHuntixAvatarComponent> Avatar;
 
 	bool bWardrobePreviewMode = false;
-	bool bRunEnabled = false;
+	bool bRunEnabled = true;
 	float WardrobePreviewYaw = 0.f;
 
 	float InteractTraceCooldown = 0.f;

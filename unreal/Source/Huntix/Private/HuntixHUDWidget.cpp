@@ -610,15 +610,18 @@ void UHuntixHUDWidget::BuildActionEntries(TArray<FMenuEntry>& Out) const
 		FHuntixAndroidBridge::SendToAndroid(TEXT("WhistleTaxi"), TEXT("{}"));
 		const_cast<UHuntixHUDWidget*>(this)->ShowToast(TEXT("Fischio!"));
 	}});
-	Out.Add({TEXT("CORRI / CAMMINA"), [this]() {
-		const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
-		if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter())
-		{
-			const bool bEnableRun = !CC->IsRunEnabled();
-			CC->SetRunEnabled(bEnableRun);
-			const_cast<UHuntixHUDWidget*>(this)->ShowToast(bEnableRun ? TEXT("Corsa attiva") : TEXT("Camminata"));
-		}
-	}});
+	{
+		const bool bRun = (C && C->IsRunEnabled());
+		Out.Add({bRun ? TEXT("CORSA: ON (tocca per camminare)") : TEXT("CORSA: OFF (tocca per correre)"), [this]() {
+			const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
+			if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter())
+			{
+				const bool bEnableRun = !CC->IsRunEnabled();
+				CC->SetRunEnabled(bEnableRun);
+				const_cast<UHuntixHUDWidget*>(this)->ShowToast(bEnableRun ? TEXT("Corsa attiva") : TEXT("Camminata"));
+			}
+		}});
+	}
 	Out.Add({TEXT("LAVORI"), [this]() {
 		const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
 		FHuntixAndroidBridge::SendToAndroid(TEXT("OpenJobs"), TEXT("{}"));
