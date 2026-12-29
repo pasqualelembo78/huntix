@@ -418,6 +418,15 @@ void AHuntixWorldBuilder::SetupMaterials()
 		bPreferMobileSafeBase ? 1 : 0,
 		SafeColorBase != nullptr ? *SafeColorBase->GetPathName() : TEXT("NULL"),
 		FlatBase != nullptr ? *FlatBase->GetPathName() : TEXT("NULL")));
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[WORLD_MAT_DIAG] setup terrain=%s park=%s road=%s sidewalk=%s tree=%s trunk=%s mobile=%d"),
+		TerrainMaterial ? *TerrainMaterial->GetPathName() : TEXT("NULL"),
+		ParkMaterial ? *ParkMaterial->GetPathName() : TEXT("NULL"),
+		RoadMaterial ? *RoadMaterial->GetPathName() : TEXT("NULL"),
+		SidewalkMaterial ? *SidewalkMaterial->GetPathName() : TEXT("NULL"),
+		TreeMaterial ? *TreeMaterial->GetPathName() : TEXT("NULL"),
+		TrunkMaterial ? *TrunkMaterial->GetPathName() : TEXT("NULL"),
+		bPreferMobileSafeBase ? 1 : 0));
 	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
 	BuildingMaterials.Reset();
 	BuildingAccentMaterials.Reset();

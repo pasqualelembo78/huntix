@@ -126,11 +126,10 @@ AHuntixSkyDome::AHuntixSkyDome()
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, this);
 		if (MID != nullptr)
 		{
-			// Colore cielo diurno (azzurro). Parametri comuni dei materiali debug.
-			MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.58f, 0.96f, 1.0f));
+			// Colore cielo diurno (azzurro). Parametri comuni per compatibilita'.
 			const FLinearColor SkyColor(0.36f, 0.62f, 0.98f, 1.0f);
 			static const FName ColorNames[] = {
-				TEXT(Color), TEXT(BaseColor), TEXT(Tint), TEXT(EmissiveColor), TEXT(Emissive)
+				TEXT("Color"), TEXT("BaseColor"), TEXT("Tint"), TEXT("EmissiveColor"), TEXT("Emissive")
 			};
 			for (const FName& N : ColorNames)
 			{
