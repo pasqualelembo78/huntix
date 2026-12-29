@@ -64,9 +64,35 @@ AHuntixSkyDome::AHuntixSkyDome()
 		TEXT("/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent.M_SimpleUnlitTranslucent"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HuntixSkyMat(
 		TEXT("/Game/Huntix/Materials/M_HuntixSky.M_HuntixSky"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HuntixFlatMat(
+		TEXT("/Game/Huntix/Materials/M_HuntixFlat.M_HuntixFlat"));
 
 	UMaterialInterface* Base = nullptr;
 	const TCHAR* BaseName = TEXT("none");
+#if PLATFORM_ANDROID
+	// Su mobile preferisci un materiale progetto semplice (packaged, no IsSky).
+	if (HuntixFlatMat.Succeeded())
+	{
+		Base = HuntixFlatMat.Object;
+		BaseName = TEXT("M_HuntixFlat");
+	}
+	else if (EmissiveMat.Succeeded())
+	{
+		Base = EmissiveMat.Object;
+		BaseName = TEXT("EmissiveMeshMaterial");
+	}
+	else if (UnlitMat.Succeeded())
+	{
+		Base = UnlitMat.Object;
+		BaseName = TEXT("M_SimpleUnlitTranslucent");
+	}
+	else if (HuntixSkyMat.Succeeded())
+	{
+		// Ultimo fallback: meglio un cielo potenzialmente imperfetto che nessun materiale.
+		Base = HuntixSkyMat.Object;
+		BaseName = TEXT("M_HuntixSky");
+	}
+#else
 	if (EmissiveMat.Succeeded())
 	{
 		Base = EmissiveMat.Object;
@@ -83,6 +109,7 @@ AHuntixSkyDome::AHuntixSkyDome()
 		Base = HuntixSkyMat.Object;
 		BaseName = TEXT("M_HuntixSky");
 	}
+#endif
 
 	if (Base != nullptr)
 	{
