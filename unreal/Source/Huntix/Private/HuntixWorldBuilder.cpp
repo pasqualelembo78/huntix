@@ -1,5 +1,7 @@
 #include "HuntixWorldBuilder.h"
 
+#include "HuntixStarterHouse.h"
+
 #include "Huntix.h"
 #include "HuntixAndroidBridge.h"
 #include "HuntixGeo.h"
@@ -270,6 +272,7 @@ void AHuntixWorldBuilder::HandleTilesReady()
 	}
 	// Tile ricaricate: anche la mesh del terreno va rigenerata.
 	bTerrainDirty = true;
+	bVisitSelectionDirty = true;
 	{
 		UGameInstance* GameInstance = GetWorld() != nullptr ? GetWorld()->GetGameInstance() : nullptr;
 		UHuntixTileSubsystem* Tiles = GameInstance != nullptr ? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
@@ -718,10 +721,211 @@ void AHuntixWorldBuilder::UpdateTraffic(float DeltaSeconds)
 	}
 }
 
+uint32 AHuntixWorldBuilder::HashPropertySeed(const FString& S)
+{
+	// FNV-1a 32-bit (deterministico)
+	uint32 H = 2166136261u;
+	for (TCHAR C : S)
+	{
+		H ^= static_cast<uint32>(C);
+		H *= 16777619u;
+	}
+	return H;
+}
+
+void AHuntixWorldBuilder::RefreshVisitPropertySelection()
+{
+	VisitProperties.Reset();
+	UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	UHuntixTileSubsystem* Tiles = GI ? GI->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Tiles == nullptr) return;
+
+	struct FCand
+	{
+		FString Id;
+		double Lat = 0.0;
+		double Lng = 0.0;
+		float Yaw = 0.0f;
+		float AreaM2 = 0.0f;
+	};
+	TArray<FCand> Cands;
+
+	for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
+	{
+		for (const FHuntixBuildingRec& B : Geo.BuildingShapes)
+		{
+			if (B.Outline.Num() < 3) continue;
+			const double Lat = B.Center.Lat != 0.0 ? B.Center.Lat : 0.0;
+			const double Lng = B.Center.Lng != 0.0 ? B.Center.Lng : 0.0;
+			if (Lat == 0.0 && Lng == 0.0) continue;
+			const float W = FMath::Max(B.Width, 0.0f);
+			const float D = FMath::Max(B.Depth, 0.0f);
+			const float Area = W * D;
+			if (Area < 60.0f || Area > 1200.0f) continue;
+			FCand C;
+			C.Id = FString::Printf(TEXT("osm:%lld"), static_cast<long long>(B.Id));
+			C.Lat = Lat;
+			C.Lng = Lng;
+			C.Yaw = B.Rotation;
+			C.AreaM2 = Area;
+			Cands.Add(MoveTemp(C));
+		}
+	}
+
+	Cands.Sort([](const FCand& A, const FCand& B)
+	{
+		if (A.Id != B.Id) return A.Id < B.Id;
+		if (A.Lat != B.Lat) return A.Lat < B.Lat;
+		return A.Lng < B.Lng;
+	});
+
+	const double MinDistM = 550.0;
+	const double CosRef = FMath::Cos(FMath::DegreesToRadians(Tiles->GetRefLat()));
+	auto DistM = [CosRef](double Lat1, double Lng1, double Lat2, double Lng2) -> double
+	{
+		const double Dx = (Lng2 - Lng1) * HuntixGeo::MetersPerDegLonBase * CosRef;
+		const double Dy = (Lat2 - Lat1) * HuntixGeo::MetersPerDegLat;
+		return FMath::Sqrt(Dx * Dx + Dy * Dy);
+	};
+
+	TArray<FCand> Picked;
+	Picked.Reserve(128);
+	for (const FCand& C : Cands)
+	{
+		bool bTooClose = false;
+		for (const FCand& P : Picked)
+		{
+			if (DistM(C.Lat, C.Lng, P.Lat, P.Lng) < MinDistM)
+			{
+				bTooClose = true;
+				break;
+			}
+		}
+		if (bTooClose) continue;
+		Picked.Add(C);
+		if (Picked.Num() >= 200) break;
+	}
+
+	for (const FCand& P : Picked)
+	{
+		const uint32 Seed = HashPropertySeed(P.Id);
+		FVisitProperty V;
+		V.Id = P.Id;
+		V.Lat = P.Lat;
+		V.Lng = P.Lng;
+		V.Yaw = P.Yaw;
+		V.Seed = Seed;
+		V.Floors = 1 + static_cast<int32>(Seed % 3);
+		V.bHasBasement = ((Seed / 7u) % 4u) == 0u;
+		V.bHasTerrace = ((Seed / 11u) % 3u) != 0u;
+		V.bHasGarage = ((Seed / 13u) % 3u) == 0u;
+		V.bHasSecondEntrance = ((Seed / 17u) % 4u) == 0u;
+		V.LivingRooms = ((Seed / 19u) % 2u) == 0u ? 2 : 1;
+		VisitProperties.Add(MoveTemp(V));
+	}
+
+	bVisitSelectionDirty = false;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Property] selezione deterministica: candidates=%d selected=%d (minDist=%.0fm)"),
+		Cands.Num(), VisitProperties.Num(), MinDistM));
+}
+
+void AHuntixWorldBuilder::UpdateVisitProperties()
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr) return;
+	UGameInstance* GI = World->GetGameInstance();
+	UHuntixTileSubsystem* Tiles = GI ? GI->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+	if (Tiles == nullptr || Tiles->GetLoadedTileCount() == 0) return;
+
+	if (bVisitSelectionDirty || VisitProperties.Num() == 0)
+	{
+		RefreshVisitPropertySelection();
+	}
+
+	double PlayerLat = Tiles->GetRefLat();
+	double PlayerLng = Tiles->GetRefLng();
+	TryGetPlayerGeo(PlayerLat, PlayerLng);
+	const double CosRef = FMath::Cos(FMath::DegreesToRadians(Tiles->GetRefLat()));
+	auto DistM2 = [CosRef](double Lat1, double Lng1, double Lat2, double Lng2) -> double
+	{
+		const double Dx = (Lng2 - Lng1) * HuntixGeo::MetersPerDegLonBase * CosRef;
+		const double Dy = (Lat2 - Lat1) * HuntixGeo::MetersPerDegLat;
+		return Dx * Dx + Dy * Dy;
+	};
+
+	const double SpawnRadiusM = 650.0;
+	const double DespawnRadiusM = 800.0;
+	const double SpawnRadiusM2 = SpawnRadiusM * SpawnRadiusM;
+	const double DespawnRadiusM2 = DespawnRadiusM * DespawnRadiusM;
+
+	for (auto It = SpawnedVisitHouses.CreateIterator(); It; ++It)
+	{
+		const FString Key = It.Key();
+		AHuntixStarterHouse* House = It.Value().Get();
+		const FVisitProperty* Prop = VisitProperties.FindByPredicate([&](const FVisitProperty& P){ return P.Id == Key; });
+		const bool bFar = (Prop == nullptr) || (DistM2(PlayerLat, PlayerLng, Prop->Lat, Prop->Lng) > DespawnRadiusM2);
+		if (bFar)
+		{
+			if (House != nullptr && !House->IsActorBeingDestroyed())
+			{
+				House->Destroy();
+			}
+			It.RemoveCurrent();
+		}
+	}
+
+	int32 SpawnedNow = 0;
+	for (const FVisitProperty& P : VisitProperties)
+	{
+		if (SpawnedVisitHouses.Contains(P.Id)) continue;
+		if (DistM2(PlayerLat, PlayerLng, P.Lat, P.Lng) > SpawnRadiusM2) continue;
+		if (SpawnedVisitHouses.Num() >= 12) break;
+
+		// Quota DEM al centro + piccolo margine (come starter house) per evitare interramento.
+		const float GroundZ = (ElevationAt(P.Lat, P.Lng) * 100.0f) + 20.0f;
+		const FVector Loc = ToLocal(P.Lat, P.Lng, GroundZ);
+		FTransform Xf(FRotator(0.0f, P.Yaw, 0.0f), Loc);
+		AHuntixStarterHouse* House = World->SpawnActorDeferred<AHuntixStarterHouse>(
+			AHuntixStarterHouse::StaticClass(), Xf, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (House == nullptr) continue;
+		House->SetHouseKit(EHuntixHouseKit::CozyHome,
+			FString::Printf(TEXT("CASA %dP"), P.Floors));
+		House->SetStarterHome(false);
+		AHuntixStarterHouse::FHouseVariantConfig Cfg;
+		Cfg.Floors = P.Floors;
+		Cfg.bHasBasement = P.bHasBasement;
+		Cfg.bHasTerrace = P.bHasTerrace;
+		Cfg.bHasGarage = P.bHasGarage;
+		Cfg.bHasSecondEntrance = P.bHasSecondEntrance;
+		Cfg.LivingRooms = P.LivingRooms;
+		Cfg.Seed = static_cast<int32>(P.Seed);
+		House->SetVariantConfig(Cfg);
+		House->FinishSpawning(Xf);
+		SpawnedVisitHouses.Add(P.Id, House);
+		++SpawnedNow;
+	}
+
+	if (SpawnedNow > 0)
+	{
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Property] spawn visitabili: +%d active=%d (radius %.0fm)"),
+			SpawnedNow, SpawnedVisitHouses.Num(), SpawnRadiusM));
+	}
+}
+
 void AHuntixWorldBuilder::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateTraffic(DeltaSeconds);
+
+	VisitPropertyRefreshAccum += DeltaSeconds;
+	if (VisitPropertyRefreshAccum >= 2.0f)
+	{
+		VisitPropertyRefreshAccum = 0.0f;
+		UpdateVisitProperties();
+	}
 }
 
 void AHuntixWorldBuilder::BuildFromTiles()

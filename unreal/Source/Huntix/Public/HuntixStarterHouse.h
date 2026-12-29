@@ -36,10 +36,26 @@ public:
 	AHuntixStarterHouse();
 	virtual void BeginPlay() override;
 
+	/** Config variante deterministica (basata su seed/property). Default = villa starter. */
+	struct FHouseVariantConfig
+	{
+		int32 Floors = 3;          // 1..3
+		bool bHasBasement = false;
+		bool bHasTerrace = true;
+		bool bHasGarage = false;
+		bool bHasSecondEntrance = false;
+		bool bDiningEntry = false;
+		int32 LivingRooms = 1;     // 1..2
+		int32 Seed = 0;
+	};
+
 	/** Kit e nome mostrato. Da chiamare prima di FinishSpawning (Build gira in BeginPlay). */
 	void SetHouseKit(EHuntixHouseKit InKit, const FString& InLabel);
 	/** Solo la casa del giocatore ha trigger di salvataggio e spawn dedicato. */
 	void SetStarterHome(bool bInStarter) { bStarterHome = bInStarter; }
+	/** Variante deterministica (solo per CozyHome/villa modulare). */
+	void SetVariantConfig(const FHouseVariantConfig& In) { Variant = In; }
+	const FHouseVariantConfig& GetVariantConfig() const { return Variant; }
 
 	EHuntixHouseKit GetHouseKit() const { return HouseKit; }
 	const FString& GetHouseLabel() const { return HouseLabel; }
@@ -138,6 +154,7 @@ private:
 	EHuntixHouseKit HouseKit = EHuntixHouseKit::CozyHome;
 	FString HouseLabel = TEXT("CASA HUNTIX");
 	bool bStarterHome = true;
+	FHouseVariantConfig Variant;
 	bool bBuilt = false;
 	/** Arredi interni non trovati nella cook/pak (diagnostica). */
 	int32 MissingMeshes = 0;

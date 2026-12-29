@@ -10,6 +10,7 @@ class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class USceneComponent;
 class UTextRenderComponent;
+class AHuntixStarterHouse;
 struct FHuntixTileGeo;
 
 /**
@@ -208,4 +209,29 @@ private:
 	double LastRebuildTime = -1000.0;
 	double LastStreamCheckTime = -1000.0;
 	double LastAreaRequestTime = -1000.0;
+
+	// --- Proprieta' visitabili (deterministiche, streammate) ---
+	struct FVisitProperty
+	{
+		FString Id;
+		double Lat = 0.0;
+		double Lng = 0.0;
+		float Yaw = 0.0f;
+		int32 Floors = 1;
+		bool bHasBasement = false;
+		bool bHasTerrace = false;
+		bool bHasGarage = false;
+		bool bHasSecondEntrance = false;
+		int32 LivingRooms = 1;
+		uint32 Seed = 0;
+	};
+	void RefreshVisitPropertySelection();
+	void UpdateVisitProperties();
+	static uint32 HashPropertySeed(const FString& S);
+
+	TArray<FVisitProperty> VisitProperties;
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<AHuntixStarterHouse>> SpawnedVisitHouses;
+	bool bVisitSelectionDirty = true;
+	float VisitPropertyRefreshAccum = 0.0f;
 };
