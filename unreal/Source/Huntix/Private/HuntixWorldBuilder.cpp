@@ -157,7 +157,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(
 		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshAsset(
-		TEXT("/Game/DowntownKit/Meshes/Street_Asphalt_6x6.Street_Asphalt_6x6"));
+		TEXT("/Game/DowntownKit/Meshes/Street_2Lane_noSidewalk.Street_2Lane_noSidewalk"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
 		TEXT("/Game/DowntownKit/Meshes/Building_Small_1.Building_Small_1"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> MediumBld(
@@ -407,7 +407,14 @@ void AHuntixWorldBuilder::SetupMaterials()
 	MakeColor(LineMaterial, FlatBase, FLinearColor(0.90f, 0.78f, 0.18f));
 	MakeColor(VehicleMaterial, FlatBase, FLinearColor(0.65f, 0.18f, 0.12f));
 
-	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
+	if (RoadMaterial != nullptr)
+	{
+		const int32 RoadMatSlots = Roads->GetStaticMesh() ? Roads->GetStaticMesh()->GetStaticMaterials().Num() : 1;
+		for (int32 Slot = 0; Slot < FMath::Max(1, RoadMatSlots); ++Slot)
+		{
+			Roads->SetMaterial(Slot, RoadMaterial);
+		}
+	}
 	if (SidewalkMaterial != nullptr) Sidewalks->SetMaterial(0, SidewalkMaterial);
 	if (LineMaterial != nullptr) RoadLines->SetMaterial(0, LineMaterial);
 	// Edifici: applica materiale colorato (i materiali DowntownKit risultano neri su mobile).
