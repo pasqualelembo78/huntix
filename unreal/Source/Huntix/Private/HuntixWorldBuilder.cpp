@@ -341,17 +341,15 @@ void AHuntixWorldBuilder::SetupMaterials()
 	if (SidewalkBase == nullptr) SidewalkBase = FlatBase;
 
 #if PLATFORM_ANDROID
-	// Su mobile: per colori solidi usa EmissiveMeshMaterial (parametri colore
-	// affidabili). Per terreno/parchi usa MID verde affidabile (evita materiali
-	// texturizzati che su mobile possono risultare neri/invisibili).
+	// Su mobile usa materiali progetto (cotti) e evita dipendenze da parametri
+	// non garantiti: terreno/parchi/strade/marciapiedi usano i materiali
+	// texturizzati dedicati; i colori solidi (alberi/edifici/linee) usano
+	// M_HuntixSurface/Flat con piu' nomi parametro per massima compatibilita'.
 	const bool bPreferMobileSafeBase = true;
 #else
 	const bool bPreferMobileSafeBase = false;
 #endif
-	UMaterialInterface* EmissiveBase = LoadMat(
-		TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
-	UMaterialInterface* SafeColorBase = (EmissiveBase != nullptr) ? EmissiveBase
-		: ((SurfaceBase != nullptr) ? SurfaceBase : FlatBase);
+	UMaterialInterface* SafeColorBase = (SurfaceBase != nullptr) ? SurfaceBase : FlatBase;
 	if (SafeColorBase == nullptr) SafeColorBase = Legacy;
 	if (bPreferMobileSafeBase && SafeColorBase != nullptr)
 	{
@@ -393,12 +391,16 @@ void AHuntixWorldBuilder::SetupMaterials()
 
 	if (bPreferMobileSafeBase)
 	{
-		// Mobile: usa colori solidi affidabili (evita materiali texturizzati che
-		// possono risultare neri/invisibili su device). Priorita': visibilita'.
-		MakeColor(RoadMaterial, SafeColorBase, FLinearColor(0.18f, 0.18f, 0.20f));
-		MakeColor(TerrainMaterial, SafeColorBase, FLinearColor(0.20f, 0.42f, 0.18f));
-		MakeColor(ParkMaterial, SafeColorBase, FLinearColor(0.16f, 0.50f, 0.18f));
-		MakeColor(SidewalkMaterial, SafeColorBase, FLinearColor(0.58f, 0.58f, 0.56f));
+		// Terreno/parchi: materiali texturizzati (erba reale, non tinta piatta).
+		// Strada: tinta piatta scura affidabile per leggibilita' su mobile.
+		// Marciapiede: materiale dedicato con fallback tinta.
+		MakeColor(RoadMaterial, SafeColorBase, FLinearColor(0.16f, 0.16f, 0.17f));
+		MakeMID(TerrainMaterial, GrassBase != nullptr ? GrassBase : SafeColorBase);
+		MakeMID(ParkMaterial, GrassBase != nullptr ? GrassBase : SafeColorBase);
+		MakeMID(SidewalkMaterial, SidewalkBase != nullptr ? SidewalkBase : SafeColorBase);
+		if (TerrainMaterial == nullptr) MakeColor(TerrainMaterial, SafeColorBase, FLinearColor(0.20f, 0.33f, 0.16f));
+		if (ParkMaterial == nullptr) MakeColor(ParkMaterial, SafeColorBase, FLinearColor(0.18f, 0.38f, 0.16f));
+		if (SidewalkMaterial == nullptr) MakeColor(SidewalkMaterial, SafeColorBase, FLinearColor(0.62f, 0.62f, 0.60f));
 	}
 	else
 	{
