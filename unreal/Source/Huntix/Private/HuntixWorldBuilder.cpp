@@ -334,6 +334,20 @@ void AHuntixWorldBuilder::SetupMaterials()
 	if (GrassBase == nullptr) GrassBase = FlatBase;
 	if (SidewalkBase == nullptr) SidewalkBase = FlatBase;
 
+#if PLATFORM_ANDROID
+	// Su Android i materiali custom/world-aligned possono risultare non visibili
+	// (parametri/feature non compatibili). Usa una base mobile-safe per garantire
+	// rendering; il colore viene applicato via MID dove previsto.
+	const bool bPreferMobileSafeBase = true;
+#else
+	const bool bPreferMobileSafeBase = false;
+#endif
+	UMaterialInterface* SafeColorBase = Legacy != nullptr ? Legacy : FlatBase;
+	if (bPreferMobileSafeBase && SafeColorBase != nullptr)
+	{
+		FlatBase = SafeColorBase;
+	}
+
 	UE_LOG(LogHuntix, Log,
 		TEXT("[WorldBuilder] SetupMaterials flat=%s road=%s grass=%s side=%s"),
 		FlatBase != nullptr ? *FlatBase->GetPathName() : TEXT("NULL"),
@@ -359,16 +373,28 @@ void AHuntixWorldBuilder::SetupMaterials()
 		}
 	};
 
-	MakeMID(RoadMaterial, RoadBase);
-	MakeMID(TerrainMaterial, GrassBase);
-	MakeMID(ParkMaterial, GrassBase);
-	MakeMID(SidewalkMaterial, SidewalkBase);
+	if (bPreferMobileSafeBase && SafeColorBase != nullptr)
+	{
+		// Colori solidi: massima compatibilita' mobile.
+		MakeColor(RoadMaterial, SafeColorBase, FLinearColor(0.16f, 0.16f, 0.17f));
+		MakeColor(TerrainMaterial, SafeColorBase, FLinearColor(0.20f, 0.33f, 0.16f));
+		MakeColor(ParkMaterial, SafeColorBase, FLinearColor(0.18f, 0.38f, 0.16f));
+		MakeColor(SidewalkMaterial, SafeColorBase, FLinearColor(0.62f, 0.62f, 0.60f));
+	}
+	else
+	{
+		MakeMID(RoadMaterial, RoadBase);
+		MakeMID(TerrainMaterial, GrassBase);
+		MakeMID(ParkMaterial, GrassBase);
+		MakeMID(SidewalkMaterial, SidewalkBase);
+	}
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[Strade] materiali: roadBase=%s roadMID=%d sidewalkMID=%d lineeMID=%d"),
+		TEXT("[Strade] materiali: roadBase=%s roadMID=%d sidewalkMID=%d lineeMID=%d mobileSafe=%d"),
 		RoadBase != nullptr ? *RoadBase->GetPathName() : TEXT("NULL"),
 		RoadMaterial != nullptr ? 1 : 0,
 		SidewalkMaterial != nullptr ? 1 : 0,
-		LineMaterial != nullptr ? 1 : 0));
+		LineMaterial != nullptr ? 1 : 0,
+		bPreferMobileSafeBase ? 1 : 0));
 	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
 	BuildingMaterials.Reset();
 	BuildingAccentMaterials.Reset();
