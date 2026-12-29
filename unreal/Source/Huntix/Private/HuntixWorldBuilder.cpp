@@ -890,8 +890,17 @@ void AHuntixWorldBuilder::UpdateVisitProperties()
 			AHuntixStarterHouse::StaticClass(), Xf, nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (House == nullptr) continue;
-		House->SetHouseKit(EHuntixHouseKit::CozyHome,
-			FString::Printf(TEXT("CASA %dP"), P.Floors));
+		// Variante deterministica: mix di kit esistenti (tutti fisici/entrabili).
+		EHuntixHouseKit Kit = EHuntixHouseKit::CozyHome;
+		const uint32 K = P.Seed % 4u;
+		if (K == 1u) Kit = EHuntixHouseKit::Quaternius;
+		else if (K == 2u) Kit = EHuntixHouseKit::Kenney;
+		else if (K == 3u) Kit = EHuntixHouseKit::Loafbrr;
+		const TCHAR* KitName = TEXT("Villa");
+		if (Kit == EHuntixHouseKit::Quaternius) KitName = TEXT("Casa");
+		else if (Kit == EHuntixHouseKit::Kenney) KitName = TEXT("CasaK");
+		else if (Kit == EHuntixHouseKit::Loafbrr) KitName = TEXT("CasaL");
+		House->SetHouseKit(Kit, FString::Printf(TEXT("%s #%u"), KitName, (P.Seed % 1000u)));
 		House->SetStarterHome(false);
 		AHuntixStarterHouse::FHouseVariantConfig Cfg;
 		Cfg.Floors = P.Floors;
