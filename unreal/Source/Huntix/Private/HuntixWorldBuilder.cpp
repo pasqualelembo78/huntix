@@ -389,12 +389,14 @@ void AHuntixWorldBuilder::SetupMaterials()
 		MakeMID(SidewalkMaterial, SidewalkBase);
 	}
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[Strade] materiali: roadBase=%s roadMID=%d sidewalkMID=%d lineeMID=%d mobileSafe=%d"),
+		TEXT("[Strade] materiali: roadBase=%s roadMID=%d sidewalkMID=%d lineeMID=%d mobileSafe=%d safeBase=%s flatBase=%s"),
 		RoadBase != nullptr ? *RoadBase->GetPathName() : TEXT("NULL"),
 		RoadMaterial != nullptr ? 1 : 0,
 		SidewalkMaterial != nullptr ? 1 : 0,
 		LineMaterial != nullptr ? 1 : 0,
-		bPreferMobileSafeBase ? 1 : 0));
+		bPreferMobileSafeBase ? 1 : 0,
+		SafeColorBase != nullptr ? *SafeColorBase->GetPathName() : TEXT("NULL"),
+		FlatBase != nullptr ? *FlatBase->GetPathName() : TEXT("NULL")));
 	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
 	BuildingMaterials.Reset();
 	BuildingAccentMaterials.Reset();
@@ -1435,6 +1437,14 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		RoadSegments, Roads->GetInstanceCount(), RoadTooShort, RoadPointsOutsideRing,
 		Roads->IsRegistered() ? 1 : 0, Roads->IsVisible() ? 1 : 0,
 		DiagRoadMat ? *DiagRoadMat->GetPathName() : TEXT("NULL")));
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[WORLD_MAT_DIAG] terrainMat=%s parkMat=%s treeMat=%s trunkMat=%s parks=%d trees=%d trunks=%d terrainSections=%d"),
+		TerrainMaterial ? *TerrainMaterial->GetPathName() : TEXT("NULL"),
+		Parks->GetMaterial(0) ? *Parks->GetMaterial(0)->GetPathName() : TEXT("NULL"),
+		Trees->GetMaterial(0) ? *Trees->GetMaterial(0)->GetPathName() : TEXT("NULL"),
+		Trunks->GetMaterial(0) ? *Trunks->GetMaterial(0)->GetPathName() : TEXT("NULL"),
+		Parks->GetInstanceCount(), Trees->GetInstanceCount(), Trunks->GetInstanceCount(),
+		TerrainSectionCount));
 	SeedTraffic(TrafficCandidates);
 
 	// Il set dei chunk renderizzati viene mantenuto tra gli spostamenti;
