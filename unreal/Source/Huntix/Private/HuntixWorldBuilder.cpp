@@ -335,14 +335,13 @@ void AHuntixWorldBuilder::SetupMaterials()
 	if (SidewalkBase == nullptr) SidewalkBase = FlatBase;
 
 #if PLATFORM_ANDROID
-	// Su Android i materiali custom/world-aligned possono risultare non visibili
-	// (parametri/feature non compatibili). Usa una base mobile-safe per garantire
-	// rendering; il colore viene applicato via MID dove previsto.
+	// Su mobile preferisci M_HuntixFlat (semplice) come base colore; evita
+	// BasicShapeMaterial che puo' non esporre il parametro "Color" usato dai MID.
 	const bool bPreferMobileSafeBase = true;
 #else
 	const bool bPreferMobileSafeBase = false;
 #endif
-	UMaterialInterface* SafeColorBase = Legacy != nullptr ? Legacy : FlatBase;
+	UMaterialInterface* SafeColorBase = (FlatBase != nullptr) ? FlatBase : Legacy;
 	if (bPreferMobileSafeBase && SafeColorBase != nullptr)
 	{
 		FlatBase = SafeColorBase;
