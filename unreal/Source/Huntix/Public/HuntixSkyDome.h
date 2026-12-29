@@ -25,5 +25,8 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Cielo")
 	TObjectPtr<UStaticMeshComponent> SkyMesh;
 
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Cielo")
+	TObjectPtr<UStaticMeshComponent> SunMesh;
+
 	void FollowView();
 };

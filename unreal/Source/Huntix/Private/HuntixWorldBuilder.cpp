@@ -326,6 +326,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 	UMaterialInterface* SidewalkBase = LoadMat(
 		TEXT("/Game/Huntix/Materials/M_HuntixSidewalk.M_HuntixSidewalk"));
 
+	UMaterialInterface* SurfaceBase = LoadMat(
+		TEXT("/Game/Huntix/Materials/M_HuntixSurface.M_HuntixSurface"));
 	UMaterialInterface* Legacy = LoadMat(
 		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (Legacy == nullptr)
@@ -339,24 +341,28 @@ void AHuntixWorldBuilder::SetupMaterials()
 	if (SidewalkBase == nullptr) SidewalkBase = FlatBase;
 
 #if PLATFORM_ANDROID
-	// Su mobile preferisci M_HuntixFlat (semplice) come base colore; evita
-	// BasicShapeMaterial che puo' non esporre il parametro "Color" usato dai MID.
+	// Su mobile usa materiali progetto (cotti) e evita dipendenze da parametri
+	// non garantiti: terreno/parchi/strade/marciapiedi usano i materiali
+	// texturizzati dedicati; i colori solidi (alberi/edifici/linee) usano
+	// M_HuntixSurface/Flat con piu' nomi parametro per massima compatibilita'.
 	const bool bPreferMobileSafeBase = true;
 #else
 	const bool bPreferMobileSafeBase = false;
 #endif
-	UMaterialInterface* SafeColorBase = (FlatBase != nullptr) ? FlatBase : Legacy;
+	UMaterialInterface* SafeColorBase = (SurfaceBase != nullptr) ? SurfaceBase : FlatBase;
+	if (SafeColorBase == nullptr) SafeColorBase = Legacy;
 	if (bPreferMobileSafeBase && SafeColorBase != nullptr)
 	{
 		FlatBase = SafeColorBase;
 	}
 
 	UE_LOG(LogHuntix, Log,
-		TEXT("[WorldBuilder] SetupMaterials flat=%s road=%s grass=%s side=%s"),
+		TEXT("[WorldBuilder] SetupMaterials flat=%s road=%s grass=%s side=%s safe=%s"),
 		FlatBase != nullptr ? *FlatBase->GetPathName() : TEXT("NULL"),
 		RoadBase != nullptr ? *RoadBase->GetPathName() : TEXT("NULL"),
 		GrassBase != nullptr ? *GrassBase->GetPathName() : TEXT("NULL"),
-		SidewalkBase != nullptr ? *SidewalkBase->GetPathName() : TEXT("NULL"));
+		SidewalkBase != nullptr ? *SidewalkBase->GetPathName() : TEXT("NULL"),
+		SafeColorBase != nullptr ? *SafeColorBase->GetPathName() : TEXT("NULL"));
 
 	auto MakeMID = [this](TObjectPtr<UMaterialInstanceDynamic>& Out,
 		UMaterialInterface* Parent)
@@ -370,19 +376,31 @@ void AHuntixWorldBuilder::SetupMaterials()
 		MakeMID(Out, Parent);
 		if (Out != nullptr)
 		{
-			Out->SetVectorParameterValue(TEXT("Color"), Color);
-			Out->SetVectorParameterValue(TEXT("BaseColor"), Color);
-			Out->SetVectorParameterValue(TEXT("Tint"), Color);
+			static const FName Names[] = {
+				TEXT("Color"), TEXT("BaseColor"), TEXT("Tint"), TEXT("TintColor"),
+				TEXT("Albedo"), TEXT("DiffuseColor"), TEXT("Base Color")
+			};
+			for (const FName& N : Names)
+			{
+				Out->SetVectorParameterValue(N, Color);
+			}
+			Out->SetScalarParameterValue(TEXT("Roughness"), 0.85f);
+			Out->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
 		}
 	};
 
-	if (bPreferMobileSafeBase && SafeColorBase != nullptr)
+	if (bPreferMobileSafeBase)
 	{
-		// Colori solidi: massima compatibilita' mobile.
+		// Terreno/parchi: materiali texturizzati (erba reale, non tinta piatta).
+		// Strada: tinta piatta scura affidabile per leggibilita' su mobile.
+		// Marciapiede: materiale dedicato con fallback tinta.
 		MakeColor(RoadMaterial, SafeColorBase, FLinearColor(0.16f, 0.16f, 0.17f));
-		MakeColor(TerrainMaterial, SafeColorBase, FLinearColor(0.20f, 0.33f, 0.16f));
-		MakeColor(ParkMaterial, SafeColorBase, FLinearColor(0.18f, 0.38f, 0.16f));
-		MakeColor(SidewalkMaterial, SafeColorBase, FLinearColor(0.62f, 0.62f, 0.60f));
+		MakeMID(TerrainMaterial, GrassBase != nullptr ? GrassBase : SafeColorBase);
+		MakeMID(ParkMaterial, GrassBase != nullptr ? GrassBase : SafeColorBase);
+		MakeMID(SidewalkMaterial, SidewalkBase != nullptr ? SidewalkBase : SafeColorBase);
+		if (TerrainMaterial == nullptr) MakeColor(TerrainMaterial, SafeColorBase, FLinearColor(0.20f, 0.33f, 0.16f));
+		if (ParkMaterial == nullptr) MakeColor(ParkMaterial, SafeColorBase, FLinearColor(0.18f, 0.38f, 0.16f));
+		if (SidewalkMaterial == nullptr) MakeColor(SidewalkMaterial, SafeColorBase, FLinearColor(0.62f, 0.62f, 0.60f));
 	}
 	else
 	{
@@ -431,11 +449,18 @@ void AHuntixWorldBuilder::SetupMaterials()
 		MakeColor(Mat, FlatBase, C);
 		if (Mat != nullptr) BuildingAccentMaterials.Add(Mat);
 	}
+	UMaterialInterface* LeafMI = LoadMat(TEXT("/Game/Huntix/Materials/MI_HuntixLeaf.MI_HuntixLeaf"));
+	UMaterialInterface* WoodMI = LoadMat(TEXT("/Game/Huntix/Materials/MI_HuntixWoodDark.MI_HuntixWoodDark"));
+	UMaterialInterface* GoldMI = LoadMat(TEXT("/Game/Huntix/Materials/MI_HuntixGold.MI_HuntixGold"));
 	MakeColor(BuildingMaterial, FlatBase, FLinearColor(0.78f, 0.74f, 0.68f));
 	MakeColor(RoofMaterial, FlatBase, FLinearColor(0.24f, 0.19f, 0.16f));
-	MakeColor(TreeMaterial, FlatBase, FLinearColor(0.10f, 0.42f, 0.12f));
-	MakeColor(TrunkMaterial, FlatBase, FLinearColor(0.28f, 0.18f, 0.10f));
-	MakeColor(LineMaterial, FlatBase, FLinearColor(0.90f, 0.78f, 0.18f));
+	// Alberi: preferisci MI dedicate (gia' colorate) per evitare dipendenza dal parametro Color.
+	if (LeafMI != nullptr) { MakeMID(TreeMaterial, LeafMI); }
+	else { MakeColor(TreeMaterial, FlatBase, FLinearColor(0.10f, 0.42f, 0.12f)); }
+	if (WoodMI != nullptr) { MakeMID(TrunkMaterial, WoodMI); }
+	else { MakeColor(TrunkMaterial, FlatBase, FLinearColor(0.28f, 0.18f, 0.10f)); }
+	if (GoldMI != nullptr) { MakeMID(LineMaterial, GoldMI); }
+	else { MakeColor(LineMaterial, FlatBase, FLinearColor(0.90f, 0.78f, 0.18f)); }
 	MakeColor(VehicleMaterial, FlatBase, FLinearColor(0.65f, 0.18f, 0.12f));
 
 	if (RoadMaterial != nullptr)

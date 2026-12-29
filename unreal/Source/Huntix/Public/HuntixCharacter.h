@@ -38,6 +38,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Huntix|Camera")
 	bool IsThirdPerson() const { return bThirdPerson; }
 
+	/** Corsa (stile gioco mobile): toggle da menu/HUD. */
+	UFUNCTION(BlueprintCallable, Category = "Huntix|Movement")
+	void SetRunEnabled(bool bEnable);
+
+	UFUNCTION(BlueprintCallable, Category = "Huntix|Movement")
+	void ToggleRun();
+
+	UFUNCTION(BlueprintPure, Category = "Huntix|Movement")
+	bool IsRunEnabled() const { return bRunEnabled; }
+
 	/** Salto manuale: in MOVE_Flying il salto nativo del Character non si applica. */
 	virtual void Jump() override;
 
@@ -73,6 +83,12 @@ public:
 	/** Numero di kit riparazione vetri (sincronizzato da Android). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Interact")
 	int32 RepairKitCount = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Movement")
+	float WalkSpeed = 190.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Movement")
+	float RunSpeed = 360.f;
 
 	// ── Sistema universale di interazione ──────────────────────────────────
 	/** Nome dell'oggetto sotto focus (vuoto se nessuno). */
@@ -496,6 +512,7 @@ private:
 	TObjectPtr<UHuntixAvatarComponent> Avatar;
 
 	bool bWardrobePreviewMode = false;
+	bool bRunEnabled = false;
 	float WardrobePreviewYaw = 0.f;
 
 	float InteractTraceCooldown = 0.f;

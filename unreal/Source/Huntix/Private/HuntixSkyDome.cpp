@@ -30,6 +30,17 @@ AHuntixSkyDome::AHuntixSkyDome()
 	// visibile dall'interno anche se il materiale non e' two-sided.
 	SkyMesh->SetRelativeScale3D(FVector(-50000.f, 50000.f, 50000.f));
 
+	SunMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SunMesh"));
+	SunMesh->SetupAttachment(SkyMesh);
+	SunMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SunMesh->SetGenerateOverlapEvents(false);
+	SunMesh->SetCastShadow(false);
+	SunMesh->bReceivesDecals = false;
+	SunMesh->SetMobility(EComponentMobility::Movable);
+	// Sole visivo semplice: sfera luminosa alta nel cielo (scala relativa al dome).
+	SunMesh->SetRelativeLocation(FVector(0.0f, 0.25f, 0.72f));
+	SunMesh->SetRelativeScale3D(FVector(0.004f, 0.004f, 0.004f));
+
 	// La sfera deve essere visibile dall'interno.
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SkyMeshAsset(
 		TEXT("/Engine/EngineSky/SM_SkySphere.SM_SkySphere"));
@@ -70,13 +81,9 @@ AHuntixSkyDome::AHuntixSkyDome()
 	UMaterialInterface* Base = nullptr;
 	const TCHAR* BaseName = TEXT("none");
 #if PLATFORM_ANDROID
-	// Su mobile preferisci un materiale progetto semplice (packaged, no IsSky).
-	if (HuntixFlatMat.Succeeded())
-	{
-		Base = HuntixFlatMat.Object;
-		BaseName = TEXT("M_HuntixFlat");
-	}
-	else if (EmissiveMat.Succeeded())
+	// Su mobile: preferisci un materiale che risponda sicuramente ai parametri
+	// colore (Emissive/Unlit engine). M_HuntixFlat e' fallback packaged.
+	if (EmissiveMat.Succeeded())
 	{
 		Base = EmissiveMat.Object;
 		BaseName = TEXT("EmissiveMeshMaterial");
@@ -86,9 +93,13 @@ AHuntixSkyDome::AHuntixSkyDome()
 		Base = UnlitMat.Object;
 		BaseName = TEXT("M_SimpleUnlitTranslucent");
 	}
+	else if (HuntixFlatMat.Succeeded())
+	{
+		Base = HuntixFlatMat.Object;
+		BaseName = TEXT("M_HuntixFlat");
+	}
 	else if (HuntixSkyMat.Succeeded())
 	{
-		// Ultimo fallback: meglio un cielo potenzialmente imperfetto che nessun materiale.
 		Base = HuntixSkyMat.Object;
 		BaseName = TEXT("M_HuntixSky");
 	}
@@ -105,7 +116,6 @@ AHuntixSkyDome::AHuntixSkyDome()
 	}
 	else if (HuntixSkyMat.Succeeded())
 	{
-		// Fallback: meglio un cielo potenzialmente imperfetto che nessun materiale.
 		Base = HuntixSkyMat.Object;
 		BaseName = TEXT("M_HuntixSky");
 	}
@@ -118,7 +128,14 @@ AHuntixSkyDome::AHuntixSkyDome()
 		{
 			// Colore cielo diurno (azzurro). Parametri comuni dei materiali debug.
 			MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.58f, 0.96f, 1.0f));
-			MID->SetVectorParameterValue(TEXT("EmissiveColor"), FLinearColor(0.32f, 0.58f, 0.96f, 1.0f));
+			const FLinearColor SkyColor(0.36f, 0.62f, 0.98f, 1.0f);
+			static const FName ColorNames[] = {
+				TEXT(Color), TEXT(BaseColor), TEXT(Tint), TEXT(EmissiveColor), TEXT(Emissive)
+			};
+			for (const FName& N : ColorNames)
+			{
+				MID->SetVectorParameterValue(N, SkyColor);
+			}
 			MID->SetScalarParameterValue(TEXT("Opacity"), 1.0f);
 			SkyMesh->SetMaterial(0, MID);
 			FHuntixAndroidBridge::Diag(FString::Printf(
@@ -135,6 +152,39 @@ AHuntixSkyDome::AHuntixSkyDome()
 	{
 		FHuntixAndroidBridge::Diag(TEXT("[SkyDome] ERRORE: nessun materiale sky trovato"));
 		UE_LOG(LogHuntixSky, Warning, TEXT("Materiale sky non trovato."));
+	}
+
+	// Sole semplice (mobile-friendly): mesh sfera emissiva, niente dipendenze.
+	if (SunMesh != nullptr)
+	{
+		static ConstructorHelpers::FObjectFinder<UStaticMesh> SunSphere(
+			TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		if (SunSphere.Succeeded())
+		{
+			SunMesh->SetStaticMesh(SunSphere.Object);
+		}
+		UMaterialInterface* SunBase = nullptr;
+		if (EmissiveMat.Succeeded()) SunBase = EmissiveMat.Object;
+		else if (UnlitMat.Succeeded()) SunBase = UnlitMat.Object;
+		else if (Base != nullptr) SunBase = Base;
+		if (SunBase != nullptr)
+		{
+			UMaterialInstanceDynamic* SunMID = UMaterialInstanceDynamic::Create(SunBase, this);
+			if (SunMID != nullptr)
+			{
+				const FLinearColor SunColor(1.0f, 0.95f, 0.72f, 1.0f);
+				static const FName SunNames[] = { TEXT("Color"), TEXT("BaseColor"), TEXT("Tint"), TEXT("EmissiveColor"), TEXT("Emissive") };
+				for (const FName& N : SunNames) SunMID->SetVectorParameterValue(N, SunColor);
+				SunMID->SetScalarParameterValue(TEXT("Opacity"), 1.0f);
+				SunMID->SetScalarParameterValue(TEXT("Emissive"), 3.0f);
+				SunMesh->SetMaterial(0, SunMID);
+			}
+			else
+			{
+				SunMesh->SetMaterial(0, SunBase);
+			}
+		}
+		SunMesh->SetCanEverAffectNavigation(false);
 	}
 
 	// Il cielo non deve essere cullato ne' proiettare ombre.

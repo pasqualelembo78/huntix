@@ -532,10 +532,20 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			{
 				Move->SetMovementMode(MOVE_Flying);
 			}
-			// Lo sprint dell'HUD cambia MaxWalkSpeed; in Flying il limite e' MaxFlySpeed.
-			// Se l'energia e' al minimo il passo rallenta (conseguenza concreta).
+			// Velocita' stile gioco: camminata/corsa toggle, con energia.
 			const float EnergyNow = Needs ? Needs->Energy : 100.f;
-			Move->MaxFlySpeed = (EnergyNow < 8.f) ? 85.f : Move->MaxWalkSpeed;
+			const float MoveInputMag = FVector2D(LastMoveForward, LastMoveRight).Size();
+			const bool bHasMoveInput = MoveInputMag > 0.05f;
+			const bool bCanRun = EnergyNow > 10.f;
+			const bool bIsRunningNow = bRunEnabled && bHasMoveInput && bCanRun;
+			const float TargetSpeed = (EnergyNow < 8.f) ? 85.f : ((bRunEnabled && bCanRun) ? RunSpeed : WalkSpeed);
+			Move->MaxWalkSpeed = TargetSpeed;
+			Move->MaxFlySpeed = TargetSpeed;
+			// Corsa reale: consumo energia extra (solo quando si muove a terra).
+			if (bIsRunningNow && bGrounded && Needs != nullptr)
+			{
+				Needs->Energy = FMath::Clamp(Needs->Energy - 1.6f * DeltaSeconds, 0.f, 100.f);
+			}
 			// PhysFlying altrimenti azzera Z (braking) e l'animazione resta "jump".
 			Move->BrakingDecelerationFlying = 0.f;
 			Move->Velocity.Z = VerticalVelocity;
@@ -2264,6 +2274,22 @@ void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 void AHuntixCharacter::ToggleCameraMode()
 {
 	SetThirdPerson(!bThirdPerson);
+}
+
+void AHuntixCharacter::SetRunEnabled(bool bEnable)
+{
+	bRunEnabled = bEnable;
+	const float Speed = bRunEnabled ? RunSpeed : WalkSpeed;
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = Speed;
+		Move->MaxFlySpeed = Speed;
+	}
+}
+
+void AHuntixCharacter::ToggleRun()
+{
+	SetRunEnabled(!bRunEnabled);
 }
 
 void AHuntixCharacter::SetThirdPerson(bool bEnable)

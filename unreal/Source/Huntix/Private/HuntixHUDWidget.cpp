@@ -610,16 +610,13 @@ void UHuntixHUDWidget::BuildActionEntries(TArray<FMenuEntry>& Out) const
 		FHuntixAndroidBridge::SendToAndroid(TEXT("WhistleTaxi"), TEXT("{}"));
 		const_cast<UHuntixHUDWidget*>(this)->ShowToast(TEXT("Fischio!"));
 	}});
-	Out.Add({TEXT("SPRINT"), [this]() {
+	Out.Add({TEXT("CORRI / CAMMINA"), [this]() {
 		const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
 		if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter())
 		{
-			if (UCharacterMovementComponent* M = CC->GetCharacterMovement())
-			{
-				const bool bFast = M->MaxWalkSpeed > 300.f;
-				M->MaxWalkSpeed = bFast ? 190.f : 520.f;
-				const_cast<UHuntixHUDWidget*>(this)->ShowToast(bFast ? TEXT("Camminata") : TEXT("Corsa"));
-			}
+			const bool bEnableRun = !CC->IsRunEnabled();
+			CC->SetRunEnabled(bEnableRun);
+			const_cast<UHuntixHUDWidget*>(this)->ShowToast(bEnableRun ? TEXT("Corsa attiva") : TEXT("Camminata"));
 		}
 	}});
 	Out.Add({TEXT("LAVORI"), [this]() {
