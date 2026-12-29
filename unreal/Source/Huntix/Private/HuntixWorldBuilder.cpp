@@ -1,6 +1,7 @@
 #include "HuntixWorldBuilder.h"
 
 #include "HuntixStarterHouse.h"
+#include "HuntixPlaces.h"
 
 #include "Huntix.h"
 #include "HuntixAndroidBridge.h"
@@ -802,6 +803,10 @@ void AHuntixWorldBuilder::RefreshVisitPropertySelection()
 			}
 		}
 		if (bTooClose) continue;
+		// Evita starter/landmark/ref.
+		const double dRefM = DistM(C.Lat, C.Lng, Tiles->GetRefLat(), Tiles->GetRefLng());
+		const double dLandM = DistM(C.Lat, C.Lng, HuntixPlaces::LandmarkLat, HuntixPlaces::LandmarkLng);
+		if (dRefM < 120.0 || dLandM < 150.0) continue;
 		Picked.Add(C);
 		if (Picked.Num() >= 200) break;
 	}
@@ -882,9 +887,23 @@ void AHuntixWorldBuilder::UpdateVisitProperties()
 		if (DistM2(PlayerLat, PlayerLng, P.Lat, P.Lng) > SpawnRadiusM2) continue;
 		if (SpawnedVisitHouses.Num() >= 12) break;
 
-		// Quota DEM al centro + piccolo margine (come starter house) per evitare interramento.
-		const float GroundZ = (ElevationAt(P.Lat, P.Lng) * 100.0f) + 20.0f;
-		const FVector Loc = ToLocal(P.Lat, P.Lng, GroundZ);
+		// Quota DEM max sul footprint (come starter house) per evitare interramento su pendenze.
+		double GroundZ = -1.0e9;
+		const double HalfX = 12.0;
+		const double HalfY = 8.0;
+		const double Off[3] = { -1.0, 0.0, 1.0 };
+		for (int32 oi = 0; oi < 3; ++oi)
+		{
+			for (int32 oj = 0; oj < 3; ++oj)
+			{
+				double SLat = P.Lat;
+				double SLng = P.Lng;
+				HuntixGeo::ToGeo(FVector(Off[oi] * HalfX, Off[oj] * HalfY, 0.0), P.Lat, P.Lng, SLat, SLng);
+				GroundZ = FMath::Max(GroundZ, Tiles->GetElevationAt(SLat, SLng) * 100.0);
+			}
+		}
+		GroundZ += 20.0;
+		const FVector Loc = ToLocal(P.Lat, P.Lng, static_cast<float>(GroundZ));
 		FTransform Xf(FRotator(0.0f, P.Yaw, 0.0f), Loc);
 		AHuntixStarterHouse* House = World->SpawnActorDeferred<AHuntixStarterHouse>(
 			AHuntixStarterHouse::StaticClass(), Xf, nullptr, nullptr,

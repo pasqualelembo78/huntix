@@ -361,6 +361,12 @@ void AHuntixStarterHouse::BeginPlay()
 	else
 	{
 		SaveTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		// Marker visibile da lontano (usabilita'/giocabilita').
+		const float LabelZ = (HouseKit == EHuntixHouseKit::CozyHome)
+			? (FMath::Clamp(Variant.Floors, 1, 3) * 350.f + 220.f)
+			: 520.f;
+		AddLabel(HouseLabel.IsEmpty() ? TEXT("CASA VISITABILE") : HouseLabel,
+			FVector(0.f, 0.f, LabelZ), 180.f, 90.f);
 	}
 }
 
