@@ -787,6 +787,7 @@ void AHuntixStarterHouse::BuildStarterVilla()
 	const EHuntixHouseKit Kit = EHuntixHouseKit::CozyHome;
 	const float HalfX = VL_X;
 	const float HalfY = VL_Y;
+	const int32 Floors = bStarterHome ? 3 : FMath::Clamp(Variant.Floors, 1, 3);
 	const float Levels[3] = { 0.f, VL_STORY, VL_STORY * 2.f };
 
 	UStaticMesh* FloorWood = LoadKitMesh(Kit, TEXT("Floor_Wood_2m"));
@@ -810,7 +811,7 @@ void AHuntixStarterHouse::BuildStarterVilla()
 		return false;
 	};
 
-	for (int32 Level = 0; Level < 3; ++Level)
+	for (int32 Level = 0; Level < Floors; ++Level)
 	{
 		const float Z = Levels[Level];
 		TArray<FTransform> WoodXf, TileXf, CeilXf;
@@ -835,7 +836,7 @@ void AHuntixStarterHouse::BuildStarterVilla()
 		{
 			for (float Y = -HalfY + 100.f; Y <= HalfY - 100.f; Y += VL_Module)
 			{
-				const bool bWell = Level < 2
+				const bool bWell = Level < (Floors - 1)
 					&& X > VL_WellX0 && X < VL_WellX1
 					&& Y > VL_WellY0 && Y < VL_WellY1;
 				if (bWell) continue;
@@ -913,7 +914,8 @@ void AHuntixStarterHouse::BuildStarterVilla()
 		}
 	}
 	// Solaio di copertura.
-	AddBox(FVector(0.f, 0.f, VL_STORY * 2.f + VL_H + 15.f),
+	const float TopZ = Levels[Floors - 1];
+	AddBox(FVector(0.f, 0.f, TopZ + VL_H + 15.f),
 		FVector(HalfX, HalfY, 15.f), TEXT("VillaRoof"));
 
 	// ── Muri esterni con finestre ───────────────────────────────────────────
@@ -930,7 +932,7 @@ void AHuntixStarterHouse::BuildStarterVilla()
 	const float WinY[] = { -500.f, 0.f, 500.f };
 	for (float Y : WinY) SideWin.Add(FVector(Y, 220.f, 230.f));
 
-	for (int32 Level = 0; Level < 3; ++Level)
+	for (int32 Level = 0; Level < Floors; ++Level)
 	{
 		const float B = Levels[Level];
 		BuildWallLine(true, -HalfY, -HalfX, HalfX, B,
@@ -955,42 +957,55 @@ void AHuntixStarterHouse::BuildStarterVilla()
 		{ FVector(625.f, 120.f, 240.f) }, false, true);
 	BuildWallLine(true, 450.f, -HalfX, -950.f, 0.f, {}, false, true);
 
-	// Primo piano. La seconda porta e' a Y=550 (non 250): a 250 il lato est
-	// del muro darebbe sul foro scala, non su un pianerottolo calpestabile.
-	BuildWallLine(false, -400.f, -HalfY, HalfY, VL_STORY,
-		{ FVector(-350.f, 300.f, 280.f), FVector(550.f, 300.f, 280.f) }, false, true);
-	BuildWallLine(true, 100.f, -HalfX, -400.f, VL_STORY,
-		{ FVector(-650.f, 300.f, 280.f) }, false, true);
-	BuildWallLine(false, -850.f, 100.f, HalfY, VL_STORY,
-		{ FVector(300.f, 120.f, 240.f) }, false, true);
-	BuildWallLine(false, 400.f, -HalfY, HalfY, VL_STORY,
-		{ FVector(-400.f, 300.f, 280.f), FVector(400.f, 300.f, 280.f) }, false, true);
-	BuildWallLine(true, 0.f, 400.f, HalfX, VL_STORY, {}, false, true);
-	BuildWallLine(true, -450.f, 1000.f, HalfX, VL_STORY, {}, false, true);
-	BuildWallLine(false, 1000.f, -HalfY, -450.f, VL_STORY,
-		{ FVector(-625.f, 120.f, 240.f) }, false, true);
-	BuildWallLine(true, 450.f, 1000.f, HalfX, VL_STORY, {}, false, true);
-	BuildWallLine(false, 1000.f, 450.f, HalfY, VL_STORY,
-		{ FVector(625.f, 120.f, 240.f) }, false, true);
+	// Primo piano.
+	if (Floors >= 2)
+	{
+		// La seconda porta e' a Y=550 (non 250): a 250 il lato est
+		// del muro darebbe sul foro scala, non su un pianerottolo calpestabile.
+		BuildWallLine(false, -400.f, -HalfY, HalfY, VL_STORY,
+			{ FVector(-350.f, 300.f, 280.f), FVector(550.f, 300.f, 280.f) }, false, true);
+		BuildWallLine(true, 100.f, -HalfX, -400.f, VL_STORY,
+			{ FVector(-650.f, 300.f, 280.f) }, false, true);
+		BuildWallLine(false, -850.f, 100.f, HalfY, VL_STORY,
+			{ FVector(300.f, 120.f, 240.f) }, false, true);
+		BuildWallLine(false, 400.f, -HalfY, HalfY, VL_STORY,
+			{ FVector(-400.f, 300.f, 280.f), FVector(400.f, 300.f, 280.f) }, false, true);
+		BuildWallLine(true, 0.f, 400.f, HalfX, VL_STORY, {}, false, true);
+		BuildWallLine(true, -450.f, 1000.f, HalfX, VL_STORY, {}, false, true);
+		BuildWallLine(false, 1000.f, -HalfY, -450.f, VL_STORY,
+			{ FVector(-625.f, 120.f, 240.f) }, false, true);
+		BuildWallLine(true, 450.f, 1000.f, HalfX, VL_STORY, {}, false, true);
+		BuildWallLine(false, 1000.f, 450.f, HalfY, VL_STORY,
+			{ FVector(625.f, 120.f, 240.f) }, false, true);
+	}
 
 	// Secondo piano.
-	BuildWallLine(false, -400.f, -HalfY, HalfY, VL_STORY * 2.f,
-		{ FVector(-400.f, 400.f, 300.f), FVector(550.f, 300.f, 280.f) }, false, true);
-	BuildWallLine(true, 100.f, -HalfX, -400.f, VL_STORY * 2.f,
-		{ FVector(-850.f, 300.f, 280.f) }, false, true);
-	BuildWallLine(false, 400.f, -HalfY, HalfY, VL_STORY * 2.f,
-		{ FVector(-400.f, 300.f, 280.f), FVector(400.f, 300.f, 280.f) }, false, true);
-	BuildWallLine(true, 0.f, 400.f, HalfX, VL_STORY * 2.f, {}, false, true);
-	BuildWallLine(true, -450.f, 1000.f, HalfX, VL_STORY * 2.f, {}, false, true);
-	BuildWallLine(false, 1000.f, -HalfY, -450.f, VL_STORY * 2.f,
-		{ FVector(-625.f, 120.f, 240.f) }, false, true);
-	BuildWallLine(true, 450.f, 1000.f, HalfX, VL_STORY * 2.f, {}, false, true);
-	BuildWallLine(false, 1000.f, 450.f, HalfY, VL_STORY * 2.f,
-		{ FVector(625.f, 120.f, 240.f) }, false, true);
+	if (Floors >= 3)
+	{
+		BuildWallLine(false, -400.f, -HalfY, HalfY, VL_STORY * 2.f,
+			{ FVector(-400.f, 400.f, 300.f), FVector(550.f, 300.f, 280.f) }, false, true);
+		BuildWallLine(true, 100.f, -HalfX, -400.f, VL_STORY * 2.f,
+			{ FVector(-850.f, 300.f, 280.f) }, false, true);
+		BuildWallLine(false, 400.f, -HalfY, HalfY, VL_STORY * 2.f,
+			{ FVector(-400.f, 300.f, 280.f), FVector(400.f, 300.f, 280.f) }, false, true);
+		BuildWallLine(true, 0.f, 400.f, HalfX, VL_STORY * 2.f, {}, false, true);
+		BuildWallLine(true, -450.f, 1000.f, HalfX, VL_STORY * 2.f, {}, false, true);
+		BuildWallLine(false, 1000.f, -HalfY, -450.f, VL_STORY * 2.f,
+			{ FVector(-625.f, 120.f, 240.f) }, false, true);
+		BuildWallLine(true, 450.f, 1000.f, HalfX, VL_STORY * 2.f, {}, false, true);
+		BuildWallLine(false, 1000.f, 450.f, HalfY, VL_STORY * 2.f,
+			{ FVector(625.f, 120.f, 240.f) }, false, true);
+	}
 
 	// ── Doppia rampa affiancata (0->1 e 1->2) ───────────────────────────────
-	BuildStaircase(0.f, VL_StairW0, VL_StairW1, VL_StairY0, VL_StairY1, false, true);
-	BuildStaircase(VL_STORY, VL_StairE0, VL_StairE1, VL_StairY0, VL_StairY1, true, true);
+	if (Floors >= 2)
+	{
+		BuildStaircase(0.f, VL_StairW0, VL_StairW1, VL_StairY0, VL_StairY1, false, true);
+	}
+	if (Floors >= 3)
+	{
+		BuildStaircase(VL_STORY, VL_StairE0, VL_StairE1, VL_StairY0, VL_StairY1, true, true);
+	}
 
 	// Parapetti sui bordi del foro scala ai piani alti: si aprono solo dove
 	// arrivano/partono le rampe, cosi' non si puo' cadere nel vuoto.
@@ -1014,17 +1029,26 @@ void AHuntixStarterHouse::BuildStarterVilla()
 		}
 	};
 	// Primo piano: arrivo rampa ovest sul bordo nord; partenza rampa est a sud.
-	AddParapet(true, VL_WellY1, VL_WellX0, VL_StairW0, VL_STORY);
-	AddParapet(true, VL_WellY1, VL_StairW1, VL_WellX1, VL_STORY);
-	AddParapet(true, VL_WellY0, VL_WellX0, VL_StairE0, VL_STORY);
-	AddParapet(true, VL_WellY0, VL_StairE1, VL_WellX1, VL_STORY);
-	AddParapet(false, VL_WellX1, VL_WellY0, VL_WellY1, VL_STORY);
+	if (Floors >= 2)
+	{
+		AddParapet(true, VL_WellY1, VL_WellX0, VL_StairW0, VL_STORY);
+		AddParapet(true, VL_WellY1, VL_StairW1, VL_WellX1, VL_STORY);
+		AddParapet(true, VL_WellY0, VL_WellX0, VL_StairE0, VL_STORY);
+		AddParapet(true, VL_WellY0, VL_StairE1, VL_WellX1, VL_STORY);
+		AddParapet(false, VL_WellX1, VL_WellY0, VL_WellY1, VL_STORY);
+	}
 	// Secondo piano: arrivo rampa est sul bordo nord; sud e est chiusi.
-	AddParapet(true, VL_WellY1, VL_WellX0, VL_StairE0, VL_STORY * 2.f);
-	AddParapet(true, VL_WellY1, VL_StairE1, VL_WellX1, VL_STORY * 2.f);
-	AddParapet(true, VL_WellY0, VL_WellX0, VL_WellX1, VL_STORY * 2.f);
-	AddParapet(false, VL_WellX1, VL_WellY0, VL_WellY1, VL_STORY * 2.f);
-	AddInstanceBatch(Cube, ParapetXf, FName(TEXT("VillaParapet")), TEXT("wall"));
+	if (Floors >= 3)
+	{
+		AddParapet(true, VL_WellY1, VL_WellX0, VL_StairE0, VL_STORY * 2.f);
+		AddParapet(true, VL_WellY1, VL_StairE1, VL_WellX1, VL_STORY * 2.f);
+		AddParapet(true, VL_WellY0, VL_WellX0, VL_WellX1, VL_STORY * 2.f);
+		AddParapet(false, VL_WellX1, VL_WellY0, VL_WellY1, VL_STORY * 2.f);
+	}
+	if (ParapetXf.Num() > 0)
+	{
+		AddInstanceBatch(Cube, ParapetXf, FName(TEXT("VillaParapet")), TEXT("wall"));
+	}
 
 	// ── Arredi: piano terra ─────────────────────────────────────────────────
 	// Atrio: passaggio centrale libero, arredi solo lungo i bordi.
@@ -1101,6 +1125,8 @@ void AHuntixStarterHouse::BuildStarterVilla()
 	AddFurniture(Kit, TEXT("Dish_Rack"), FVector(1230.f, 380.f, 95.f), 270.f, false, false);
 	AddFurniture(Kit, TEXT("Plant_Large"), FVector(500.f, 200.f, 0.f));
 
+	if (Floors >= 2)
+	{
 	// ── Arredi: primo piano ─────────────────────────────────────────────────
 	// Galleria (4 m di larghezza a est del foro scala).
 	AddFurniture(Kit, TEXT("Console_Shelf"), FVector(370.f, -650.f, VL_STORY + 0.f), 270.f);
@@ -1152,6 +1178,10 @@ void AHuntixStarterHouse::BuildStarterVilla()
 	AddFurniture(Kit, TEXT("Toilet"), FVector(1045.f, 520.f, VL_STORY + 0.f), 90.f);
 	AddFurniture(Kit, TEXT("Basin_Unit"), FVector(1250.f, 620.f, VL_STORY + 0.f), 270.f);
 
+	}
+
+	if (Floors >= 3)
+	{
 	// ── Arredi: secondo piano ───────────────────────────────────────────────
 	// Sala da ballo ovest-sud (9 x 9 m): pista libera al centro.
 	AddFurniture(Kit, TEXT("Keyboard_Piano"), FVector(-1180.f, -720.f, VL_STORY * 2.f + 0.f), 0.f);
@@ -1191,6 +1221,8 @@ void AHuntixStarterHouse::BuildStarterVilla()
 	AddFurniture(Kit, TEXT("Shower_Cubicle"), FVector(1150.f, 740.f, VL_STORY * 2.f + 0.f));
 	AddFurniture(Kit, TEXT("Toilet"), FVector(1045.f, 520.f, VL_STORY * 2.f + 0.f), 90.f);
 	AddFurniture(Kit, TEXT("Basin_Unit"), FVector(1250.f, 620.f, VL_STORY * 2.f + 0.f), 270.f);
+
+	}
 
 	// ── Oggetti speciali che i kit non hanno (cassaforte, lavatrice...) ─────
 	// Sono attori interattivi veri: niente piu' cubi-decorazione sparsi.
