@@ -1241,9 +1241,12 @@ void AHuntixStarterHouse::BuildStarterVilla()
 		TEXT("h_quadro_salotto"), TEXT("Quadro del salotto"), TEXT("gold"), false);
 
 	// Cassaforte: mobiletto basso in metallo.
-	SpawnFurnitureActor(Kit, NAME_None, FVector(-1160.f, -120.f, VL_STORY + 0.f),
-		0.f, false, EHuntixInteractableKind::Safe, LoadKitMesh(Kit, TEXT("Base_Cabinet")), FVector(0.9f, 0.9f, 0.95f),
-		TEXT("h_cassaforte"), TEXT("Cassaforte"), TEXT("metal"), false);
+	if (Floors >= 2)
+	{
+		SpawnFurnitureActor(Kit, NAME_None, FVector(-1160.f, -120.f, VL_STORY + 0.f),
+			0.f, false, EHuntixInteractableKind::Safe, LoadKitMesh(Kit, TEXT("Base_Cabinet")), FVector(0.9f, 0.9f, 0.95f),
+			TEXT("h_cassaforte"), TEXT("Cassaforte"), TEXT("metal"), false);
+	}
 	// Lavatrice: elettrodomestico a colonna.
 	SpawnFurnitureActor(Kit, NAME_None, FVector(1080.f, 700.f, 0.f),
 		0.f, false, EHuntixInteractableKind::Washer, LoadKitMesh(Kit, TEXT("Oven")), FVector(1.f, 1.f, 1.f),
