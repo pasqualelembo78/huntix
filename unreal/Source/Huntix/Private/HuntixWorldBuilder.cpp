@@ -35,7 +35,7 @@ namespace
 	// Mantiene l'asfalto nettamente sopra la triangolazione DEM: 5 cm erano insufficienti
 	// nei punti in cui l'interpolazione della strada e quella del terreno divergevano,
 	// causando z-fighting o tratti coperti dal terreno su Android.
-	constexpr float RoadZ = 25.f;
+	constexpr float RoadZ = 8.f;
 
 	/**
 	 * SAT (separating axis theorem) fra due rettangoli: A e' assi-allineato
@@ -396,8 +396,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 		// mobile non campiona correttamente la texture => erba invisibile/nera).
 		// Marciapiede: materiale dedicato con fallback tinta.
 		MakeColor(RoadMaterial, SafeColorBase, FLinearColor(0.16f, 0.16f, 0.17f));
-		MakeColor(TerrainMaterial, SafeColorBase, FLinearColor(0.18f, 0.42f, 0.14f));
-		MakeColor(ParkMaterial, SafeColorBase, FLinearColor(0.14f, 0.36f, 0.12f));
+		MakeColor(TerrainMaterial, SafeColorBase, FLinearColor(0.22f, 0.55f, 0.18f));
+		MakeColor(ParkMaterial, SafeColorBase, FLinearColor(0.18f, 0.48f, 0.15f));
 		MakeMID(SidewalkMaterial, SidewalkBase != nullptr ? SidewalkBase : SafeColorBase);
 		if (SidewalkMaterial == nullptr) MakeColor(SidewalkMaterial, SafeColorBase, FLinearColor(0.62f, 0.62f, 0.60f));
 	}
