@@ -4198,3 +4198,41 @@ void AHuntixCharacter::AddWardrobePreviewYaw(float DeltaYaw)
 		C->SetControlRotation(FRotator(-5.f, WardrobePreviewYaw + 180.f, 0.f));
 	}
 }
+
+void AHuntixCharacter::SetRunEnabled(bool bEnable)
+{
+	bRunEnabled = bEnable;
+	const float Speed = bRunEnabled ? RunSpeed : WalkSpeed;
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = Speed;
+		Move->MaxFlySpeed = Speed;
+	}
+}
+
+void AHuntixCharacter::ToggleRun()
+{
+	SetRunEnabled(!bRunEnabled);
+}
+
+void AHuntixCharacter::SetSuperSpeedEnabled(bool bEnable)
+{
+	bSuperSpeedEnabled = bEnable;
+	const float Speed = bSuperSpeedEnabled ? SuperSpeed : (bRunEnabled ? RunSpeed : WalkSpeed);
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = Speed;
+		Move->MaxFlySpeed = Speed;
+	}
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 1.5f, bSuperSpeedEnabled ? FColor::Cyan : FColor::Silver,
+			bSuperSpeedEnabled ? TEXT("SUPERVELOCITA: ON") : TEXT("SUPERVELOCITA: OFF"));
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Character] superSpeed=%d speed=%.0f"), bSuperSpeedEnabled?1:0, Speed));
+}
+
+void AHuntixCharacter::ToggleSuperSpeed()
+{
+	SetSuperSpeedEnabled(!bSuperSpeedEnabled);
+}
