@@ -1581,9 +1581,12 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					const FVector RExt = RoadMeshBounds.BoxExtent * 2.f;
 					RoadScale.X = RExt.X > 1.f ? (Width * 100.f) / RExt.X : 1.f;
 					RoadScale.Y = RExt.Y > 1.f ? RoadLength / RExt.Y : 1.f;
+					// Mantieni spessore strada sottile (mesh Kenney può essere spessa).
+					const float DesiredThicknessCm = 20.f;
+					RoadScale.Z = RExt.Z > 1.f ? (DesiredThicknessCm / RExt.Z) : 1.f;
 					// Porta la faccia superiore della mesh a quota Mid.Z (che include RoadZ).
 					const float TopLocalZ = RoadMeshBounds.Origin.Z + RoadMeshBounds.BoxExtent.Z;
-					RoadPivotZCompensation = -TopLocalZ;
+					RoadPivotZCompensation = -(TopLocalZ * RoadScale.Z);
 				}
 				// Compensa pivot verticale mesh (Mid include gia' RoadZ).
 				// Superficie superiore finale = Elevation + RoadZ.
