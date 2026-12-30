@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "HuntixPlaces.h"
+#include "HuntixVehiclePawn.h"
 #include "HuntixGameMode.generated.h"
 
 /**
@@ -44,6 +45,7 @@ private:
 	void SpawnLandmarkBuilding();
 	void SpawnStarterHouse();
 	void SpawnHouseProps(const FVector& HouseLocation, double GroundZ);
+	void SpawnStarterVehicle();
 
 	/** Porta il pedone davanti alla porta del landmark quando il pawn esiste. */
 	void TeleportPlayerToLandmark();
@@ -67,6 +69,7 @@ private:
 	FTimerHandle LandmarkTeleportTimer;
 	FVector StarterHouseSpawnPoint = FVector::ZeroVector;
 	bool bPendingStarterTeleport = false;
+	TObjectPtr<AHuntixVehiclePawn> StarterVehicle;
 	/** Tentativi di teleport alla casa in attesa che il pawn esista (diagnostica). */
 	int32 StarterTeleportAttempts = 0;
 };

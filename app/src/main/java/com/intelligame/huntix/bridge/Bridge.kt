@@ -349,6 +349,8 @@ object Bridge {
             // ── Posto a bordo scelto guidando in MiCittà: preferenza
             //    persistente, rispedita a Unity all'apertura successiva. ──
             "VehicleMountChanged" -> handleVehicleMountChanged(jsonData)
+            "VehicleMounted" -> handleVehicleMounted(jsonData)
+            "VehicleExited" -> handleVehicleExited(jsonData)
             // ── Innesti MIT dell'audit: animazione menu e console QA.
             //    Preferenze persistenti, rispedite a Unity in openUnityActivity. ──
             "MenuAnimationChanged" -> handleMenuAnimationChanged(jsonData)
@@ -800,6 +802,30 @@ object Bridge {
             "Veicolo Life: $type ($mount) code=${j.optString("code", "-")} " +
                 "lat=${j.optDouble("lat", 0.0)} lng=${j.optDouble("lng", 0.0)}"
         )
+    }
+
+    private fun handleVehicleMounted(jsonData: String) {
+        val j = try { JSONObject(jsonData) } catch (_: Exception) { return }
+        val ctx = UnityAppContext.context ?: return
+        ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE).edit()
+            .putString("vehicle_mount", "vehicle|inside")
+            .putFloat("vehicle_last_lat", j.optDouble("lat", 0.0).toFloat())
+            .putFloat("vehicle_last_lng", j.optDouble("lng", 0.0).toFloat())
+            .apply()
+        com.intelligame.huntix.AppLog.i("HuntixSync",
+            "Veicolo Unreal montato lat=${j.optDouble("lat", 0.0)} lng=${j.optDouble("lng", 0.0)} variant=${j.optInt("variant", 0)}")
+    }
+
+    private fun handleVehicleExited(jsonData: String) {
+        val j = try { JSONObject(jsonData) } catch (_: Exception) { JSONObject() }
+        val ctx = UnityAppContext.context ?: return
+        ctx.getSharedPreferences("huntix_prefs", Context.MODE_PRIVATE).edit()
+            .remove("vehicle_mount")
+            .putFloat("vehicle_last_lat", j.optDouble("lat", 0.0).toFloat())
+            .putFloat("vehicle_last_lng", j.optDouble("lng", 0.0).toFloat())
+            .apply()
+        com.intelligame.huntix.AppLog.i("HuntixSync",
+            "Veicolo Unreal disceso lat=${j.optDouble("lat", 0.0)} lng=${j.optDouble("lng", 0.0)}")
     }
 
     /** Animazione d'ingresso del menu (pattern Zone Zero, MIT): Android ne

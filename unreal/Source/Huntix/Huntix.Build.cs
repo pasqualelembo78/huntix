@@ -8,7 +8,7 @@ public class Huntix : ModuleRules
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "HTTP",
 			"Json", "JsonUtilities", "ProceduralMeshComponent",
-			"UMG", "Slate", "SlateCore"
+			"UMG", "Slate", "SlateCore", "ChaosVehicles"
 		});
 
 		if (Target.bBuildEditor)

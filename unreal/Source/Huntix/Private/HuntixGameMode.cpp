@@ -17,6 +17,7 @@
 #include "HuntixSkyDome.h"
 #include "HuntixTileSubsystem.h"
 #include "HuntixWorldBuilder.h"
+#include "HuntixVehiclePawn.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -579,11 +580,33 @@ void AHuntixGameMode::SpawnStarterHouse()
 		bPendingStarterTeleport ? 1 : 0, bPendingLandmarkTeleport ? 1 : 0));
 
 	SpawnHouseProps(Location, GroundZ);
+	SpawnStarterVehicle();
 	// I vecchi cubi-decorazione (SpawnHouseFixtures) sono stati rimossi: ora
 	// gli arredi veri dei kit sono attori interattivi dentro la villa.
 	TeleportPlayerToStarterHouse();
 }
 
+void AHuntixGameMode::SpawnStarterVehicle()
+{
+	if (StarterVehicle != nullptr) return;
+	UWorld* World = GetWorld();
+	if (World == nullptr) return;
+
+	const FVector VehicleLoc = StarterHouseSpawnPoint + FVector(900.f, 450.f, 80.f);
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	StarterVehicle = World->SpawnActor<AHuntixVehiclePawn>(
+		AHuntixVehiclePawn::StaticClass(), VehicleLoc, FRotator(0.f, 0.f, 0.f), Params);
+	if (StarterVehicle == nullptr)
+	{
+		FHuntixAndroidBridge::Diag(TEXT("[Vehicle] spawn veicolo iniziale FALLITO"));
+		return;
+	}
+	StarterVehicle->SetVehicleVariant(0);
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[Vehicle] spawn iniziale variant=red loc=(%.0f,%.0f,%.0f) guidabile=1"),
+		VehicleLoc.X, VehicleLoc.Y, VehicleLoc.Z));
+}
 
 void AHuntixGameMode::SpawnHouseProps(const FVector& HouseLocation, double /*GroundZ*/)
 {

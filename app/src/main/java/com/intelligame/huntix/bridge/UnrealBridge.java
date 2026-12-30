@@ -41,6 +41,26 @@ public final class UnrealBridge {
         }
     }
 
+    public static void enterVehicle(int variant) {
+        sendToUnreal("VehicleEnter", "{\"variant\":" + variant + "}");
+    }
+
+    public static void exitVehicle() {
+        sendToUnreal("VehicleExit", "{}");
+    }
+
+    public static void vehicleThrottle(float value) {
+        sendToUnreal("VehicleThrottle", "{\"value\":" + value + "}");
+    }
+
+    public static void vehicleSteer(float value) {
+        sendToUnreal("VehicleSteer", "{\"value\":" + value + "}");
+    }
+
+    public static void vehicleBrake(float value) {
+        sendToUnreal("VehicleBrake", "{\"value\":" + value + "}");
+    }
+
     /** Android -> Unreal: da chiamare dal profilo per ripristinare lo stato. */
     public static void sendToUnreal(String event, String json) {
         try {

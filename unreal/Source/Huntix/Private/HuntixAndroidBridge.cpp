@@ -5,10 +5,15 @@
 #include "HuntixEggSubsystem.h"
 #include "HuntixInteractionSubsystem.h"
 #include "HuntixTileSubsystem.h"
+#include "HuntixVehiclePawn.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Async/Async.h"
 
 #if PLATFORM_ANDROID
@@ -155,6 +160,63 @@ namespace
 	TArray<TPair<FString, FString>> GEarlyAndroidEvents;
 	FCriticalSection GEarlyAndroidEventsLock;
 
+	float ParseVehicleFloat(const FString& Json, const TCHAR* Key)
+	{
+		TSharedPtr<FJsonObject> Object;
+		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
+		if (!FJsonSerializer::Deserialize(Reader, Object) || !Object.IsValid()) return 0.f;
+		double Value = 0.0;
+		if (!Object->TryGetNumberField(Key, Value)) return 0.f;
+		return static_cast<float>(Value);
+	}
+
+	void DispatchVehicleEvent(const FString& Event, const FString& Json)
+	{
+		UWorld* World = nullptr;
+		if (GEngine != nullptr)
+		{
+			for (const FWorldContext& Context : GEngine->GetWorldContexts())
+			{
+				if (Context.WorldType == EWorldType::Game || Context.WorldType == EWorldType::PIE)
+				{
+					World = Context.World();
+					break;
+				}
+			}
+		}
+		if (World == nullptr) return;
+		for (TActorIterator<AHuntixVehiclePawn> It(World); It; ++It)
+		{
+			AHuntixVehiclePawn* Vehicle = *It;
+			if (Vehicle == nullptr) continue;
+			if (Event == TEXT("VehicleEnter") || Event == TEXT("VehicleMountedRequest"))
+			{
+				Vehicle->EnterFromPlayer();
+				return;
+			}
+			if (Event == TEXT("VehicleExit") || Event == TEXT("VehicleExitedRequest"))
+			{
+				Vehicle->ExitToPlayer();
+				return;
+			}
+			if (Event == TEXT("VehicleThrottle") || Event == TEXT("VehicleThrottleInput") )
+			{
+				Vehicle->SetThrottle(ParseVehicleFloat(Json, TEXT("value")));
+				return;
+			}
+			if (Event == TEXT("VehicleSteer") || Event == TEXT("VehicleSteerInput"))
+			{
+				Vehicle->SetSteer(ParseVehicleFloat(Json, TEXT("value")));
+				return;
+			}
+			if (Event == TEXT("VehicleBrake") || Event == TEXT("VehicleBrakeInput"))
+			{
+				Vehicle->SetBrake(ParseVehicleFloat(Json, TEXT("value")));
+				return;
+			}
+		}
+	}
+
 	void DispatchNow(const FString& Event, const FString& Json)
 	{
 		UGameInstance* GameInstance = nullptr;
@@ -182,6 +244,7 @@ namespace
 		if (Tiles != nullptr) Tiles->HandleAndroidEvent(Event, Json);
 		if (Chunks != nullptr) Chunks->HandleAndroidEvent(Event, Json);
 		if (Interact != nullptr) Interact->HandleAndroidEvent(Event, Json);
+		DispatchVehicleEvent(Event, Json);
 		if (Eggs == nullptr && Tiles == nullptr && Chunks == nullptr && Interact == nullptr)
 		{
 			UE_LOG(LogHuntix, Warning,

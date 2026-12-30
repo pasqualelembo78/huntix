@@ -16,7 +16,9 @@ Tutte le mesh importate hanno `minZ=0` o vengono conservate con il minimo vicino
 ## Uso runtime
 
 - Cespugli, erba, fiori e felci sono istanziati con HISM dentro l'area verde/OSM con limiti mobili.
-- Il traffico usa le tre mesh statiche reali tramite tre componenti HISM separati (`VehiclesRed`, `VehiclesBlue`, `VehiclesUtility`). I veicoli restano staticamente guidati dal flusso procedurale esistente: non sono pawn, ruote o Physics Asset.
+- Il traffico usa le tre mesh statiche reali tramite tre componenti HISM separati (`VehiclesRed`, `VehiclesBlue`, `VehiclesUtility`). I veicoli rimangono decorativi/procedurali nel traffico.
+- Un Pawn separato `HuntixVehiclePawn` può essere posseduto dal player, usa una delle 3 mesh statiche reali e risponde agli assi `MoveForward`/`MoveRight` esistenti. Supporta entra/esci via `VehicleEnter`/`VehicleExit` e i comandi Android `VehicleThrottle`/`VehicleSteer`/`VehicleBrake`.
+- Il movimento iniziale usa collisione/sweep Chaos Engine e guida mobile; non dichiara sospensioni o ruote finché la mesh OBJ non viene convertita in `Skeletal Mesh` con wheel bones/`Physics Asset` e configurazione `UChaosWheeledVehicleMovementComponent` completa.
 - Il panorama cielo è importato ma deve essere assegnato a un materiale/panorama dedicato prima dell'uso definitivo; non viene falsamente dichiarato cielo funzionante finché non è collegato al `HuntixSkyDome`.
 
 ## Diagnostica app log
