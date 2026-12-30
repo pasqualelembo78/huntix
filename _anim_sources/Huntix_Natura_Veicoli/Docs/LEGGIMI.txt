@@ -1,0 +1,21 @@
+HUNTIX – PACCHETTO NATURA + VEICOLI (low-poly, originale)
+
+CONTENUTO
+- Meshes/: 3 ciuffi d’erba, fiori, 3 cespugli, felci, piante, canne, funghi, rocce, tronco, 4 insetti stilizzati e 3 auto.
+- Textures/: panorama cielo diurno 2K.
+- Docs/: questa guida.
+
+IMPORTAZIONE UNREAL ENGINE
+1. Estrai lo ZIP. In Unreal: Content Browser > Import, seleziona i file OBJ in Meshes.
+2. Importa anche materiali/texture quando richiesto; materials.mtl contiene colori base. Se il materiale MTL non viene letto, crea materiali semplici in Unreal usando i colori indicati nel file.
+3. Per Android usa Nanite disattivato, collisioni semplici, LOD e istanze HISM/ISM per vegetazione ripetuta. Le mesh sono volutamente low-poly e senza texture pesanti.
+4. Il cielo JPG è un panorama e va assegnato a una sky dome/sfera o usato come cubemap tramite materiale adatto; non è automaticamente un cielo Unreal già configurato.
+
+IMPORTANTE SULLE AUTO
+Le tre auto sono MESH STATICHE OBJ: non sono guidabili da sole. Per renderle guidabili occorre un Pawn/Vehicle Blueprint con ruote, sospensioni, fisica, input e camera. In Unreal 5 la strada consigliata è Chaos Vehicles (plugin), con Physics Asset/ruote e tuning. Il progetto Huntix dovrà integrare tale Pawn e i comandi touch Android. Questo ZIP non dichiara falsamente che le auto siano già guidabili.
+
+LIMITI
+- Asset low-poly dimostrativi, non scansioni fotorealistiche.
+- Insetti stilizzati statici: per volo/animazione serve rig o movimento procedurale.
+- Verificare scala, pivot, collisioni e materiali dopo l’importazione nel progetto.
+- Licenza: modelli procedurali originali generati per questo pacchetto; puoi modificarli e usarli in Huntix.

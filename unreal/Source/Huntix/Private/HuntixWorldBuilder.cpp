@@ -141,7 +141,19 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	TreesPine = MakeISM(TEXT("TreesPine"));
 	TreesOlive = MakeISM(TEXT("TreesOlive"));
 	BushesLow = MakeISM(TEXT("BushesLow"));
-	Vehicles = MakeISM(TEXT("Vehicles"));
+	BushesDense = MakeISM(TEXT("BushesDense"));
+	BushesRound = MakeISM(TEXT("BushesRound"));
+	BushesWide = MakeISM(TEXT("BushesWide"));
+	GrassDense = MakeISM(TEXT("GrassDense"));
+	GrassMedium = MakeISM(TEXT("GrassMedium"));
+	GrassSmall = MakeISM(TEXT("GrassSmall"));
+	FlowersPink = MakeISM(TEXT("FlowersPink"));
+	FlowersYellow = MakeISM(TEXT("FlowersYellow"));
+	Ferns01 = MakeISM(TEXT("Ferns01"));
+	Ferns02 = MakeISM(TEXT("Ferns02"));
+	VehiclesRed = MakeISM(TEXT("VehiclesRed"));
+	VehiclesBlue = MakeISM(TEXT("VehiclesBlue"));
+	VehiclesUtility = MakeISM(TEXT("VehiclesUtility"));
 
 	// Collisione edifici: volume semplice e nascosto. Il mesh visibile resta
 	// senza collisione (i DowntownKit hanno troppi triangoli per la collisione
@@ -169,7 +181,19 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	TreesPine->SetCullDistances(12000, 45000);
 	TreesOlive->SetCullDistances(12000, 45000);
 	BushesLow->SetCullDistances(8000, 30000);
-	Vehicles->SetCullDistances(5000, 20000);
+	BushesDense->SetCullDistances(8000, 30000);
+	BushesRound->SetCullDistances(8000, 30000);
+	BushesWide->SetCullDistances(8000, 30000);
+	GrassDense->SetCullDistances(5000, 15000);
+	GrassMedium->SetCullDistances(5000, 15000);
+	GrassSmall->SetCullDistances(5000, 15000);
+	FlowersPink->SetCullDistances(5000, 15000);
+	FlowersYellow->SetCullDistances(5000, 15000);
+	Ferns01->SetCullDistances(5000, 18000);
+	Ferns02->SetCullDistances(5000, 18000);
+	VehiclesRed->SetCullDistances(5000, 20000);
+	VehiclesBlue->SetCullDistances(5000, 20000);
+	VehiclesUtility->SetCullDistances(5000, 20000);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -184,6 +208,19 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		TEXT("/Game/Huntix/Vegetation/Meshes/Tree_Olive.Tree_Olive"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> BushMesh(
 		TEXT("/Game/Huntix/Vegetation/Meshes/Bush_Low.Bush_Low"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> BushDenseMesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Bush_Dense.Bush_Dense"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> BushRoundMesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Bush_Round.Bush_Round"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> BushWideMesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Bush_Wide.Bush_Wide"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> GrassDenseMesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Grass_Clump_Dense.Grass_Clump_Dense"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> GrassMediumMesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Grass_Clump_Medium.Grass_Clump_Medium"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> GrassSmallMesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Grass_Clump_Small.Grass_Clump_Small"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> FlowersPinkMesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Wildflower_Pink.Wildflower_Pink"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> FlowersYellowMesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Wildflower_Yellow.Wildflower_Yellow"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ferns01Mesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Fern_01.Fern_01"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ferns02Mesh(TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Fern_02.Fern_02"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CarRedMesh(TEXT("/Game/Huntix/Vehicles/Meshes/Huntix_Car_Red.Huntix_Car_Red"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CarBlueMesh(TEXT("/Game/Huntix/Vehicles/Meshes/Huntix_Car_Blue.Huntix_Car_Blue"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CarUtilityMesh(TEXT("/Game/Huntix/Vehicles/Meshes/Huntix_Utility_White.Huntix_Utility_White"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshAsset(
 		TEXT("/Game/DowntownKit/Meshes/Street_2Lane_noSidewalk.Street_2Lane_noSidewalk"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
@@ -199,7 +236,6 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		RoadLines->SetStaticMesh(CubeMesh.Object);
 		Roofs->SetStaticMesh(CubeMesh.Object);
 		Parks->SetStaticMesh(CubeMesh.Object);
-		Vehicles->SetStaticMesh(CubeMesh.Object);
 		BuildingColliders->SetStaticMesh(CubeMesh.Object);
 	}
 	if (RoadMeshAsset.Succeeded())
@@ -210,6 +246,19 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	if (PineMesh.Succeeded()) TreesPine->SetStaticMesh(PineMesh.Object);
 	if (OliveMesh.Succeeded()) TreesOlive->SetStaticMesh(OliveMesh.Object);
 	if (BushMesh.Succeeded()) BushesLow->SetStaticMesh(BushMesh.Object);
+	if (BushDenseMesh.Succeeded()) BushesDense->SetStaticMesh(BushDenseMesh.Object);
+	if (BushRoundMesh.Succeeded()) BushesRound->SetStaticMesh(BushRoundMesh.Object);
+	if (BushWideMesh.Succeeded()) BushesWide->SetStaticMesh(BushWideMesh.Object);
+	if (GrassDenseMesh.Succeeded()) GrassDense->SetStaticMesh(GrassDenseMesh.Object);
+	if (GrassMediumMesh.Succeeded()) GrassMedium->SetStaticMesh(GrassMediumMesh.Object);
+	if (GrassSmallMesh.Succeeded()) GrassSmall->SetStaticMesh(GrassSmallMesh.Object);
+	if (FlowersPinkMesh.Succeeded()) FlowersPink->SetStaticMesh(FlowersPinkMesh.Object);
+	if (FlowersYellowMesh.Succeeded()) FlowersYellow->SetStaticMesh(FlowersYellowMesh.Object);
+	if (Ferns01Mesh.Succeeded()) Ferns01->SetStaticMesh(Ferns01Mesh.Object);
+	if (Ferns02Mesh.Succeeded()) Ferns02->SetStaticMesh(Ferns02Mesh.Object);
+	if (CarRedMesh.Succeeded()) VehiclesRed->SetStaticMesh(CarRedMesh.Object);
+	if (CarBlueMesh.Succeeded()) VehiclesBlue->SetStaticMesh(CarBlueMesh.Object);
+	if (CarUtilityMesh.Succeeded()) VehiclesUtility->SetStaticMesh(CarUtilityMesh.Object);
 	// Edifici reali (porting DowntownKit): fallback su cubo se mesh mancanti.
 	UStaticMesh* BSmall = SmallBld.Succeeded() ? SmallBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
 	UStaticMesh* BMedium = MediumBld.Succeeded() ? MediumBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
@@ -513,7 +562,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 	}
 	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
-	if (VehicleMaterial != nullptr) Vehicles->SetMaterial(0, VehicleMaterial);
+	// Le auto importate mantengono i materiali dedicati red/blue/white/black/glass;
+	// nessun MID blu uniforme sovrascrive i slot del modello statico.
 }
 
 TArray<UHierarchicalInstancedStaticMeshComponent*> AHuntixWorldBuilder::VegetationComponents() const
@@ -584,7 +634,11 @@ void AHuntixWorldBuilder::ClearInstances()
 		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
 		  Roofs.Get(), Parks.Get(),
 		  TreesOak.Get(), TreesPine.Get(), TreesOlive.Get(), BushesLow.Get(),
-		  Vehicles.Get(), BuildingColliders.Get() };
+		  BushesDense.Get(), BushesRound.Get(), BushesWide.Get(),
+		  GrassDense.Get(), GrassMedium.Get(), GrassSmall.Get(),
+		  FlowersPink.Get(), FlowersYellow.Get(), Ferns01.Get(), Ferns02.Get(),
+		  VehiclesRed.Get(), VehiclesBlue.Get(), VehiclesUtility.Get(),
+		  BuildingColliders.Get() };
 	for (UHierarchicalInstancedStaticMeshComponent* ISM : Components)
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
@@ -716,8 +770,12 @@ void AHuntixWorldBuilder::SeedTraffic(TArray<TArray<FVector>>& Lanes)
 			Vehicle.Distance = Random.FRandRange(0.f, Stored.Length);
 			Vehicle.Speed = Random.FRandRange(700.f, 1600.f);
 			Vehicle.Direction = Random.RandRange(0, 1) == 0 ? 1 : -1;
-			Vehicle.InstanceIndex =
-				Vehicles->AddInstance(TrafficTransform(Vehicle));
+			Vehicle.Variant = Random.RandRange(0, 2);
+			UHierarchicalInstancedStaticMeshComponent* CarComponent =
+				Vehicle.Variant == 0 ? VehiclesRed.Get() :
+				(Vehicle.Variant == 1 ? VehiclesBlue.Get() : VehiclesUtility.Get());
+			Vehicle.InstanceIndex = CarComponent != nullptr
+				? CarComponent->AddInstance(TrafficTransform(Vehicle)) : INDEX_NONE;
 			TrafficVehicles.Add(Vehicle);
 		}
 	}
@@ -760,15 +818,15 @@ FTransform AHuntixWorldBuilder::TrafficTransform(
 	Direction.Z = 0.f;
 	const float Yaw = FMath::RadiansToDegrees(
 		FMath::Atan2(Direction.Y, Direction.X));
-	Point.Z += 75.f; // centro del veicolo sopra la superficie stradale
+	Point.Z += 2.f; // pivot alla base, mesh reale circa 1.29 m per 4.12 m
 
-	return FTransform(FRotator(0.f, Yaw, 0.f), Point,
-		FVector(4.5f, 1.8f, 1.5f));
+	return FTransform(FRotator(0.f, Yaw - 90.f, 0.f), Point,
+		FVector(1.f));
 }
 
 void AHuntixWorldBuilder::UpdateTraffic(float DeltaSeconds)
 {
-	if (TrafficVehicles.Num() == 0 || Vehicles == nullptr) return;
+	if (TrafficVehicles.Num() == 0) return;
 
 	// 5 Hz: la simulazione resta fluida ma il costo CPU scende di 4x.
 	constexpr float UpdateInterval = 0.2f;
@@ -819,8 +877,14 @@ void AHuntixWorldBuilder::UpdateTraffic(float DeltaSeconds)
 			continue;
 		}
 
-		Vehicles->UpdateInstanceTransform(Vehicle.InstanceIndex,
-			Transform, true, false, true);
+		UHierarchicalInstancedStaticMeshComponent* CarComponent =
+			Vehicle.Variant == 0 ? VehiclesRed.Get() :
+			(Vehicle.Variant == 1 ? VehiclesBlue.Get() : VehiclesUtility.Get());
+		if (CarComponent != nullptr)
+		{
+			CarComponent->UpdateInstanceTransform(Vehicle.InstanceIndex,
+				Transform, true, false, true);
+		}
 	}
 }
 
@@ -1281,6 +1345,12 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	int32 ParkCount = 0;
 	int32 TreeCount = 0;
 	int32 BushCount = 0;
+	int32 BushDenseCount = 0;
+	int32 BushRoundCount = 0;
+	int32 BushWideCount = 0;
+	int32 GrassCount = 0;
+	int32 FlowerCount = 0;
+	int32 FernCount = 0;
 	int32 LandmarkBuildingsSkipped = 0;
 	int32 StarterBuildingsSkipped = 0;
 	TArray<TArray<FVector>> TrafficCandidates;
@@ -1313,6 +1383,60 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			FRotator(0.f, static_cast<float>((Hash >> 24) % 360), 0.f),
 			ToLocal(BushLat, BushLng, BushGroundZ + 2.f), FVector(BushScale)));
 		++BushCount;
+	};
+
+	auto SpawnNatureDetails = [&](double Lat, double Lng, uint32 Hash)
+	{
+		const float GroundZ = ElevationAt(Lat, Lng) * 100.f;
+		const FVector Location = ToLocal(Lat, Lng, GroundZ + 2.f);
+		const float Yaw = static_cast<float>(Hash % 360);
+
+		if ((Hash % 11) == 0)
+		{
+			UHierarchicalInstancedStaticMeshComponent* Bush =
+				(Hash % 3) == 0 ? BushesDense.Get() : ((Hash % 3) == 1 ? BushesRound.Get() : BushesWide.Get());
+			if (Bush != nullptr && Bush->GetStaticMesh() != nullptr && Bush->GetInstanceCount() < 180)
+			{
+				Bush->AddInstance(FTransform(FRotator(0.f,Yaw,0.f), Location,
+					FVector(0.75f + static_cast<float>((Hash >> 7) % 31) * 0.01f)));
+				if (Bush == BushesDense.Get()) ++BushDenseCount;
+				else if (Bush == BushesRound.Get()) ++BushRoundCount;
+				else ++BushWideCount;
+			}
+		}
+		if ((Hash % 7) == 0)
+		{
+			UHierarchicalInstancedStaticMeshComponent* Grass =
+				(Hash % 3) == 0 ? GrassDense.Get() : ((Hash % 3) == 1 ? GrassMedium.Get() : GrassSmall.Get());
+			if (Grass != nullptr && Grass->GetStaticMesh() != nullptr && GrassCount < 300)
+			{
+				Grass->AddInstance(FTransform(FRotator(0.f,Yaw,0.f), Location,
+					FVector(0.75f + static_cast<float>((Hash >> 5) % 35) * 0.01f)));
+				++GrassCount;
+			}
+		}
+		if ((Hash % 13) == 0)
+		{
+			UHierarchicalInstancedStaticMeshComponent* Flower =
+				(Hash % 2) == 0 ? FlowersPink.Get() : FlowersYellow.Get();
+			if (Flower != nullptr && Flower->GetStaticMesh() != nullptr && FlowerCount < 180)
+			{
+				Flower->AddInstance(FTransform(FRotator(0.f,Yaw,0.f), Location,
+					FVector(0.85f + static_cast<float>((Hash >> 9) % 21) * 0.01f)));
+				++FlowerCount;
+			}
+		}
+		if ((Hash % 17) == 0)
+		{
+			UHierarchicalInstancedStaticMeshComponent* Fern =
+				(Hash % 2) == 0 ? Ferns01.Get() : Ferns02.Get();
+			if (Fern != nullptr && Fern->GetStaticMesh() != nullptr && FernCount < 120)
+			{
+				Fern->AddInstance(FTransform(FRotator(0.f,Yaw,0.f), Location,
+					FVector(0.80f + static_cast<float>((Hash >> 11) % 31) * 0.01f)));
+				++FernCount;
+			}
+		}
 	};
 
 	// Fotografia dell'input strade: se stradeOSM=0 il problema e' nei dati
@@ -1711,6 +1835,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 							? static_cast<int32>((Hash >> 16) % 2)
 							: static_cast<int32>((Hash >> 16) % 3));
 					SpawnTree(TreeLat, TreeLng, Variant, Hash, true);
+					SpawnNatureDetails(TreeLat, TreeLng, Hash);
 					++SpawnedInPolygon;
 				}
 				}
@@ -1727,6 +1852,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 
 			const uint32 Hash = VegetationHash(Tree.Lat, Tree.Lng);
 			SpawnTree(Tree.Lat, Tree.Lng, static_cast<int32>((Hash >> 16) % 3), Hash, true);
+			SpawnNatureDetails(Tree.Lat, Tree.Lng, Hash);
 		}
 	}
 
@@ -1737,7 +1863,11 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
 		  Roofs.Get(), Parks.Get(),
 		  TreesOak.Get(), TreesPine.Get(), TreesOlive.Get(), BushesLow.Get(),
-		  Vehicles.Get(), BuildingColliders.Get() })
+		  BushesDense.Get(), BushesRound.Get(), BushesWide.Get(),
+		  GrassDense.Get(), GrassMedium.Get(), GrassSmall.Get(),
+		  FlowersPink.Get(), FlowersYellow.Get(), Ferns01.Get(), Ferns02.Get(),
+		  VehiclesRed.Get(), VehiclesBlue.Get(), VehiclesUtility.Get(),
+		  BuildingColliders.Get() })
 	{
 		if (ISM != nullptr && ISM->GetInstanceCount() > 0)
 		{
@@ -1806,6 +1936,14 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				Index == 0 ? TEXT("oak") : (Index == 1 ? TEXT("pine") : (Index == 2 ? TEXT("olive") : TEXT("bush"))),
 				C != nullptr ? C->GetInstanceCount() : -1);
 		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[VEG_DIAG] dettagli natura reali: cespugliDense=%d round=%d wide=%d erba=%d fiori=%d felci=%d"),
+			BushDenseCount, BushRoundCount, BushWideCount, GrassCount, FlowerCount, FernCount));
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[VEHICLE_DIAG] auto statiche reali: red=%d blue=%d utility=%d"),
+			VehiclesRed != nullptr ? VehiclesRed->GetInstanceCount() : 0,
+			VehiclesBlue != nullptr ? VehiclesBlue->GetInstanceCount() : 0,
+			VehiclesUtility != nullptr ? VehiclesUtility->GetInstanceCount() : 0));
 		FHuntixAndroidBridge::Diag(FString::Printf(
 			TEXT("[VEG_DIAG] istanze mesh reali: %s(alberi=%d cespugli=%d) meshCaricate=%d/4"),
 			*VegCounts, TreeCount, BushCount, LoadedVeg));

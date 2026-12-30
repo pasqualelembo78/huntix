@@ -81,6 +81,7 @@ private:
 		float Distance = 0.0f;
 		float Speed = 0.0f;
 		int32 Direction = 1;
+		int32 Variant = 0;
 		int32 InstanceIndex = INDEX_NONE;
 	};
 
@@ -151,6 +152,36 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BushesLow;
 
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BushesDense;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BushesRound;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BushesWide;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> GrassDense;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> GrassMedium;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> GrassSmall;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> FlowersPink;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> FlowersYellow;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Ferns01;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Ferns02;
+
 	/**
 	 * Collisione degli edifici: cubi nascosti con BlockAll. I mesh DowntownKit
 	 * sono troppo dettagliati per la collisione complessa su mobile, quindi la
@@ -160,7 +191,13 @@ private:
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BuildingColliders;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Vehicles;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> VehiclesRed;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> VehiclesBlue;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> VehiclesUtility;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> RoadMaterial;

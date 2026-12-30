@@ -665,3 +665,17 @@ Contenuto importato in Unreal (`unreal/Tools/import_vegetation.py`):
 Sostituiscono integralmente i coni/cilindri procedurali del world builder;
 nessun fallback a forme geometriche di base. Nessuna modifica ai modelli
 sorgente.
+
+## Natura e veicoli statici Unreal Engine 5 (30/12/2026)
+
+**Huntix Natura + Veicoli Pack (28 OBJ, 1 panorama JPG)** — pacchetto originale
+procedurale per HUNTIX, con licenza d'uso esplicitamente concessa dal proprietario
+per il gioco e la distribuzione del prodotto finale (`_anim_sources/Huntix_Natura_Veicoli/Docs/LEGGIMI.txt`,
+acquisito il 30/12/2026). Include cespugli, erba, fiori, felci, piante, funghi,
+rocce, tronco, insetti stilizzati, tre auto statiche e panorama cielo diurno 2K.
+
+Non proviene da asset commerciali, giochi o pacchetti Store. Le tre auto
+`Huntix_Car_Blue`, `Huntix_Car_Red`, `Huntix_Utility_White` sono statiche e non
+guidabili; il traffico Unreal le usa come mesh istanziate, senza falsare la fisica.
+Import: `unreal/Tools/import_natura_veicoli.py`; report
+`/tmp/huntix_natura_veicoli_import_report.json`. Nessuna attribuzione richiesta.

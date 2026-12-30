@@ -1,0 +1,89 @@
+newmtl leaf
+Kd 0.12 0.42 0.1
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl leaf_light
+Kd 0.28 0.62 0.16
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl grass
+Kd 0.2 0.48 0.1
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl flower
+Kd 0.95 0.72 0.18
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl petal
+Kd 0.95 0.25 0.42
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl wood
+Kd 0.3 0.16 0.07
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl soil
+Kd 0.3 0.24 0.13
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl rock
+Kd 0.38 0.4 0.38
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl red
+Kd 0.72 0.06 0.04
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl blue
+Kd 0.05 0.22 0.65
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl white
+Kd 0.82 0.82 0.76
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl black
+Kd 0.025 0.03 0.035
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl glass
+Kd 0.12 0.28 0.34
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl yellow
+Kd 0.92 0.68 0.05
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
+
+newmtl bug
+Kd 0.12 0.12 0.08
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8
