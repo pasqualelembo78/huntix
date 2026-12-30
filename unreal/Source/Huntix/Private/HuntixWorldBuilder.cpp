@@ -1824,6 +1824,58 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					First.GetScale3D().X, First.Rotator().Yaw));
 			}
 		}
+		// Distanza degli alberi/cespugli reali dal punto di spawn (GeoOrigin =
+		// (0,0) in coordinate locali; il player spawn a ~20 m). Serve a
+		// verificare in app log che ci sia vegetazione vicino all'avvio.
+		float BestTreeDist = BIG_NUMBER;
+		FVector BestTreeLoc = FVector::ZeroVector;
+		FString BestTreeMesh;
+		float BestBushDist = BIG_NUMBER;
+		FVector BestBushLoc = FVector::ZeroVector;
+		int32 TreesNearSpawn = 0;
+		int32 BushesNearSpawn = 0;
+		for (int32 Index = 0; Index < Veg.Num(); ++Index)
+		{
+			const UHierarchicalInstancedStaticMeshComponent* C = Veg[Index];
+			if (C == nullptr) continue;
+			const bool bIsBush = (Index == 3);
+			const FString MeshName = C->GetStaticMesh() ? C->GetStaticMesh()->GetName() : TEXT("NULL");
+			for (int32 Inst = 0; Inst < C->GetInstanceCount(); ++Inst)
+			{
+				FTransform T;
+				if (!C->GetInstanceTransform(Inst, T, true)) continue;
+				const FVector Loc = T.GetLocation();
+				const float DistM = FVector2D(Loc.X, Loc.Y).Size() / 100.f;
+				if (DistM <= 50.f)
+				{
+					if (bIsBush) ++BushesNearSpawn; else ++TreesNearSpawn;
+				}
+				if (bIsBush)
+				{
+					if (DistM < BestBushDist)
+					{
+						BestBushDist = DistM;
+						BestBushLoc = Loc;
+					}
+				}
+				else if (DistM < BestTreeDist)
+				{
+					BestTreeDist = DistM;
+					BestTreeLoc = Loc;
+					BestTreeMesh = MeshName;
+				}
+			}
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[VEG_DIAG] vicino allo spawn (raggio 50m): alberi=%d cespugli=%d | "
+				"albero piu' vicino=%s dist=%.1fm loc=(%.0f,%.0f,%.0f) | "
+				"cespuglio piu' vicino dist=%.1fm loc=(%.0f,%.0f,%.0f)"),
+			TreesNearSpawn, BushesNearSpawn,
+			BestTreeDist < BIG_NUMBER ? *BestTreeMesh : TEXT("NESSUNO"),
+			BestTreeDist < BIG_NUMBER ? BestTreeDist : -1.f,
+			BestTreeLoc.X, BestTreeLoc.Y, BestTreeLoc.Z,
+			BestBushDist < BIG_NUMBER ? BestBushDist : -1.f,
+			BestBushLoc.X, BestBushLoc.Y, BestBushLoc.Z));
 	}
 	SeedTraffic(TrafficCandidates);
 

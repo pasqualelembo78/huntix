@@ -47,7 +47,13 @@ accanto a una parte degli alberi nelle aree verdi/OSM `natural=tree`.
   riepilogo `mesh reali: N/4`; se una mesh manca, riga `ERRORE: mesh ... NON
   CARICATA` con il percorso esatto atteso;
 - a fine costruzione: conteggio istanze per variante, totale alberi/cespugli e
-  posizione/scala/yaw della prima istanza di ciascuna variante.
+  posizione/scala/yaw della prima istanza di ciascuna variante;
+- `vicino allo spawn (raggio 50m)`: numero di alberi/cespugli entro 50 m dal
+  GeoOrigin (punto di spawn) e distanza/posizione dell'istanza più vicina.
+
+`AppLog.kt` include `[VEG_DIAG]` e `[WORLD_MAT_DIAG]` nella whitelist
+`focusedUnrealPrefixes`, altrimenti il filtro diagnostico dell'app scarta
+queste righe prima di scriverle su disco.
 
 Nessun fallback a coni o cilindri: una mesh mancante resta semplicemente vuota
 e viene segnalata nel log.
