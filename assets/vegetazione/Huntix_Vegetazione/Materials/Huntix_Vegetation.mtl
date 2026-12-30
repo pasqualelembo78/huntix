@@ -1,0 +1,13 @@
+# Huntix Vegetation materials - assign equivalent Unreal materials after import
+newmtl Bark
+Kd 0.28 0.14 0.07
+Ka 0.10 0.06 0.03
+newmtl LeafGreen
+Kd 0.16 0.38 0.12
+Ka 0.05 0.12 0.04
+newmtl PineGreen
+Kd 0.08 0.27 0.10
+Ka 0.03 0.09 0.03
+newmtl OliveGreen
+Kd 0.30 0.38 0.13
+Ka 0.10 0.12 0.04

@@ -642,3 +642,26 @@ procedurali se l'import e' assente. `Packages/manifest.json` e `link.xml` non
 sono stati modificati dall'import (il pacchetto Traffic conteneva un manifest
 proprio, deliberatamente scartato). Dettagli in
 `unity-project/Assets/ThirdPartyLicenses.md`.
+
+---
+
+## Vegetazione Unreal Engine 5 (30/12/2026)
+
+**Huntix Vegetation Pack (OBJ)** — modelli originali generati per HUNTIX,
+senza texture né asset di terzi inclusi; licenza d'uso: materiale originale di
+progetto, nessuna attribuzione richiesta (`assets/vegetazione/Huntix_Vegetazione/README.txt`,
+acquisito il 30/12/2026). Nessuna restrizione di distribuzione sul prodotto
+finale; non provengono da giochi commerciali né da pacchetti Store.
+
+Contenuto importato in Unreal (`unreal/Tools/import_vegetation.py`):
+
+- `/Game/Huntix/Vegetation/Meshes/Tree_Oak` (3,11 × 2,57 × 5,62 m)
+- `/Game/Huntix/Vegetation/Meshes/Tree_Pine` (2,10 × 1,86 × 7,05 m)
+- `/Game/Huntix/Vegetation/Meshes/Tree_Olive` (3,03 × 2,81 × 4,12 m)
+- `/Game/Huntix/Vegetation/Meshes/Bush_Low` (2,27 × 1,69 × 1,13 m)
+- Materiali dedicati `/Game/Huntix/Vegetation/Materials/MI_Veg_*` (figli di
+  `M_HuntixFlat`), con i colori di riferimento di `Huntix_Vegetation.mtl`.
+
+Sostituiscono integralmente i coni/cilindri procedurali del world builder;
+nessun fallback a forme geometriche di base. Nessuna modifica ai modelli
+sorgente.

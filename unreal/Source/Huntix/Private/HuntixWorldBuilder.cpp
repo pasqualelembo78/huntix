@@ -79,6 +79,20 @@ namespace
 		}
 		return true;
 	}
+
+	/** Hash deterministico dalle coordinate: varieta' stabile tra rebuild. */
+	uint32 VegetationHash(double Lat, double Lng)
+	{
+		const int64 La = static_cast<int64>(FMath::FloorToDouble(Lat * 1.0e6));
+		const int64 Ln = static_cast<int64>(FMath::FloorToDouble(Lng * 1.0e6));
+		uint32 H = static_cast<uint32>((La * 73856093LL) ^ (Ln * 19349663LL));
+		H ^= H >> 16;
+		H *= 0x7feb352dU;
+		H ^= H >> 15;
+		H *= 0x846ca68bU;
+		H ^= H >> 16;
+		return H;
+	}
 }
 
 AHuntixWorldBuilder::AHuntixWorldBuilder()
@@ -123,8 +137,10 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	BuildingsLarge = MakeISM(TEXT("BuildingsLarge"));
 	Roofs = MakeISM(TEXT("Roofs"));
 	Parks = MakeISM(TEXT("Parks"));
-	Trees = MakeISM(TEXT("Trees"));
-	Trunks = MakeISM(TEXT("Trunks"));
+	TreesOak = MakeISM(TEXT("TreesOak"));
+	TreesPine = MakeISM(TEXT("TreesPine"));
+	TreesOlive = MakeISM(TEXT("TreesOlive"));
+	BushesLow = MakeISM(TEXT("BushesLow"));
 	Vehicles = MakeISM(TEXT("Vehicles"));
 
 	// Collisione edifici: volume semplice e nascosto. Il mesh visibile resta
@@ -149,16 +165,25 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	BuildingsLarge->SetCullDistances(30000, 120000);
 	Roofs->SetCullDistances(30000, 100000);
 	Parks->SetCullDistances(15000, 50000);
-	Trees->SetCullDistances(10000, 40000);
-	Trunks->SetCullDistances(10000, 40000);
+	TreesOak->SetCullDistances(12000, 45000);
+	TreesPine->SetCullDistances(12000, 45000);
+	TreesOlive->SetCullDistances(12000, 45000);
+	BushesLow->SetCullDistances(8000, 30000);
 	Vehicles->SetCullDistances(5000, 20000);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(
-		TEXT("/Engine/BasicShapes/Cone.Cone"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(
-		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	// Vegetazione reale importata da OBJ (vedi unreal/Tools/import_vegetation.py).
+	// Nessun fallback a coni/cilindri: se una mesh manca resta vuota e il
+	// diagnostico [VEG_DIAG] segnala il percorso esatto mancante nell'app log.
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> OakMesh(
+		TEXT("/Game/Huntix/Vegetation/Meshes/Tree_Oak.Tree_Oak"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PineMesh(
+		TEXT("/Game/Huntix/Vegetation/Meshes/Tree_Pine.Tree_Pine"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> OliveMesh(
+		TEXT("/Game/Huntix/Vegetation/Meshes/Tree_Olive.Tree_Olive"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> BushMesh(
+		TEXT("/Game/Huntix/Vegetation/Meshes/Bush_Low.Bush_Low"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshAsset(
 		TEXT("/Game/DowntownKit/Meshes/Street_2Lane_noSidewalk.Street_2Lane_noSidewalk"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
@@ -181,8 +206,10 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	{
 		Roads->SetStaticMesh(RoadMeshAsset.Object);
 	}
-	if (ConeMesh.Succeeded()) Trees->SetStaticMesh(ConeMesh.Object);
-	if (CylinderMesh.Succeeded()) Trunks->SetStaticMesh(CylinderMesh.Object);
+	if (OakMesh.Succeeded()) TreesOak->SetStaticMesh(OakMesh.Object);
+	if (PineMesh.Succeeded()) TreesPine->SetStaticMesh(PineMesh.Object);
+	if (OliveMesh.Succeeded()) TreesOlive->SetStaticMesh(OliveMesh.Object);
+	if (BushMesh.Succeeded()) BushesLow->SetStaticMesh(BushMesh.Object);
 	// Edifici reali (porting DowntownKit): fallback su cubo se mesh mancanti.
 	UStaticMesh* BSmall = SmallBld.Succeeded() ? SmallBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
 	UStaticMesh* BMedium = MediumBld.Succeeded() ? MediumBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
@@ -200,6 +227,7 @@ void AHuntixWorldBuilder::BeginPlay()
 		TEXT("[ROAD_DIAG] WorldBuilder BeginPlay actor=%s location=(%.0f,%.0f,%.0f)"),
 		*GetName(), GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
 	SetupMaterials();
+	LogVegetationMeshes();
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Strade] begin: mesh=%s materiale=%s collisione=%d"),
 		Roads->GetStaticMesh() ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
@@ -306,7 +334,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 	// Materiali dedicati HUNTIX (cotti con /Game/Huntix/Materials):
 	//  - superficie "world aligned" per asfalto/erba/marciapiede, cosi' le
 	//    texture non si stirano sulle strade lunghe e sui poligoni grandi;
-	//  - colore piatto per alberi, tronchi, veicoli e linee di mezzeria.
+	//  - colore piatto per veicoli e linee di mezzeria (la vegetazione usa i
+	//    materiali dedicati cotti con le mesh, non tinte sostitutive).
 	// Se un asset manca (build non cotta) si ricade su BasicShapeMaterial,
 	// poi sul materiale di default: il mondo resta visibile, mai nero.
 	auto LoadMat = [](const TCHAR* Path) -> UMaterialInterface*
@@ -418,13 +447,11 @@ void AHuntixWorldBuilder::SetupMaterials()
 		SafeColorBase != nullptr ? *SafeColorBase->GetPathName() : TEXT("NULL"),
 		FlatBase != nullptr ? *FlatBase->GetPathName() : TEXT("NULL")));
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[WORLD_MAT_DIAG] setup terrain=%s park=%s road=%s sidewalk=%s tree=%s trunk=%s mobile=%d"),
+		TEXT("[WORLD_MAT_DIAG] setup terrain=%s park=%s road=%s sidewalk=%s mobile=%d"),
 		TerrainMaterial ? *TerrainMaterial->GetPathName() : TEXT("NULL"),
 		ParkMaterial ? *ParkMaterial->GetPathName() : TEXT("NULL"),
 		RoadMaterial ? *RoadMaterial->GetPathName() : TEXT("NULL"),
 		SidewalkMaterial ? *SidewalkMaterial->GetPathName() : TEXT("NULL"),
-		TreeMaterial ? *TreeMaterial->GetPathName() : TEXT("NULL"),
-		TrunkMaterial ? *TrunkMaterial->GetPathName() : TEXT("NULL"),
 		bPreferMobileSafeBase ? 1 : 0));
 	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
 	BuildingMaterials.Reset();
@@ -457,16 +484,9 @@ void AHuntixWorldBuilder::SetupMaterials()
 		MakeColor(Mat, FlatBase, C);
 		if (Mat != nullptr) BuildingAccentMaterials.Add(Mat);
 	}
-	UMaterialInterface* LeafMI = LoadMat(TEXT("/Game/Huntix/Materials/MI_HuntixLeaf.MI_HuntixLeaf"));
-	UMaterialInterface* WoodMI = LoadMat(TEXT("/Game/Huntix/Materials/MI_HuntixWoodDark.MI_HuntixWoodDark"));
 	UMaterialInterface* GoldMI = LoadMat(TEXT("/Game/Huntix/Materials/MI_HuntixGold.MI_HuntixGold"));
 	MakeColor(BuildingMaterial, FlatBase, FLinearColor(0.78f, 0.74f, 0.68f));
 	MakeColor(RoofMaterial, FlatBase, FLinearColor(0.24f, 0.19f, 0.16f));
-	// Alberi: preferisci MI dedicate (gia' colorate) per evitare dipendenza dal parametro Color.
-	if (LeafMI != nullptr) { MakeMID(TreeMaterial, LeafMI); }
-	else { MakeColor(TreeMaterial, FlatBase, FLinearColor(0.10f, 0.42f, 0.12f)); }
-	if (WoodMI != nullptr) { MakeMID(TrunkMaterial, WoodMI); }
-	else { MakeColor(TrunkMaterial, FlatBase, FLinearColor(0.28f, 0.18f, 0.10f)); }
 	if (GoldMI != nullptr) { MakeMID(LineMaterial, GoldMI); }
 	else { MakeColor(LineMaterial, FlatBase, FLinearColor(0.90f, 0.78f, 0.18f)); }
 	MakeColor(VehicleMaterial, FlatBase, FLinearColor(0.65f, 0.18f, 0.12f));
@@ -493,9 +513,54 @@ void AHuntixWorldBuilder::SetupMaterials()
 	}
 	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
-	if (TreeMaterial != nullptr) Trees->SetMaterial(0, TreeMaterial);
-	if (TrunkMaterial != nullptr) Trunks->SetMaterial(0, TrunkMaterial);
 	if (VehicleMaterial != nullptr) Vehicles->SetMaterial(0, VehicleMaterial);
+}
+
+TArray<UHierarchicalInstancedStaticMeshComponent*> AHuntixWorldBuilder::VegetationComponents() const
+{
+	return { TreesOak.Get(), TreesPine.Get(), TreesOlive.Get(), BushesLow.Get() };
+}
+
+void AHuntixWorldBuilder::LogVegetationMeshes() const
+{
+	static const TCHAR* Paths[] = {
+		TEXT("/Game/Huntix/Vegetation/Meshes/Tree_Oak.Tree_Oak"),
+		TEXT("/Game/Huntix/Vegetation/Meshes/Tree_Pine.Tree_Pine"),
+		TEXT("/Game/Huntix/Vegetation/Meshes/Tree_Olive.Tree_Olive"),
+		TEXT("/Game/Huntix/Vegetation/Meshes/Bush_Low.Bush_Low")
+	};
+	static const TCHAR* Names[] = { TEXT("Oak"), TEXT("Pine"), TEXT("Olive"), TEXT("Bush") };
+	const TArray<UHierarchicalInstancedStaticMeshComponent*> Veg = VegetationComponents();
+	int32 Loaded = 0;
+	for (int32 Index = 0; Index < Veg.Num(); ++Index)
+	{
+		UStaticMesh* Mesh = Veg[Index] != nullptr ? Veg[Index]->GetStaticMesh() : nullptr;
+		if (Mesh == nullptr)
+		{
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[VEG_DIAG] ERRORE: mesh %s NON CARICATA, atteso %s"),
+				Names[Index], Paths[Index]));
+			continue;
+		}
+		++Loaded;
+		const FBoxSphereBounds Bounds = Mesh->GetBounds();
+		const FVector Size = Bounds.BoxExtent * 2.f;
+		FString Slots;
+		for (const FStaticMaterial& SM : Mesh->GetStaticMaterials())
+		{
+			const UMaterialInterface* Mat = SM.MaterialInterface;
+			Slots += FString::Printf(TEXT("[%s=%s] "),
+				*SM.MaterialSlotName.ToString(),
+				Mat != nullptr ? *Mat->GetName() : TEXT("NULL"));
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[VEG_DIAG] mesh %s OK path=%s dims=(%.0f,%.0f,%.0f)cm minZ=%.0f materiali=%s"),
+			Names[Index], Paths[Index], Size.X, Size.Y, Size.Z,
+			Bounds.Origin.Z - Bounds.BoxExtent.Z, *Slots));
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[VEG_DIAG] riepilogo caricamento mesh reali: %d/%d (nessun fallback a coni/cilindri)"),
+		Loaded, Veg.Num()));
 }
 
 void AHuntixWorldBuilder::ClearInstances()
@@ -517,8 +582,9 @@ void AHuntixWorldBuilder::ClearInstances()
 	UHierarchicalInstancedStaticMeshComponent* Components[] =
 		{ Roads.Get(), Sidewalks.Get(), RoadLines.Get(),
 		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
-		  Roofs.Get(), Parks.Get(), Trees.Get(), Trunks.Get(), Vehicles.Get(),
-		  BuildingColliders.Get() };
+		  Roofs.Get(), Parks.Get(),
+		  TreesOak.Get(), TreesPine.Get(), TreesOlive.Get(), BushesLow.Get(),
+		  Vehicles.Get(), BuildingColliders.Get() };
 	for (UHierarchicalInstancedStaticMeshComponent* ISM : Components)
 	{
 		if (ISM != nullptr) ISM->ClearInstances();
@@ -1214,9 +1280,40 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	int32 RoofCount = 0;
 	int32 ParkCount = 0;
 	int32 TreeCount = 0;
+	int32 BushCount = 0;
 	int32 LandmarkBuildingsSkipped = 0;
 	int32 StarterBuildingsSkipped = 0;
 	TArray<TArray<FVector>> TrafficCandidates;
+
+	// Vegetazione con mesh reali (nessun cono/cilindro di fallback): i pivot
+	// delle mesh importate sono alla base (minZ=0), quindi poggiano su GroundZ.
+	const TArray<UHierarchicalInstancedStaticMeshComponent*> Veg = VegetationComponents();
+	auto SpawnTree = [&](double Lat, double Lng, int32 Variant, uint32 Hash, bool bAllowBush)
+	{
+		UHierarchicalInstancedStaticMeshComponent* Target = Veg.IsValidIndex(Variant)
+			? Veg[Variant] : nullptr;
+		if (Target == nullptr || Target->GetStaticMesh() == nullptr) return;
+		const float Scale = 0.85f + static_cast<float>((Hash >> 8) % 41) * 0.01f;
+		const float Yaw = static_cast<float>(Hash % 360);
+		const float GroundZ = ElevationAt(Lat, Lng) * 100.f;
+		Target->AddInstance(FTransform(FRotator(0.f, Yaw, 0.f),
+			ToLocal(Lat, Lng, GroundZ + 2.f), FVector(Scale)));
+		++TreeCount;
+
+		if (!bAllowBush || BushCount >= 400 ||
+			BushesLow == nullptr || BushesLow->GetStaticMesh() == nullptr ||
+			((Hash >> 22) % 3 != 0)) return;
+		const double Angle = FMath::DegreesToRadians(static_cast<float>((Hash >> 12) % 360));
+		const double CosLat = FMath::Max(0.2, FMath::Cos(FMath::DegreesToRadians(Lat)));
+		const double BushLat = Lat + (260.0 / HuntixGeo::MetersPerDegLat) * FMath::Sin(Angle);
+		const double BushLng = Lng + (260.0 / (HuntixGeo::MetersPerDegLonBase * CosLat)) * FMath::Cos(Angle);
+		const float BushGroundZ = ElevationAt(BushLat, BushLng) * 100.f;
+		const float BushScale = 0.75f + static_cast<float>((Hash >> 18) % 45) * 0.01f;
+		BushesLow->AddInstance(FTransform(
+			FRotator(0.f, static_cast<float>((Hash >> 24) % 360), 0.f),
+			ToLocal(BushLat, BushLng, BushGroundZ + 2.f), FVector(BushScale)));
+		++BushCount;
+	};
 
 	// Fotografia dell'input strade: se stradeOSM=0 il problema e' nei dati
 	// (PBF/geo), se segmenti=0 con stradeOSM>0 e' nel filtro/anello/geometria.
@@ -1608,14 +1705,13 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					int32 TreeJ = 0;
 					HuntixGeo::ChunkIndex(TreeLat, TreeLng, TreeI, TreeJ);
 					if (!InBuildRing(TreeI, TreeJ)) continue;
-					const float TreeGroundZ = ElevationAt(TreeLat, TreeLng) * 100.f;
-					const FVector TreeLocation = ToLocal(TreeLat, TreeLng, TreeGroundZ);
-					Trees->AddInstance(FTransform(FRotator::ZeroRotator,
-						TreeLocation + FVector(0.f, 0.f, 200.f), FVector(3.f, 3.f, 4.f)));
-					Trunks->AddInstance(FTransform(FRotator::ZeroRotator,
-						TreeLocation + FVector(0.f, 0.f, 100.f), FVector(0.5f, 0.5f, 2.0f)));
+					const uint32 Hash = VegetationHash(TreeLat, TreeLng);
+					const int32 Variant = Park.Kind == TEXT("orchard") ? 2
+						: ((bWooded && Park.Kind != TEXT("scrub"))
+							? static_cast<int32>((Hash >> 16) % 2)
+							: static_cast<int32>((Hash >> 16) % 3));
+					SpawnTree(TreeLat, TreeLng, Variant, Hash, true);
 					++SpawnedInPolygon;
-					++TreeCount;
 				}
 				}
 			}
@@ -1629,19 +1725,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			if (!InBuildRing(I, J)) continue;
 			if (!bFullRebuild && BuiltChunks.Contains(FIntPoint(I, J))) continue;
 
-			const float GroundZ = ElevationAt(Tree.Lat, Tree.Lng) * 100.f;
-			const FTransform Transform(FRotator::ZeroRotator,
-				ToLocal(Tree.Lat, Tree.Lng, GroundZ + 200.f),
-				FVector(3.f, 3.f, 4.f));
-			Trees->AddInstance(Transform);
-
-			// Tronco: cilindro marrone sotto la chioma a cono. Il pivot del
-			// cilindro engine e' alla base, quindi poggia a GroundZ.
-			const FTransform TrunkTransform(FRotator::ZeroRotator,
-				ToLocal(Tree.Lat, Tree.Lng, GroundZ + 100.f),
-				FVector(0.5f, 0.5f, 2.0f));
-			Trunks->AddInstance(TrunkTransform);
-			++TreeCount;
+			const uint32 Hash = VegetationHash(Tree.Lat, Tree.Lng);
+			SpawnTree(Tree.Lat, Tree.Lng, static_cast<int32>((Hash >> 16) % 3), Hash, true);
 		}
 	}
 
@@ -1650,8 +1735,9 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	for (UHierarchicalInstancedStaticMeshComponent* ISM :
 		{ Roads.Get(), Sidewalks.Get(), RoadLines.Get(),
 		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
-		  Roofs.Get(), Parks.Get(), Trees.Get(), Trunks.Get(), Vehicles.Get(),
-		  BuildingColliders.Get() })
+		  Roofs.Get(), Parks.Get(),
+		  TreesOak.Get(), TreesPine.Get(), TreesOlive.Get(), BushesLow.Get(),
+		  Vehicles.Get(), BuildingColliders.Get() })
 	{
 		if (ISM != nullptr && ISM->GetInstanceCount() > 0)
 		{
@@ -1705,29 +1791,56 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		Roads->IsRegistered() ? 1 : 0, Roads->IsVisible() ? 1 : 0,
 		DiagRoadMat ? *DiagRoadMat->GetPathName() : TEXT("NULL")));
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[WORLD_MAT_DIAG] terrainMat=%s parkMat=%s treeMat=%s trunkMat=%s parks=%d trees=%d trunks=%d terrainSections=%d"),
+		TEXT("[WORLD_MAT_DIAG] terrainMat=%s parkMat=%s parks=%d terrainSections=%d"),
 		TerrainMaterial ? *TerrainMaterial->GetPathName() : TEXT("NULL"),
 		Parks->GetMaterial(0) ? *Parks->GetMaterial(0)->GetPathName() : TEXT("NULL"),
-		Trees->GetMaterial(0) ? *Trees->GetMaterial(0)->GetPathName() : TEXT("NULL"),
-		Trunks->GetMaterial(0) ? *Trunks->GetMaterial(0)->GetPathName() : TEXT("NULL"),
-		Parks->GetInstanceCount(), Trees->GetInstanceCount(), Trunks->GetInstanceCount(),
-		TerrainSectionCount));
+		Parks->GetInstanceCount(), TerrainSectionCount));
+	{
+		int32 LoadedVeg = 0;
+		FString VegCounts;
+		for (int32 Index = 0; Index < Veg.Num(); ++Index)
+		{
+			const UHierarchicalInstancedStaticMeshComponent* C = Veg[Index];
+			if (C != nullptr && C->GetStaticMesh() != nullptr) ++LoadedVeg;
+			VegCounts += FString::Printf(TEXT("%s=%d "),
+				Index == 0 ? TEXT("oak") : (Index == 1 ? TEXT("pine") : (Index == 2 ? TEXT("olive") : TEXT("bush"))),
+				C != nullptr ? C->GetInstanceCount() : -1);
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[VEG_DIAG] istanze mesh reali: %s(alberi=%d cespugli=%d) meshCaricate=%d/4"),
+			*VegCounts, TreeCount, BushCount, LoadedVeg));
+		for (int32 Index = 0; Index < Veg.Num(); ++Index)
+		{
+			const UHierarchicalInstancedStaticMeshComponent* C = Veg[Index];
+			if (C == nullptr || C->GetInstanceCount() == 0) continue;
+			FTransform First;
+			if (C->GetInstanceTransform(0, First, true))
+			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[VEG_DIAG] prima istanza %s mesh=%s loc=(%.0f,%.0f,%.0f) scale=%.2f yaw=%.0f"),
+					Index == 0 ? TEXT("oak") : (Index == 1 ? TEXT("pine") : (Index == 2 ? TEXT("olive") : TEXT("bush"))),
+					C->GetStaticMesh() ? *C->GetStaticMesh()->GetName() : TEXT("NULL"),
+					First.GetLocation().X, First.GetLocation().Y, First.GetLocation().Z,
+					First.GetScale3D().X, First.Rotator().Yaw));
+			}
+		}
+	}
 	SeedTraffic(TrafficCandidates);
 
 	// Il set dei chunk renderizzati viene mantenuto tra gli spostamenti;
 	// l'eventuale riciclo completo e' indicato da bFullRebuild.
 
 	UE_LOG(LogHuntix, Log,
-		TEXT("Mondo Unreal %s (raggio %d chunk, centro %d,%d): %d strade, %d edifici, %d tetti, %d parchi, %d alberi, %d sezioni terreno, %d OSM esclusi vicino landmark, %d esclusi nell'impronta villa."),
+		TEXT("Mondo Unreal %s (raggio %d chunk, centro %d,%d): %d strade, %d edifici, %d tetti, %d parchi, %d alberi, %d cespugli, %d sezioni terreno, %d OSM esclusi vicino landmark, %d esclusi nell'impronta villa."),
 		bWasBuilt ? TEXT("aggiornato") : TEXT("costruito"),
 		BuildRadiusChunks, CenterI, CenterJ,
-		RoadSegments, BuildingCount, RoofCount, ParkCount, TreeCount,
+		RoadSegments, BuildingCount, RoofCount, ParkCount, TreeCount, BushCount,
 		TerrainSectionCount, LandmarkBuildingsSkipped, StarterBuildingsSkipped);
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[WorldBuilder] %s radius=%d center=(%d,%d) roads=%d bld=%d parks=%d trees=%d terrainSections=%d geos=%d landmarkSkipped=%d houseSkipped=%d"),
+		TEXT("[WorldBuilder] %s radius=%d center=(%d,%d) roads=%d bld=%d parks=%d trees=%d bushes=%d terrainSections=%d geos=%d landmarkSkipped=%d houseSkipped=%d"),
 		bWasBuilt ? TEXT("aggiornato") : TEXT("costruito"),
 		BuildRadiusChunks, CenterI, CenterJ,
-		RoadSegments, BuildingCount, ParkCount, TreeCount, TerrainSectionCount,
+		RoadSegments, BuildingCount, ParkCount, TreeCount, BushCount, TerrainSectionCount,
 		Tiles->GetLoadedGeos().Num(), LandmarkBuildingsSkipped,
 		StarterBuildingsSkipped));
 

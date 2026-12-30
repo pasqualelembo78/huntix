@@ -17,7 +17,8 @@ struct FHuntixTileGeo;
  * Costruisce e aggiorna la geometria 3D dei chunk OSM attorno al giocatore.
  *
  * Strade come segmenti istanziati, edifici come scatole estrose dall'outline
- * OSM, parchi come lastre verdi e alberi come coni. Il raggio e' espresso in
+ * OSM, parchi come lastre verdi e vegetazione con mesh reali importate
+ * (/Game/Huntix/Vegetation/Meshes). Il raggio e' espresso in
  * chunk da 1 km per mantenere contenuto il costo di spawn. Quando il
  * giocatore cambia chunk la fascia viene ricostruita attorno a lui: i chunk
  * fuori raggio vengono scaricati e quelli nuovi popolati.
@@ -95,6 +96,8 @@ private:
 	void RunStreamingSelfTest();
 	void ClearInstances();
 	void SetupMaterials();
+	void LogVegetationMeshes() const;
+	TArray<UHierarchicalInstancedStaticMeshComponent*> VegetationComponents() const;
 
 	FVector ToLocal(double Lat, double Lng, float Z = 0.f) const;
 	float ElevationAt(double Lat, double Lng) const;
@@ -135,12 +138,18 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Parks;
 
+	/** Vegetazione reale: quattro varianti low-poly importate da OBJ. */
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Trees;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> TreesOak;
 
-	/** Tronchi degli alberi (cilindri), sotto la chioma a cono. */
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Trunks;
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> TreesPine;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> TreesOlive;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BushesLow;
 
 	/**
 	 * Collisione degli edifici: cubi nascosti con BlockAll. I mesh DowntownKit
@@ -163,9 +172,6 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> ParkMaterial;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> TreeMaterial;
-
-	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> RoofMaterial;
 
 	UPROPERTY(Transient)
@@ -173,9 +179,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> SidewalkMaterial;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> TrunkMaterial;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> LineMaterial;
