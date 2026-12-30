@@ -1,6 +1,8 @@
 #include "HuntixHUDWidget.h"
 
 #include "HuntixAndroidBridge.h"
+#include "HuntixVehiclePawn.h"
+#include "EngineUtils.h"
 #include "HuntixAvatarComponent.h"
 #include "HuntixCharacter.h"
 #include "HAL/FileManager.h"
@@ -621,6 +623,61 @@ void UHuntixHUDWidget::BuildActionEntries(TArray<FMenuEntry>& Out) const
 				const_cast<UHuntixHUDWidget*>(this)->ShowToast(bEnableRun ? TEXT("Corsa attiva") : TEXT("Camminata"));
 			}
 		}});
+	}
+	{
+		const bool bSuper = (C && C->IsSuperSpeedEnabled());
+		Out.Add({bSuper ? TEXT("SUPERVELOCITA: ON") : TEXT("SUPERVELOCITA: OFF"), [this]() {
+			const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
+			if (AHuntixCharacter* CC = const_cast<UHuntixHUDWidget*>(this)->GetHuntixCharacter())
+			{
+				const bool bEnable = !CC->IsSuperSpeedEnabled();
+				CC->SetSuperSpeedEnabled(bEnable);
+				const_cast<UHuntixHUDWidget*>(this)->ShowToast(bEnable ? TEXT("Supervelocita attiva") : TEXT("Supervelocita disattivata"));
+			}
+		}});
+	}
+	{
+		// Guida auto vicina / scendi dall'auto.
+		UWorld* World = GetWorld();
+		APawn* ControlledPawn = World && World->GetFirstPlayerController() ? World->GetFirstPlayerController()->GetPawn() : nullptr;
+		AHuntixVehiclePawn* MountedVehicle = Cast<AHuntixVehiclePawn>(ControlledPawn);
+		if (MountedVehicle != nullptr)
+		{
+			Out.Add({TEXT("SCENDI DALL'AUTO"), [this]() {
+				const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
+				if (UWorld* W = GetWorld())
+				{
+					for (TActorIterator<AHuntixVehiclePawn> It(W); It; ++It)
+					{
+						It->ExitToPlayer();
+						const_cast<UHuntixHUDWidget*>(this)->ShowToast(TEXT("Sei sceso dall'auto"));
+						break;
+					}
+				}
+			}});
+		}
+		else if (World != nullptr && C != nullptr)
+		{
+			AHuntixVehiclePawn* Nearest = nullptr;
+			float BestDist = 1500.f; // cm, accessibile a pochi passi
+			for (TActorIterator<AHuntixVehiclePawn> It(World); It; ++It)
+			{
+				const float D = FVector::Dist2D(It->GetActorLocation(), C->GetActorLocation());
+				if (D < BestDist) { BestDist = D; Nearest = *It; }
+			}
+			if (Nearest != nullptr)
+			{
+				TWeakObjectPtr<AHuntixVehiclePawn> WeakVehicle(Nearest);
+				Out.Add({TEXT("GUIDA AUTO VICINA"), [this, WeakVehicle]() {
+					const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);
+					if (AHuntixVehiclePawn* V = WeakVehicle.Get())
+					{
+						const bool bOk = V->EnterFromPlayer();
+						const_cast<UHuntixHUDWidget*>(this)->ShowToast(bOk ? TEXT("Alla guida") : TEXT("Auto non accessibile"));
+					}
+				}});
+			}
+		}
 	}
 	Out.Add({TEXT("LAVORI"), [this]() {
 		const_cast<UHuntixHUDWidget*>(this)->SetActionOpen(false);

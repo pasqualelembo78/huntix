@@ -48,6 +48,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Huntix|Movement")
 	bool IsRunEnabled() const { return bRunEnabled; }
 
+	UFUNCTION(BlueprintCallable, Category = "Huntix|Character")
+	void SetSuperSpeedEnabled(bool bEnable);
+	UFUNCTION(BlueprintCallable, Category = "Huntix|Character")
+	void ToggleSuperSpeed();
+	bool IsSuperSpeedEnabled() const { return bSuperSpeedEnabled; }
+
 	/** Salto manuale: in MOVE_Flying il salto nativo del Character non si applica. */
 	virtual void Jump() override;
 
@@ -89,6 +95,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Movement")
 	float RunSpeed = 650.f;
+
+	/** Super velocita' (debug/fun): attivabile dal menu Azioni. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Movement")
+	float SuperSpeed = 1800.f;
 
 	// ── Sistema universale di interazione ──────────────────────────────────
 	/** Nome dell'oggetto sotto focus (vuoto se nessuno). */
@@ -513,6 +523,7 @@ private:
 
 	bool bWardrobePreviewMode = false;
 	bool bRunEnabled = true;
+	bool bSuperSpeedEnabled = false;
 	float WardrobePreviewYaw = 0.f;
 
 	float InteractTraceCooldown = 0.f;

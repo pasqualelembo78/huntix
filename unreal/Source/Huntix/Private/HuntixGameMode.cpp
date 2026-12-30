@@ -592,10 +592,8 @@ void AHuntixGameMode::SpawnStarterVehicle()
 	UWorld* World = GetWorld();
 	if (World == nullptr) return;
 
-	// La villa iniziale occupa 26x16 m: il vecchio offset (900,450,80) faceva
-	// nascere l'auto DENTRO il portico e a 1,5 m dal terreno. Cerchiamo il
-	// punto guidabile piu' vicino su una strada OSM reale, fuori dall'impronta
-	// della casa, appoggiato alla quota DEM.
+	// Auto iniziale a pochi passi dal giocatore, appena fuori dall'uscita.
+	// Quota DEM + piccolo offset, fuori dall'impronta villa (26x16 m).
 	UGameInstance* GameInstance = GetGameInstance();
 	UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
@@ -603,63 +601,34 @@ void AHuntixGameMode::SpawnStarterVehicle()
 	const double RefLng = Tiles != nullptr ? Tiles->GetRefLng() : OriginLng;
 	const FVector HouseCenter = HuntixGeo::ToLocalUE(
 		RefLat + 0.00018, RefLng + 0.00018, RefLat, RefLng, 0.f);
-	const double HouseLat = RefLat + 0.00018;
-	const double HouseLng = RefLng + 0.00018;
 
-	bool bFoundRoad = false;
-	float BestDistM = BIG_NUMBER;
-	FVector VehicleLoc = FVector::ZeroVector;
-	FRotator VehicleRot = FRotator::ZeroRotator;
-	auto IsDrivable = [](const FString& Highway)
-	{
-		return Highway.Contains(TEXT("motorway")) || Highway.Contains(TEXT("trunk")) ||
-			Highway.Contains(TEXT("primary")) || Highway.Contains(TEXT("secondary")) ||
-			Highway.Contains(TEXT("tertiary")) || Highway.Contains(TEXT("unclassified")) ||
-			Highway.Contains(TEXT("residential")) || Highway.Contains(TEXT("service")) ||
-			Highway.Contains(TEXT("living_street"));
+	const TArray<FVector> Candidates = {
+		StarterHouseSpawnPoint + FVector(0.f, -700.f, 0.f),
+		StarterHouseSpawnPoint + FVector(250.f, -700.f, 0.f),
+		StarterHouseSpawnPoint + FVector(-250.f, -700.f, 0.f),
+		StarterHouseSpawnPoint + FVector(500.f, -300.f, 0.f),
+		HouseCenter + FVector(0.f, -1200.f, 0.f),
+		HouseCenter + FVector(1100.f, -1200.f, 0.f)
 	};
-	if (Tiles != nullptr)
+	FVector VehicleLoc = StarterHouseSpawnPoint + FVector(0.f, -700.f, 0.f);
+	FRotator VehicleRot = FRotator(0.f, 35.f, 0.f);
+	for (const FVector& Cand : Candidates)
 	{
-		for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
+		// Fuori impronta villa (26x16m = 1300x800cm half) + margine 50cm.
+		if (FMath::Abs(Cand.X - HouseCenter.X) < 1350.f &&
+			FMath::Abs(Cand.Y - HouseCenter.Y) < 850.f)
 		{
-			for (const FHuntixRoadRec& Road : Geo.RoadShapes)
-			{
-				if (!IsDrivable(Road.Highway)) continue;
-				for (int32 k = 0; k < Road.Points.Num(); ++k)
-				{
-					const FHuntixGeoPoint& P = Road.Points[k];
-					const FVector Local = HuntixGeo::ToLocalUE(P.Lat, P.Lng, RefLat, RefLng, 0.f);
-					// Esclude l'impronta villa + vicinato immediato (26x16 m + 4 m).
-					if (FMath::Abs(Local.X - HouseCenter.X) < 1700.f &&
-						FMath::Abs(Local.Y - HouseCenter.Y) < 1200.f) continue;
-					const float DistM = FVector2D(Local.X - HouseCenter.X,
-						Local.Y - HouseCenter.Y).Size() / 100.f;
-					if (DistM > 300.f || DistM >= BestDistM) continue;
-					FVector Dir = FVector::ForwardVector;
-					if (Road.Points.Num() >= 2)
-					{
-						const int32 Other = k > 0 ? k - 1 : 1;
-						const FVector O = HuntixGeo::ToLocalUE(
-							Road.Points[Other].Lat, Road.Points[Other].Lng, RefLat, RefLng, 0.f);
-						Dir = (Local - O).GetSafeNormal2D();
-					}
-					BestDistM = DistM;
-					const float GroundZ = static_cast<float>(
-						Tiles->GetElevationAt(P.Lat, P.Lng) * 100.0) + 12.f;
-					VehicleLoc = FVector(Local.X, Local.Y, GroundZ);
-					VehicleRot = FRotator(0.f, FMath::RadiansToDegrees(
-						FMath::Atan2(Dir.Y, Dir.X)) - 90.f, 0.f);
-					bFoundRoad = true;
-				}
-			}
+			continue;
 		}
-	}
-	if (!bFoundRoad)
-	{
+		double Lat = 0.0;
+		double Lng = 0.0;
+		HuntixGeo::ToGeo(FVector(Cand.X, Cand.Y, 0.f), RefLat, RefLng, Lat, Lng);
 		const float GroundZ = Tiles != nullptr
-			? static_cast<float>(Tiles->GetElevationAt(HouseLat, HouseLng) * 100.0) + 12.f
-			: 0.f;
-		VehicleLoc = HouseCenter + FVector(1800.f, 0.f, GroundZ - HouseCenter.Z);
+			? static_cast<float>(Tiles->GetElevationAt(Lat, Lng) * 100.0) + 12.f
+			: StarterHouseSpawnPoint.Z;
+		VehicleLoc = FVector(Cand.X, Cand.Y, GroundZ);
+		VehicleRot = FRotator(0.f, 35.f, 0.f);
+		break;
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -671,10 +640,10 @@ void AHuntixGameMode::SpawnStarterVehicle()
 		return;
 	}
 	StarterVehicle->SetVehicleVariant(0);
+		const float DistFromPlayerCm = FVector::Dist2D(VehicleLoc, StarterHouseSpawnPoint);
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[Vehicle] spawn iniziale variant=red loc=(%.0f,%.0f,%.0f) strada=%d distCasa=%.1fm guidabile=1"),
-		VehicleLoc.X, VehicleLoc.Y, VehicleLoc.Z,
-		bFoundRoad ? 1 : 0, BestDistM < BIG_NUMBER ? BestDistM : -1.f));
+		TEXT("[Vehicle] spawn iniziale variant=red loc=(%.0f,%.0f,%.0f) distPlayer=%.0fcm guidabile=1"),
+		VehicleLoc.X, VehicleLoc.Y, VehicleLoc.Z, DistFromPlayerCm));
 }
 
 void AHuntixGameMode::SpawnHouseProps(const FVector& HouseLocation, double /*GroundZ*/)

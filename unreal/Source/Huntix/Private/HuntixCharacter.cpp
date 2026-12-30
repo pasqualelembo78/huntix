@@ -539,11 +539,15 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			const bool bCanRun = EnergyNow > 5.f;
 			const bool bIsRunningNow = bRunEnabled && bHasMoveInput && bCanRun;
 			// Anche a energia esaurita il passo resta giocabile (non si azzera).
-			const float TargetSpeed = (EnergyNow < 3.f) ? 180.f : ((bRunEnabled && bCanRun) ? RunSpeed : WalkSpeed);
+			float TargetSpeed = (EnergyNow < 3.f) ? 180.f : ((bRunEnabled && bCanRun) ? RunSpeed : WalkSpeed);
+			if (bSuperSpeedEnabled)
+			{
+				TargetSpeed = SuperSpeed;
+			}
 			Move->MaxWalkSpeed = TargetSpeed;
 			Move->MaxFlySpeed = TargetSpeed;
 			// Corsa reale: consumo energia moderato (solo quando si muove a terra).
-			if (bIsRunningNow && bGrounded && Needs != nullptr)
+			if (bIsRunningNow && bGrounded && Needs != nullptr && !bSuperSpeedEnabled)
 			{
 				Needs->Energy = FMath::Clamp(Needs->Energy - 0.35f * DeltaSeconds, 0.f, 100.f);
 			}
@@ -760,7 +764,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 					"vel=(%.1f,%.1f,%.1f) spd=%.1f velYaw=%.1f actorYaw=%.1f ctrlYaw=%.1f "
 					"inVelD=%.1f velActD=%.1f dotAct=%.2f dotMesh=%.2f meshYaw=%.1f "
 					"anim=%u animPos=%.2f rootMotion=%d pos=(%.0f,%.0f,%.0f) dPos=(%.1f,%.1f) "
-					"drift=%.1f backstep=%d blocked=%d run=%d nrj=%.0f max=%.0f"),
+					"drift=%.1f backstep=%d blocked=%d run=%d super=%d nrj=%.0f max=%.0f"),
 				Time, LastMoveForward, LastMoveRight, InputYaw,
 				Velocity.X, Velocity.Y, Velocity.Z, Speed2D, VelocityYaw,
 				GetActorRotation().Yaw, ControlRotation.Yaw,
@@ -772,6 +776,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				Pos.X, Pos.Y, Pos.Z, PosDelta.X, PosDelta.Y, Drift,
 				bBackstep ? 1 : 0, bMoveBlocked ? 1 : 0,
 				bRunEnabled ? 1 : 0,
+				bSuperSpeedEnabled ? 1 : 0,
 				Needs ? Needs->Energy : 100.f,
 				Move ? Move->MaxFlySpeed : -1.f));
 			LastTracePos = Pos;
@@ -2294,6 +2299,28 @@ void AHuntixCharacter::SetRunEnabled(bool bEnable)
 void AHuntixCharacter::ToggleRun()
 {
 	SetRunEnabled(!bRunEnabled);
+}
+
+void AHuntixCharacter::SetSuperSpeedEnabled(bool bEnable)
+{
+	bSuperSpeedEnabled = bEnable;
+	const float Speed = bSuperSpeedEnabled ? SuperSpeed : (bRunEnabled ? RunSpeed : WalkSpeed);
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = Speed;
+		Move->MaxFlySpeed = Speed;
+	}
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 1.5f, bSuperSpeedEnabled ? FColor::Cyan : FColor::Silver,
+			bSuperSpeedEnabled ? TEXT("SUPERVELOCITA: ON") : TEXT("SUPERVELOCITA: OFF"));
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Character] superSpeed=%d speed=%.0f"), bSuperSpeedEnabled?1:0, Speed));
+}
+
+void AHuntixCharacter::ToggleSuperSpeed()
+{
+	SetSuperSpeedEnabled(!bSuperSpeedEnabled);
 }
 
 void AHuntixCharacter::SetThirdPerson(bool bEnable)
