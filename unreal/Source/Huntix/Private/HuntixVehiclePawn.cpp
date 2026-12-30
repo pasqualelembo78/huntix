@@ -33,6 +33,9 @@ AHuntixVehiclePawn::AHuntixVehiclePawn()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> BlueMesh(TEXT("/Game/Huntix/Vehicles/Meshes/Huntix_Car_Blue.Huntix_Car_Blue"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> UtilityMesh(TEXT("/Game/Huntix/Vehicles/Meshes/Huntix_Utility_White.Huntix_Utility_White"));
 	if (RedMesh.Succeeded()) Body->SetStaticMesh(RedMesh.Object);
+	VariantMeshes[0] = RedMesh.Succeeded() ? RedMesh.Object : nullptr;
+	VariantMeshes[1] = BlueMesh.Succeeded() ? BlueMesh.Object : nullptr;
+	VariantMeshes[2] = UtilityMesh.Succeeded() ? UtilityMesh.Object : nullptr;
 	Body->SetRelativeRotation(FRotator::ZeroRotator);
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -53,12 +56,7 @@ AHuntixVehiclePawn::AHuntixVehiclePawn()
 void AHuntixVehiclePawn::SetVehicleVariant(int32 Variant)
 {
 	VehicleVariant = FMath::Clamp(Variant, 0, 2);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> RedMesh(TEXT("/Game/Huntix/Vehicles/Meshes/Huntix_Car_Red.Huntix_Car_Red"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> BlueMesh(TEXT("/Game/Huntix/Vehicles/Meshes/Huntix_Car_Blue.Huntix_Car_Blue"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> UtilityMesh(TEXT("/Game/Huntix/Vehicles/Meshes/Huntix_Utility_White.Huntix_Utility_White"));
-	UStaticMesh* Mesh = VehicleVariant == 0 ? (RedMesh.Succeeded() ? RedMesh.Object : nullptr)
-		: (VehicleVariant == 1 ? (BlueMesh.Succeeded() ? BlueMesh.Object : nullptr)
-			: (UtilityMesh.Succeeded() ? UtilityMesh.Object : nullptr));
+	UStaticMesh* Mesh = VariantMeshes[VehicleVariant].Get();
 	if (Mesh != nullptr) Body->SetStaticMesh(Mesh);
 }
 

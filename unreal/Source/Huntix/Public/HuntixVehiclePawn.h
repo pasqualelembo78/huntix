@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "Engine/StaticMesh.h"
 #include "HuntixVehiclePawn.generated.h"
 
 class UStaticMeshComponent;
@@ -43,6 +44,11 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category="Huntix|Veicolo")
 	UCameraComponent* FollowCamera;
+
+	// Mesh caricati una sola volta nel costruttore: FObjectFinder non e' lecito
+	// a runtime (UE_CLOG Fatal "FObjectFinders can't be used outside of constructors").
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> VariantMeshes[3];
 
 	float ThrottleInput = 0.f;
 	float SteerInput = 0.f;
