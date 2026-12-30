@@ -616,8 +616,8 @@ void UHuntixHUDWidget::BuildActionEntries(TArray<FMenuEntry>& Out) const
 		{
 			if (UCharacterMovementComponent* M = CC->GetCharacterMovement())
 			{
-				const bool bFast = M->MaxWalkSpeed > 300.f;
-				M->MaxWalkSpeed = bFast ? 190.f : 520.f;
+				const bool bFast = M->MaxWalkSpeed > 360.f;
+				M->MaxWalkSpeed = bFast ? 320.f : 560.f;
 				const_cast<UHuntixHUDWidget*>(this)->ShowToast(bFast ? TEXT("Camminata") : TEXT("Corsa"));
 			}
 		}

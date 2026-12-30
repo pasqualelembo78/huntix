@@ -117,8 +117,8 @@ AHuntixCharacter::AHuntixCharacter()
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->bOrientRotationToMovement = false;
 	Move->bUseControllerDesiredRotation = false;
-	Move->MaxWalkSpeed = 190.f;
-	Move->MaxWalkSpeedCrouched = 120.f;
+	Move->MaxWalkSpeed = 320.f; // corsa base giocabile
+	Move->MaxWalkSpeedCrouched = 140.f;
 	Move->MaxFlySpeed = 190.f;
 	Move->JumpZVelocity = 460.f;
 	Move->AirControl = 0.2f;
@@ -494,9 +494,11 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				Move->SetMovementMode(MOVE_Flying);
 			}
 			// Lo sprint dell'HUD cambia MaxWalkSpeed; in Flying il limite e' MaxFlySpeed.
-			// Se l'energia e' al minimo il passo rallenta (conseguenza concreta).
+			// Manteniamo la corsa giocabile: energia bassa riduce poco, non blocca a passo lentissimo.
 			const float EnergyNow = Needs ? Needs->Energy : 100.f;
-			Move->MaxFlySpeed = (EnergyNow < 8.f) ? 85.f : Move->MaxWalkSpeed;
+			const float BaseSpeed = Move->MaxWalkSpeed;
+			const float MinPlayable = FMath::Max(260.f, BaseSpeed * 0.65f);
+			Move->MaxFlySpeed = (EnergyNow < 8.f) ? FMath::Min(BaseSpeed, MinPlayable) : BaseSpeed;
 			// PhysFlying altrimenti azzera Z (braking) e l'animazione resta "jump".
 			Move->BrakingDecelerationFlying = 0.f;
 			Move->Velocity.Z = VerticalVelocity;

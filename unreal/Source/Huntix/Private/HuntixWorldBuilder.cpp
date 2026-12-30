@@ -93,6 +93,10 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Terrain->SetCastShadow(false);
 
 	Roads = MakeISM(TEXT("Roads"));
+	Roads->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Roads->SetCollisionResponseToAllChannels(ECR_Block);
+	Roads->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	Roads->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	Sidewalks = MakeISM(TEXT("Sidewalks"));
 	RoadLines = MakeISM(TEXT("RoadLines"));
 	BuildingsSmall = MakeISM(TEXT("BuildingsSmall"));
@@ -137,7 +141,15 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(
 		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshAsset(
+		TEXT("/Game/KenneyRoads/road-straight.road-straight"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshFallback(
 		TEXT("/Game/DowntownKit/Meshes/Street_Asphalt_6x6.Street_Asphalt_6x6"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SedanMeshAsset(
+		TEXT("/Game/KenneyVehicles/sedan.sedan"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SuvMeshAsset(
+		TEXT("/Game/KenneyVehicles/suv.suv"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> TreeMeshAsset(
+		TEXT("/Game/KenneyNature/tree_default.tree_default"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
 		TEXT("/Game/DowntownKit/Meshes/Building_Small_1.Building_Small_1"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> MediumBld(
@@ -955,30 +967,38 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					continue;
 				}
 
-				const FVector Mid = (A + B) * 0.5f;
-				const float Yaw = FMath::RadiansToDegrees(
-					FMath::Atan2(Delta.Y, Delta.X));
-				const FRotator SegmentRot(0.f, Yaw, 0.f);
-				FVector RoadScale((Length + 2.f) * 0.01f, Width, RoadThickness);
-				if (UStaticMesh* RoadMesh = Roads->GetStaticMesh())
+				FVector Mid = (A + B) * 0.5f;
 				{
-					const FBoxSphereBounds RB = RoadMesh->GetBounds();
-					const FVector RExt = RB.BoxExtent * 2.f;
-					const float RSX = RExt.X > 1.f ? ((Length + 2.f)) / RExt.X : RoadScale.X;
-					const float RSY = RExt.Y > 1.f ? (Width * 100.f) / RExt.Y : RoadScale.Y;
-					const float RSZ = RExt.Z > 1.f ? (RoadThickness * 100.f) / RExt.Z : RoadScale.Z;
-					RoadScale = FVector(RSX, RSY, RSZ);
+					float Z0=A.Z-RoadZ, Z1=B.Z-RoadZ, Zm=Mid.Z-RoadZ;
+					if (UWorld* W = GetWorld()) {
+						FCollisionQueryParams P(FName(TEXT("HuntixRoadZ")), false, this); P.bTraceComplex=true;
+						auto Sample=[&](const FVector& Pt,float& InOut){ TArray<FHitResult> Hits; FVector S(Pt.X,Pt.Y,Pt.Z+5000.f),E(Pt.X,Pt.Y,Pt.Z-5000.f); if (W->LineTraceMultiByChannel(Hits,S,E,ECC_WorldStatic,P)){ for(const FHitResult& H:Hits){ if(H.ImpactNormal.Z>0.35f && !H.GetActor()->IsA(AHuntixWorldBuilder::StaticClass())){InOut=H.ImpactPoint.Z; break;} } } };
+						Sample(A,Z0); Sample(B,Z1); Sample(Mid,Zm);
+					}
+					Mid.Z = (Z0+Z1+Zm)/3.f + RoadZ;
 				}
-				const FTransform Transform(SegmentRot, Mid, RoadScale);
-				Roads->AddInstance(Transform);
-				++RoadSegments;
-				if (RoadSegments == 1)
+				const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X));
+				const FRotator SegmentRot(0.f, Yaw, 0.f);
+				UStaticMesh* RoadMesh = Roads->GetStaticMesh();
+				float PieceLenCm=1000.f, PieceWidthCm=1000.f, PieceHeightCm=20.f;
+				if (RoadMesh){ const FVector Ext=RoadMesh->GetBounds().BoxExtent*2.f; if(Ext.X>1.f)PieceLenCm=Ext.X; if(Ext.Y>1.f)PieceWidthCm=Ext.Y; if(Ext.Z>1.f)PieceHeightCm=Ext.Z; }
+				const float ScaleY = PieceWidthCm>1.f ? ((Width*100.f)/PieceWidthCm) : 1.f;
+				const float ScaleZ = PieceHeightCm>1.f ? FMath::Clamp((RoadThickness*100.f)/PieceHeightCm,0.2f,2.0f) : 1.f;
+				const int32 Pieces = FMath::Clamp(FMath::CeilToInt((Length+2.f)/FMath::Max(100.f,PieceLenCm)),1,200);
+				const FVector Dir = Delta.GetSafeNormal2D();
+				for (int32 Pi=0; Pi<Pieces; ++Pi) {
+					const float T=(Pieces==1)?0.5f:((Pi+0.5f)/Pieces);
+					FVector P = A + Dir*(Length*T); P.Z = FMath::Lerp(A.Z,B.Z,T) + (Mid.Z - (A.Z+B.Z)*0.5f);
+					const float PieceLen=(Length+2.f)/Pieces;
+					const float ScaleX = PieceLenCm>1.f ? (PieceLen/PieceLenCm) : 1.f;
+					Roads->AddInstance(FTransform(SegmentRot, P, FVector(ScaleX, ScaleY, ScaleZ)));
+					++RoadSegments;
+				}
+				if (RoadSegments > 0 && RoadSegments <= Pieces)
 				{
 					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Strade] primo segmento hw=%s mid=(%.0f,%.0f,%.0f) "
-							"lunghezza=%.0f larghezza=%.1f scala=(%.2f,%.2f,%.2f)"),
-						*Road.Highway, Mid.X, Mid.Y, Mid.Z, Length, Width,
-						RoadScale.X, RoadScale.Y, RoadScale.Z));
+						TEXT("[Strade] modular hw=%s mid=(%.0f,%.0f,%.0f) len=%.0f w=%.1f pieces=%d"),
+						*Road.Highway, Mid.X, Mid.Y, Mid.Z, Length, Width, Pieces));
 				}
 
 				// Marciapiedi: due lastre chiare ai lati della carreggiata.
@@ -1042,6 +1062,73 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					Label->RegisterComponent();
 					StreetLabels.Add(Label);
 				}
+			}
+		}
+
+		// Pezzi modulari Kenney per giunzioni/terminali (cross/intersection/end).
+		{
+			static UStaticMesh* CrossMesh = nullptr; static UStaticMesh* InterMesh = nullptr; static UStaticMesh* EndMesh = nullptr;
+			static UHierarchicalInstancedStaticMeshComponent* CrossComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* InterComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* EndComp = nullptr;
+			static bool bJunctionTried = false;
+			auto Ensure=[&](UHierarchicalInstancedStaticMeshComponent*& C, UStaticMesh* M, const TCHAR* Name){
+				if (C || !M) return;
+				C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, Name);
+				C->SetupAttachment(Root);
+				C->SetStaticMesh(M);
+				C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+				C->SetCollisionResponseToAllChannels(ECR_Block);
+				C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+				C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+				C->SetCullDistances(20000, 80000);
+				if (RoadMaterial) C->SetMaterial(0, RoadMaterial);
+				C->RegisterComponent();
+			};
+			if (!bJunctionTried) {
+				bJunctionTried = true;
+				CrossMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-crossroad.road-crossroad"));
+				InterMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-intersection.road-intersection"));
+				EndMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-end.road-end"));
+				if (!InterMesh) InterMesh = CrossMesh;
+			}
+			Ensure(CrossComp, CrossMesh, TEXT("RoadCrossComp"));
+			Ensure(InterComp, InterMesh, TEXT("RoadInterComp"));
+			Ensure(EndComp, EndMesh, TEXT("RoadEndComp"));
+			if (CrossComp) CrossComp->ClearInstances();
+			if (InterComp) InterComp->ClearInstances();
+			if (EndComp) EndComp->ClearInstances();
+			struct FNodeInfo { FVector Pos=FVector::ZeroVector; FVector Dir=FVector::ZeroVector; int32 Degree=0; float Width=6.f; bool bUsed=false; };
+			TMap<int64,FNodeInfo> Nodes;
+			auto Key=[&](const FHuntixGeoPoint& P){ return ((int64)FMath::RoundToInt(P.Lat*100000.0)*1000000LL + (int64)FMath::RoundToInt(P.Lng*100000.0)); };
+			auto AddNode=[&](const FHuntixGeoPoint& P, const FHuntixGeoPoint& Other, float WidthM){
+				FNodeInfo& N = Nodes.FindOrAdd(Key(P));
+				N.Degree++; N.Width = FMath::Max(N.Width, WidthM);
+				N.Pos = ToLocal(P.Lat,P.Lng, ElevationAt(P.Lat,P.Lng)*100.f + RoadZ);
+				FVector D = ToLocal(Other.Lat,Other.Lng, ElevationAt(Other.Lat,Other.Lng)*100.f + RoadZ) - N.Pos; D.Z=0; if (!D.IsNearlyZero()) N.Dir += D.GetSafeNormal();
+			};
+			for (const FHuntixRoadRec& R : Geo.RoadShapes) {
+				if (R.Points.Num() < 2 || !IsDrivableRoad(R.Highway)) continue;
+				AddNode(R.Points[0], R.Points[1], RoadWidth(R.Highway));
+				AddNode(R.Points.Last(), R.Points[R.Points.Num()-2], RoadWidth(R.Highway));
+			}
+			for (auto& It : Nodes) {
+				FNodeInfo& N = It.Value; if (N.bUsed || N.Degree < 3) continue;
+				if (FMath::Abs(N.Pos.X) > (BuildRadiusChunks*20000.f+20000.f) || FMath::Abs(N.Pos.Y) > (BuildRadiusChunks*20000.f+20000.f)) continue;
+				UHierarchicalInstancedStaticMeshComponent* C = (N.Degree >= 4 ? CrossComp : InterComp);
+				UStaticMesh* M = C ? C->GetStaticMesh() : nullptr; if (!C || !M) continue;
+				const FVector Ext = M->GetBounds().BoxExtent * 2.f;
+				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
+				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
+				const float Yaw = N.Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(N.Dir.Y, N.Dir.X));
+				C->AddInstance(FTransform(FRotator(0.f,Yaw,0.f), N.Pos, FVector(Sxy,Sxy,Sz))); ++RoadSegments; N.bUsed=true;
+			}
+			for (auto& It : Nodes) {
+				FNodeInfo& N = It.Value; if (N.bUsed || N.Degree != 1 || !EndComp || !EndComp->GetStaticMesh()) continue;
+				if (FMath::Abs(N.Pos.X) > (BuildRadiusChunks*20000.f+20000.f) || FMath::Abs(N.Pos.Y) > (BuildRadiusChunks*20000.f+20000.f)) continue;
+				const FVector Ext = EndComp->GetStaticMesh()->GetBounds().BoxExtent * 2.f;
+				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
+				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
+				const float Yaw = N.Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(N.Dir.Y, N.Dir.X));
+				EndComp->AddInstance(FTransform(FRotator(0.f,Yaw+180.f,0.f), N.Pos, FVector(Sxy,Sxy,Sz))); ++RoadSegments;
 			}
 		}
 
