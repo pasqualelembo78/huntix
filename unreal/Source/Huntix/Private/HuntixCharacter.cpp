@@ -130,9 +130,9 @@ AHuntixCharacter::AHuntixCharacter()
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->bOrientRotationToMovement = false;
 	Move->bUseControllerDesiredRotation = false;
-	Move->MaxWalkSpeed = 190.f;
-	Move->MaxWalkSpeedCrouched = 120.f;
-	Move->MaxFlySpeed = 190.f;
+	Move->MaxWalkSpeed = WalkSpeed;
+	Move->MaxWalkSpeedCrouched = 180.f;
+	Move->MaxFlySpeed = WalkSpeed;
 	Move->JumpZVelocity = 460.f;
 	Move->AirControl = 0.2f;
 	Move->GravityScale = 1.f;
@@ -249,7 +249,7 @@ void AHuntixCharacter::BeginPlay()
 	if (UCharacterMovementComponent* Move = GetCharacterMovement())
 	{
 		Move->SetMovementMode(MOVE_Flying);
-		Move->MaxFlySpeed = Move->MaxWalkSpeed;
+		Move->MaxFlySpeed = bRunEnabled ? RunSpeed : WalkSpeed;
 		Move->BrakingDecelerationFlying = 0.f;
 		Move->bRunPhysicsWithNoController = true;
 	}
@@ -536,15 +536,16 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			const float EnergyNow = Needs ? Needs->Energy : 100.f;
 			const float MoveInputMag = FVector2D(LastMoveForward, LastMoveRight).Size();
 			const bool bHasMoveInput = MoveInputMag > 0.05f;
-			const bool bCanRun = EnergyNow > 10.f;
+			const bool bCanRun = EnergyNow > 5.f;
 			const bool bIsRunningNow = bRunEnabled && bHasMoveInput && bCanRun;
-			const float TargetSpeed = (EnergyNow < 8.f) ? 85.f : ((bRunEnabled && bCanRun) ? RunSpeed : WalkSpeed);
+			// Anche a energia esaurita il passo resta giocabile (non si azzera).
+			const float TargetSpeed = (EnergyNow < 3.f) ? 180.f : ((bRunEnabled && bCanRun) ? RunSpeed : WalkSpeed);
 			Move->MaxWalkSpeed = TargetSpeed;
 			Move->MaxFlySpeed = TargetSpeed;
-			// Corsa reale: consumo energia extra (solo quando si muove a terra).
+			// Corsa reale: consumo energia moderato (solo quando si muove a terra).
 			if (bIsRunningNow && bGrounded && Needs != nullptr)
 			{
-				Needs->Energy = FMath::Clamp(Needs->Energy - 1.6f * DeltaSeconds, 0.f, 100.f);
+				Needs->Energy = FMath::Clamp(Needs->Energy - 0.35f * DeltaSeconds, 0.f, 100.f);
 			}
 			// PhysFlying altrimenti azzera Z (braking) e l'animazione resta "jump".
 			Move->BrakingDecelerationFlying = 0.f;
@@ -759,7 +760,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 					"vel=(%.1f,%.1f,%.1f) spd=%.1f velYaw=%.1f actorYaw=%.1f ctrlYaw=%.1f "
 					"inVelD=%.1f velActD=%.1f dotAct=%.2f dotMesh=%.2f meshYaw=%.1f "
 					"anim=%u animPos=%.2f rootMotion=%d pos=(%.0f,%.0f,%.0f) dPos=(%.1f,%.1f) "
-					"drift=%.1f backstep=%d blocked=%d"),
+					"drift=%.1f backstep=%d blocked=%d run=%d nrj=%.0f max=%.0f"),
 				Time, LastMoveForward, LastMoveRight, InputYaw,
 				Velocity.X, Velocity.Y, Velocity.Z, Speed2D, VelocityYaw,
 				GetActorRotation().Yaw, ControlRotation.Yaw,
@@ -769,7 +770,10 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				static_cast<uint32>(CurrentAnimState), AnimPosition,
 				bRootMotion ? 1 : 0,
 				Pos.X, Pos.Y, Pos.Z, PosDelta.X, PosDelta.Y, Drift,
-				bBackstep ? 1 : 0, bMoveBlocked ? 1 : 0));
+				bBackstep ? 1 : 0, bMoveBlocked ? 1 : 0,
+				bRunEnabled ? 1 : 0,
+				Needs ? Needs->Energy : 100.f,
+				Move ? Move->MaxFlySpeed : -1.f));
 			LastTracePos = Pos;
 			LastTraceVel = Velocity;
 			LastTraceTime = Time;

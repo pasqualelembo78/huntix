@@ -85,10 +85,10 @@ public:
 	int32 RepairKitCount = 1;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Movement")
-	float WalkSpeed = 190.f;
+	float WalkSpeed = 320.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Huntix|Movement")
-	float RunSpeed = 360.f;
+	float RunSpeed = 650.f;
 
 	// ── Sistema universale di interazione ──────────────────────────────────
 	/** Nome dell'oggetto sotto focus (vuoto se nessuno). */
