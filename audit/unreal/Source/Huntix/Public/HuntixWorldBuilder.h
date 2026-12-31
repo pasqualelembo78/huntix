@@ -156,6 +156,12 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Trees;
 
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Bushes;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass;
+
 	/**
 	 * Collisione degli edifici: cubi nascosti con BlockAll. I mesh DowntownKit
 	 * sono troppo dettagliati per la collisione complessa su mobile, quindi la

@@ -109,6 +109,8 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Roofs = MakeISM(TEXT("Roofs"));
 	Parks = MakeISM(TEXT("Parks"));
 	Trees = MakeISM(TEXT("Trees"));
+	Bushes = MakeISM(TEXT("Bushes"));
+	Grass = MakeISM(TEXT("Grass"));
 	Vehicles = MakeISM(TEXT("Vehicles"));
 
 	// Collisione edifici: volume semplice e nascosto. Il mesh visibile resta
@@ -137,6 +139,8 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Roofs->SetCullDistances(30000, 100000);
 	Parks->SetCullDistances(15000, 50000);
 	Trees->SetCullDistances(10000, 40000);
+	Bushes->SetCullDistances(8000, 30000);
+	Grass->SetCullDistances(6000, 25000);
 	Vehicles->SetCullDistances(5000, 20000);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
@@ -151,12 +155,18 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		TEXT("/Game/KenneyRoads/road-end.road-end"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshFallback(
 		TEXT("/Game/DowntownKit/Meshes/Street_Asphalt_6x6.Street_Asphalt_6x6"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SidewalkMeshAsset(
+		TEXT("/Game/DowntownKit/Meshes/Sidewalk_Straight_3m.Sidewalk_Straight_3m"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SedanMeshAsset(
 		TEXT("/Game/KenneyVehicles/sedan.sedan"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SuvMeshAsset(
 		TEXT("/Game/KenneyVehicles/suv.suv"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> TreeMeshAsset(
 		TEXT("/Game/KenneyNature/tree_default.tree_default"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> BushMeshAsset(
+		TEXT("/Game/KenneyNature/plant_bush.plant_bush"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> GrassMeshAsset(
+		TEXT("/Game/Huntix/Vegetation/Meshes/Natura/Grass_Clump_Small.Grass_Clump_Small"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
 		TEXT("/Game/DowntownKit/Meshes/Building_Small_1.Building_Small_1"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> MediumBld(
@@ -166,11 +176,18 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	if (CubeMesh.Succeeded())
 	{
 		Roads->SetStaticMesh(CubeMesh.Object);
-		Sidewalks->SetStaticMesh(CubeMesh.Object);
 		RoadLines->SetStaticMesh(CubeMesh.Object);
 		Roofs->SetStaticMesh(CubeMesh.Object);
 		Parks->SetStaticMesh(CubeMesh.Object);
 		BuildingColliders->SetStaticMesh(CubeMesh.Object);
+	}
+	if (SidewalkMeshAsset.Succeeded())
+	{
+		Sidewalks->SetStaticMesh(SidewalkMeshAsset.Object);
+	}
+	else if (CubeMesh.Succeeded())
+	{
+		Sidewalks->SetStaticMesh(CubeMesh.Object);
 	}
 	if (RoadMeshAsset.Succeeded())
 	{
@@ -214,6 +231,14 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	{
 		UE_LOG(LogHuntix, Warning,
 			TEXT("[Vegetazione] mesh reale /Game/KenneyNature/tree_default non caricata; alberi OSM omessi"));
+	}
+	if (BushMeshAsset.Succeeded())
+	{
+		Bushes->SetStaticMesh(BushMeshAsset.Object);
+	}
+	if (GrassMeshAsset.Succeeded())
+	{
+		Grass->SetStaticMesh(GrassMeshAsset.Object);
 	}
 	// Edifici reali (porting DowntownKit): fallback su cubo se mesh mancanti.
 	UStaticMesh* BSmall = SmallBld.Succeeded() ? SmallBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
@@ -460,6 +485,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
 	if (TreeMaterial != nullptr) Trees->SetMaterial(0, TreeMaterial);
+	if (ParkMaterial != nullptr) Bushes->SetMaterial(0, ParkMaterial);
+	if (ParkMaterial != nullptr) Grass->SetMaterial(0, ParkMaterial);
 	if (VehicleMaterial != nullptr) Vehicles->SetMaterial(0, VehicleMaterial);
 }
 
@@ -490,7 +517,7 @@ void AHuntixWorldBuilder::ClearInstances()
 		{ Roads.Get(), Sidewalks.Get(), RoadLines.Get(),
 		  RoadCrossroads.Get(), RoadIntersections.Get(), RoadEnds.Get(),
 		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
-		  Roofs.Get(), Parks.Get(), Trees.Get(), Vehicles.Get(),
+		  Roofs.Get(), Parks.Get(), Trees.Get(), Bushes.Get(), Grass.Get(), Vehicles.Get(),
 		  BuildingColliders.Get() };
 	for (UHierarchicalInstancedStaticMeshComponent* ISM : Components)
 	{
@@ -1027,6 +1054,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	SidewalkBatch.Reserve(4096);
 	TArray<FTransform> LineBatch;
 	LineBatch.Reserve(2048);
+	TArray<FTransform> BushBatch;
+	BushBatch.Reserve(2048);
+	TArray<FTransform> GrassBatch;
+	GrassBatch.Reserve(4096);
 	const double PrepStart = FPlatformTime::Seconds();
 
 	// Fotografia dell'input strade: se stradeOSM=0 il problema e' nei dati
@@ -1128,9 +1159,56 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					const float SideOffsetM = Width * 0.5f + 1.25f;
 					const FVector SideAcross(0.f, SideOffsetM * 100.f, 0.f);
 					const FVector SideShift = SegmentRot.RotateVector(SideAcross);
-					const FVector SideScale((Length + 2.f) * 0.01f, 2.5f, 0.16f);
-					SidewalkBatch.Add(FTransform(SegmentRot, Mid + SideShift + FVector(0.f, 0.f, 3.f), SideScale));
-					SidewalkBatch.Add(FTransform(SegmentRot, Mid - SideShift + FVector(0.f, 0.f, 3.f), SideScale));
+					FVector SideScale((Length + 2.f) * 0.01f, 2.5f, 0.16f);
+					if (UStaticMesh* SidewalkMesh = Sidewalks->GetStaticMesh())
+					{
+						const FBoxSphereBounds SideBounds = SidewalkMesh->GetBounds();
+						const FVector SideExt = SideBounds.BoxExtent * 2.f;
+						SideScale.X = SideExt.X > 1.f ? (Length + 2.f) / SideExt.X : SideScale.X;
+						SideScale.Y = SideExt.Y > 1.f ? 250.f / SideExt.Y : SideScale.Y;
+						SideScale.Z = SideExt.Z > 1.f ? 20.f / SideExt.Z : SideScale.Z;
+					}
+					const float SideGroundZ = Mid.Z + 3.f;
+					SidewalkBatch.Add(FTransform(SegmentRot, Mid + SideShift + FVector(0.f, 0.f, SideGroundZ - Mid.Z), SideScale));
+					SidewalkBatch.Add(FTransform(SegmentRot, Mid - SideShift + FVector(0.f, 0.f, SideGroundZ - Mid.Z), SideScale));
+				}
+
+				// Vegetazione HISM lungo le strade: cespugli e erba reale sono
+				// distribuiti fuori dal marciapiede, senza trace e senza allocazioni
+				// per ogni segmento.
+				if (bDrivable && Length >= 600.f)
+				{
+					const int32 Hash = FMath::Abs(
+						FMath::RoundToInt(Mid.X * 0.01f) * 73856093 +
+						FMath::RoundToInt(Mid.Y * 0.01f) * 19349663 +
+						RoadSegments * 83492791);
+					if (Grass && Grass->GetStaticMesh() && (Hash % 7) == 0)
+					{
+						const float EdgeOffset = FMath::Max(Width * 50.f + 220.f, 470.f);
+						const FVector Across(-FMath::Sin(FMath::DegreesToRadians(Yaw)) * EdgeOffset,
+							FMath::Cos(FMath::DegreesToRadians(Yaw)) * EdgeOffset, 0.f);
+						const float GrassScale = FMath::Clamp(60.f / 100.f, 0.6f, 1.2f);
+						GrassBatch.Add(FTransform(SegmentRot, Mid + Across + FVector(0.f, 0.f, 8.f),
+							FVector(GrassScale)));
+						GrassBatch.Add(FTransform(SegmentRot, Mid - Across + FVector(0.f, 0.f, 8.f),
+							FVector(GrassScale)));
+					}
+					if (Bushes && Bushes->GetStaticMesh() && (Hash % 29) == 0)
+					{
+						const float EdgeOffset = FMath::Max(Width * 50.f + 350.f, 600.f);
+						const FVector Across(-FMath::Sin(FMath::DegreesToRadians(Yaw)) * EdgeOffset,
+							FMath::Cos(FMath::DegreesToRadians(Yaw)) * EdgeOffset, 0.f);
+						FBoxSphereBounds Bounds = Bushes->GetStaticMesh()->GetBounds();
+						const float BushHeight = Bounds.BoxExtent.Z * 2.f;
+						const float BushScale = BushHeight > 1.f ? FMath::Clamp(220.f / BushHeight, 0.5f, 2.5f) : 1.f;
+						const float MeshMinZ = Bounds.Origin.Z - Bounds.BoxExtent.Z;
+						BushBatch.Add(FTransform(SegmentRot,
+							Mid + Across + FVector(0.f, 0.f, -MeshMinZ * BushScale),
+							FVector(BushScale)));
+						BushBatch.Add(FTransform(SegmentRot,
+							Mid - Across + FVector(0.f, 0.f, -MeshMinZ * BushScale),
+							FVector(BushScale)));
+					}
 				}
 
 				// Linea di mezzeria: una striscia continua sopra l'asfalto.
@@ -1430,6 +1508,39 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				ToLocal(Lat, Lng, GroundZ + 2.f),
 				FVector(Width, Depth, 0.04f));
 			Parks->AddInstance(Transform);
+
+			if (Grass && Grass->GetStaticMesh())
+			{
+				const float StepM = FMath::Clamp(FMath::Max(Width, Depth) * 0.25f, 2.f, 12.f);
+				for (float Ox = -0.35f; Ox <= 0.36f; Ox += 0.35f)
+				{
+					for (float Oy = -0.35f; Oy <= 0.36f; Oy += 0.35f)
+					{
+						const float Jitter = FMath::Sin((Ox + Oy + 2.f) * 37.f) * StepM * 0.15f;
+						const FVector LocalPos(Ox * Width * 100.f + Jitter,
+							Oy * Depth * 100.f - Jitter, 8.f);
+						Grass->AddInstance(FTransform(FRotator::ZeroRotator,
+							ToLocal(Lat, Lng, GroundZ) + LocalPos,
+							FVector(1.f)));
+					}
+				}
+			}
+			if (Bushes && Bushes->GetStaticMesh() && Width >= 12.f && Depth >= 12.f)
+			{
+				const FBoxSphereBounds Bounds = Bushes->GetStaticMesh()->GetBounds();
+				const float Height = Bounds.BoxExtent.Z * 2.f;
+				const float Scale = Height > 1.f ? FMath::Clamp(220.f / Height, 0.5f, 2.5f) : 1.f;
+				const float MinZ = Bounds.Origin.Z - Bounds.BoxExtent.Z;
+				for (int32 P = 0; P < 4; ++P)
+				{
+					const float Ox = (P & 1) ? 0.38f : -0.38f;
+					const float Oy = (P & 2) ? 0.38f : -0.38f;
+					Bushes->AddInstance(FTransform(FRotator::ZeroRotator,
+						ToLocal(Lat, Lng, GroundZ - MinZ * Scale) +
+							FVector(Ox * Width * 100.f, Oy * Depth * 100.f, 0.f),
+						FVector(Scale)));
+				}
+			}
 			++ParkCount;
 		}
 
@@ -1466,7 +1577,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		(Roads && Roads->GetStaticMesh()) ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
 		RoadMaterial ? TEXT("ok") : TEXT("NULL")));
 
-	const int32 NewTotal = RoadBatch.Num() + SidewalkBatch.Num() + LineBatch.Num();
+	const int32 NewTotal = RoadBatch.Num() + SidewalkBatch.Num() + LineBatch.Num()
+		+ BushBatch.Num() + GrassBatch.Num();
 	if (!bRoadBuildInProgress)
 	{
 		PendingRoadBatches.Empty();
@@ -1480,6 +1592,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	if (Roads && RoadBatch.Num() > 0) PendingRoadBatches.Add({Roads, MoveTemp(RoadBatch)});
 	if (Sidewalks && SidewalkBatch.Num() > 0) PendingRoadBatches.Add({Sidewalks, MoveTemp(SidewalkBatch)});
 	if (RoadLines && LineBatch.Num() > 0) PendingRoadBatches.Add({RoadLines, MoveTemp(LineBatch)});
+	if (Bushes && BushBatch.Num() > 0) PendingRoadBatches.Add({Bushes, MoveTemp(BushBatch)});
+	if (Grass && GrassBatch.Num() > 0) PendingRoadBatches.Add({Grass, MoveTemp(GrassBatch)});
 	bRoadBuildInProgress = PendingRoadBatches.Num() > PendingRoadBatchIndex;
 	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Strade] queued: road=%d sidewalk=%d lines=%d new=%d totalPending=%d batches=%d scartatiCorti=%d fuoriAnello=%d mesh=%s prepMs=%.1f progressive=%d"),
 		Roads ? Roads->GetInstanceCount() : 0,

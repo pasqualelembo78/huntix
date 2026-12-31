@@ -275,10 +275,10 @@ void AHuntixGameMode::SetupSceneLighting()
 		AExponentialHeightFog* Fog = *It;
 		if (UExponentialHeightFogComponent* FogComponent = Fog ? Fog->GetComponent() : nullptr)
 		{
-			FogComponent->SetFogDensity(0.0018f);
-			FogComponent->SetFogHeightFalloff(0.18f);
-			FogComponent->SetStartDistance(1500.f);
-			FogComponent->SetFogInscatteringColor(FLinearColor(0.68f, 0.78f, 0.92f));
+			FogComponent->SetFogDensity(0.0008f);
+			FogComponent->SetFogHeightFalloff(0.20f);
+			FogComponent->SetStartDistance(3000.f);
+			FogComponent->SetFogInscatteringColor(FLinearColor(0.58f, 0.72f, 0.92f));
 			FogComponent->MarkRenderStateDirty();
 		}
 	}
@@ -291,10 +291,10 @@ void AHuntixGameMode::SetupSceneLighting()
 		{
 			if (UExponentialHeightFogComponent* FogComponent = Fog->GetComponent())
 			{
-				FogComponent->SetFogDensity(0.0018f);
-				FogComponent->SetFogHeightFalloff(0.18f);
-				FogComponent->SetStartDistance(1500.f);
-				FogComponent->SetFogInscatteringColor(FLinearColor(0.68f, 0.78f, 0.92f));
+				FogComponent->SetFogDensity(0.0008f);
+				FogComponent->SetFogHeightFalloff(0.20f);
+				FogComponent->SetStartDistance(3000.f);
+				FogComponent->SetFogInscatteringColor(FLinearColor(0.58f, 0.72f, 0.92f));
 				FogComponent->MarkRenderStateDirty();
 			}
 		}

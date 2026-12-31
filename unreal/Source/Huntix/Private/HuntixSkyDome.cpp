@@ -127,7 +127,7 @@ AHuntixSkyDome::AHuntixSkyDome()
 		if (MID != nullptr)
 		{
 			// Colore cielo diurno (azzurro). Parametri comuni per compatibilita'.
-			const FLinearColor SkyColor(0.36f, 0.62f, 0.98f, 1.0f);
+			const FLinearColor SkyColor(0.24f, 0.48f, 0.88f, 1.0f);
 			static const FName ColorNames[] = {
 				TEXT("Color"), TEXT("BaseColor"), TEXT("Tint"), TEXT("EmissiveColor"), TEXT("Emissive")
 			};

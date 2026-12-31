@@ -43,6 +43,22 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         self.assertIn("VehicleMesh->GetBounds()", source)
         self.assertIn("VehicleInstanceScale", source)
 
+    def test_real_sidewalk_mesh_and_vegetation_instances_are_used(self):
+        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+        header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
+        self.assertIn("Sidewalk_Straight_3m.Sidewalk_Straight_3m", source)
+        self.assertIn("Bushes = MakeISM", source)
+        self.assertIn("Grass = MakeISM", source)
+        self.assertIn("BushBatch", source)
+        self.assertIn("GrassBatch", source)
+        self.assertIn("TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Bushes", header)
+        self.assertIn("TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass", header)
+
+    def test_fog_is_not_washing_out_the_mobile_scene(self):
+        source = read("unreal/Source/Huntix/Private/HuntixGameMode.cpp")
+        self.assertIn("SetFogDensity(0.0008f)", source)
+        self.assertIn("SetStartDistance(3000.f)", source)
+
     def test_referenced_kenney_assets_are_in_content(self):
         paths = (
             "unreal/Content/KenneyNature/tree_default.uasset",
@@ -51,13 +67,16 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
             "unreal/Content/KenneyRoads/road-end.uasset",
             "unreal/Content/KenneyVehicles/sedan.uasset",
             "unreal/Content/KenneyVehicles/suv.uasset",
+            "unreal/Content/KenneyNature/plant_bush.uasset",
+            "unreal/Content/DowntownKit/Meshes/Sidewalk_Straight_3m.uasset",
+            "unreal/Content/Huntix/Vegetation/Meshes/Natura/Grass_Clump_Small.uasset",
         )
         for path in paths:
             self.assertTrue(os.path.isfile(os.path.join(ROOT, path)), path)
 
     def test_fog_change_remains_in_current_base_branch(self):
         source = read("unreal/Source/Huntix/Private/HuntixGameMode.cpp")
-        self.assertIn("SetFogDensity(0.0018f)", source)
+        self.assertIn("SetFogDensity(0.0008f)", source)
 
 
 if __name__ == "__main__":
