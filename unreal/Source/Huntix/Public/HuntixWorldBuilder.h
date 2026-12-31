@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/EngineTypes.h"
+#include "Containers/Map.h"
 #include "GameFramework/Actor.h"
 #include "HuntixWorldBuilder.generated.h"
 
@@ -59,6 +60,8 @@ public:
 		return Count;
 	}
 	bool IsWorldBuilt() const { return bBuilt; }
+	int32 GetPendingRoadBatches() const { return PendingRoadBatches.Num() - PendingRoadBatchIndex; }
+	bool IsRoadBuildInProgress() const { return bRoadBuildInProgress; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -84,11 +87,18 @@ private:
 
 	void HandleTilesReady();
 	void BuildFromTiles();
+	struct FPendingRoadBatch
+	{
+		TWeakObjectPtr<class UHierarchicalInstancedStaticMeshComponent> Comp;
+		TArray<FTransform> Transforms;
+	};
+
 	void UpdateStreaming();
 	void RebuildAround(int32 I, int32 J);
 	bool BuildTerrainSection(const FHuntixTileGeo& Geo, int32 SectionIndex);
 	void SeedTraffic(TArray<TArray<FVector>>& Lanes);
 	void UpdateTraffic(float DeltaSeconds);
+	void TickIncrementalRoadBuild(double BudgetSeconds);
 	FTransform TrafficTransform(const FTrafficVehicle& Vehicle) const;
 	static bool IsDrivableRoad(const FString& Highway);
 	void RunStreamingSelfTest();
@@ -199,6 +209,14 @@ private:
 	TSet<FIntPoint> BuiltChunks;
 	bool bTerrainDirty = true;
 	int32 TerrainSectionCount = 0;
+	TArray<FPendingRoadBatch> PendingRoadBatches;
+	int32 PendingRoadBatchIndex = 0;
+	int32 PendingRoadInnerIndex = 0;
+	int32 RoadBuildAddedInstances = 0;
+	int32 RoadBuildTotalInstances = 0;
+	bool bRoadBuildInProgress = false;
+	double RoadBuildStartSeconds = 0.0;
+	mutable TMap<int64, float> ElevationCache;
 	bool bHasCenter = false;
 	bool bStreamingSelfTest = false;
 	int32 CenterI = 0;

@@ -26,6 +26,7 @@
 #include "MaterialDomain.h"
 #include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
+#include "HAL/PlatformTime.h"
 
 namespace
 {
@@ -169,6 +170,16 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	if (RoadMeshAsset.Succeeded())
 	{
 		Roads->SetStaticMesh(RoadMeshAsset.Object);
+		UE_LOG(LogHuntix, Log, TEXT("[Strade] mesh Kenney OK: %s"), *RoadMeshAsset.Object->GetPathName());
+	}
+	else if (RoadMeshFallback.Succeeded())
+	{
+		Roads->SetStaticMesh(RoadMeshFallback.Object);
+		UE_LOG(LogHuntix, Error, TEXT("[Strade] ERRORE mesh Kenney /Game/KenneyRoads/road-straight NON caricata; fallback: %s"), *RoadMeshFallback.Object->GetPathName());
+	}
+	else
+	{
+		UE_LOG(LogHuntix, Error, TEXT("[Strade] ERRORE mesh Kenney /Game/KenneyRoads/road-straight NON caricata e nessun fallback; uso Cube degradato"));
 	}
 	if (ConeMesh.Succeeded()) Trees->SetStaticMesh(ConeMesh.Object);
 	if (CylinderMesh.Succeeded()) Trunks->SetStaticMesh(CylinderMesh.Object);
@@ -422,6 +433,13 @@ void AHuntixWorldBuilder::ClearInstances()
 	// quando cambiano le tile (vedi bTerrainDirty in RebuildAround).
 	TrafficLanes.Reset();
 	TrafficVehicles.Reset();
+	PendingRoadBatches.Empty();
+	PendingRoadBatchIndex = 0;
+	PendingRoadInnerIndex = 0;
+	RoadBuildAddedInstances = 0;
+	RoadBuildTotalInstances = 0;
+	bRoadBuildInProgress = false;
+	ElevationCache.Reset();
 
 	for (TObjectPtr<UTextRenderComponent>& Label : StreetLabels)
 	{
@@ -675,9 +693,65 @@ void AHuntixWorldBuilder::UpdateTraffic(float DeltaSeconds)
 	}
 }
 
+void AHuntixWorldBuilder::TickIncrementalRoadBuild(double BudgetSeconds)
+{
+	if (!bRoadBuildInProgress) return;
+	const double Start = FPlatformTime::Seconds();
+	const int32 BudgetInstancesPerTick = 3000;
+	int32 AddedThisTick = 0;
+	while (PendingRoadBatchIndex < PendingRoadBatches.Num())
+	{
+		FPendingRoadBatch& B = PendingRoadBatches[PendingRoadBatchIndex];
+		UHierarchicalInstancedStaticMeshComponent* Comp = B.Comp.Get();
+		if (Comp == nullptr)
+		{
+			++PendingRoadBatchIndex;
+			PendingRoadInnerIndex = 0;
+			continue;
+		}
+		const int32 Remaining = B.Transforms.Num() - PendingRoadInnerIndex;
+		if (Remaining <= 0)
+		{
+			++PendingRoadBatchIndex;
+			PendingRoadInnerIndex = 0;
+			continue;
+		}
+		const int32 Take = FMath::Min(Remaining, 1024);
+		TArray<FTransform> Slice;
+		Slice.Append(B.Transforms.GetData() + PendingRoadInnerIndex, Take);
+		Comp->AddInstances(Slice, false);
+		PendingRoadInnerIndex += Take;
+		RoadBuildAddedInstances += Take;
+		AddedThisTick += Take;
+		if (PendingRoadInnerIndex >= B.Transforms.Num())
+		{
+			++PendingRoadBatchIndex;
+			PendingRoadInnerIndex = 0;
+		}
+		if (AddedThisTick >= BudgetInstancesPerTick) break;
+		if ((FPlatformTime::Seconds() - Start) >= BudgetSeconds) break;
+	}
+	if (PendingRoadBatchIndex >= PendingRoadBatches.Num())
+	{
+		bRoadBuildInProgress = false;
+		const double Ms = (FPlatformTime::Seconds() - RoadBuildStartSeconds) * 1000.0;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[Strade] build complete: instances=%d/%d batches=%d totalMs=%.1f roads=%d sidewalks=%d lines=%d mesh=%s"),
+			RoadBuildAddedInstances, RoadBuildTotalInstances, PendingRoadBatches.Num(), Ms,
+			Roads ? Roads->GetInstanceCount() : 0,
+			Sidewalks ? Sidewalks->GetInstanceCount() : 0,
+			RoadLines ? RoadLines->GetInstanceCount() : 0,
+			(Roads && Roads->GetStaticMesh()) ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL")));
+		PendingRoadBatches.Empty();
+		PendingRoadBatchIndex = 0;
+		PendingRoadInnerIndex = 0;
+	}
+}
+
 void AHuntixWorldBuilder::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	TickIncrementalRoadBuild(0.002);
 	UpdateTraffic(DeltaSeconds);
 }
 
@@ -714,12 +788,20 @@ void AHuntixWorldBuilder::BuildFromTiles()
 
 float AHuntixWorldBuilder::ElevationAt(double Lat, double Lng) const
 {
+	const int64 Key = (static_cast<int64>(FMath::RoundToInt(Lat * 100000.0)) << 32)
+		^ (static_cast<int64>(FMath::RoundToInt(Lng * 100000.0)) & 0xffffffffLL);
+	if (const float* Cached = ElevationCache.Find(Key))
+	{
+		return *Cached;
+	}
 	UGameInstance* GameInstance = GetWorld() != nullptr
 		? GetWorld()->GetGameInstance() : nullptr;
 	const UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
-	return Tiles != nullptr
+	const float Z = Tiles != nullptr
 		? static_cast<float>(Tiles->GetElevationAt(Lat, Lng)) : 0.f;
+	ElevationCache.Add(Key, Z);
+	return Z;
 }
 
 bool AHuntixWorldBuilder::BuildTerrainSection(const FHuntixTileGeo& Geo,
@@ -902,6 +984,13 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	int32 LandmarkBuildingsSkipped = 0;
 	int32 StarterBuildingsSkipped = 0;
 	TArray<TArray<FVector>> TrafficCandidates;
+	TArray<FTransform> RoadBatch;
+	RoadBatch.Reserve(16384);
+	TArray<FTransform> SidewalkBatch;
+	SidewalkBatch.Reserve(4096);
+	TArray<FTransform> LineBatch;
+	LineBatch.Reserve(2048);
+	const double PrepStart = FPlatformTime::Seconds();
 
 	// Fotografia dell'input strade: se stradeOSM=0 il problema e' nei dati
 	// (PBF/geo), se segmenti=0 con stradeOSM>0 e' nel filtro/anello/geometria.
@@ -977,23 +1066,21 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				if (RoadMesh){ const FVector Ext=RoadMesh->GetBounds().BoxExtent*2.f; if(Ext.X>1.f)PieceLenCm=Ext.X; if(Ext.Y>1.f)PieceWidthCm=Ext.Y; if(Ext.Z>1.f)PieceHeightCm=Ext.Z; }
 				const float ScaleY = PieceWidthCm>1.f ? ((Width*100.f)/PieceWidthCm) : 1.f;
 				const float ScaleZ = PieceHeightCm>1.f ? FMath::Clamp((RoadThickness*100.f)/PieceHeightCm,0.2f,2.0f) : 1.f;
-				const int32 Pieces = FMath::Clamp(FMath::CeilToInt((Length+2.f)/FMath::Max(100.f,PieceLenCm)), 1, 12);
 				const FVector Dir = Delta.GetSafeNormal2D();
-				TArray<FTransform> RoadBatch; RoadBatch.Reserve(Pieces);
-				for (int32 Pi=0; Pi<Pieces; ++Pi) {
-					const float T=(Pieces==1)?0.5f:((Pi+0.5f)/Pieces);
-					FVector P = A + Dir*(Length*T); P.Z = FMath::Lerp(A.Z,B.Z,T);
-					const float PieceLen=(Length+2.f)/Pieces;
-					const float ScaleX = PieceLenCm>1.f ? (PieceLen/PieceLenCm) : 1.f;
+				{
+					FVector P = A + Dir * (Length * 0.5f);
+					P.Z = FMath::Lerp(A.Z, B.Z, 0.5f);
+					const float PieceLen = (Length + 2.f);
+					const float ScaleX = PieceLenCm > 1.f ? (PieceLen / PieceLenCm) : 1.f;
 					RoadBatch.Add(FTransform(SegmentRot, P, FVector(ScaleX, ScaleY, ScaleZ)));
 				}
-				Roads->AddInstances(RoadBatch, false);
-				RoadSegments += RoadBatch.Num();
-				if (RoadSegments > 0 && RoadSegments <= Pieces)
+				++RoadSegments;
+				if (RoadSegments == 1)
 				{
 					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Strade] modular hw=%s mid=(%.0f,%.0f,%.0f) len=%.0f w=%.1f pieces=%d"),
-						*Road.Highway, Mid.X, Mid.Y, Mid.Z, Length, Width, Pieces));
+						TEXT("[Strade] modular hw=%s mid=(%.0f,%.0f,%.0f) len=%.0f w=%.1f mesh=%s"),
+						*Road.Highway, Mid.X, Mid.Y, Mid.Z, Length, Width,
+						(Roads && Roads->GetStaticMesh()) ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL")));
 				}
 
 				// Marciapiedi: due lastre chiare ai lati della carreggiata.
@@ -1005,18 +1092,14 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					const FVector SideAcross(0.f, SideOffsetM * 100.f, 0.f);
 					const FVector SideShift = SegmentRot.RotateVector(SideAcross);
 					const FVector SideScale((Length + 2.f) * 0.01f, 2.5f, 0.16f);
-					Sidewalks->AddInstance(FTransform(SegmentRot,
-						Mid + SideShift + FVector(0.f, 0.f, 3.f), SideScale));
-					Sidewalks->AddInstance(FTransform(SegmentRot,
-						Mid - SideShift + FVector(0.f, 0.f, 3.f), SideScale));
+					SidewalkBatch.Add(FTransform(SegmentRot, Mid + SideShift + FVector(0.f, 0.f, 3.f), SideScale));
+					SidewalkBatch.Add(FTransform(SegmentRot, Mid - SideShift + FVector(0.f, 0.f, 3.f), SideScale));
 				}
 
 				// Linea di mezzeria: una striscia continua sopra l'asfalto.
 				if (bDrivable && Width >= 6.f && Length >= 600.f)
 				{
-					RoadLines->AddInstance(FTransform(SegmentRot,
-						Mid + FVector(0.f, 0.f, 11.5f),
-						FVector((Length - 100.f) * 0.01f, 0.18f, 0.03f)));
+					LineBatch.Add(FTransform(SegmentRot, Mid + FVector(0.f, 0.f, 11.5f), FVector((Length - 100.f) * 0.01f, 0.18f, 0.03f)));
 				}
 
 				if (Length > BestLabelLen)
@@ -1061,6 +1144,9 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		}
 
 		// Pezzi modulari Kenney per giunzioni/terminali (cross/intersection/end).
+		// Solo su full rebuild: su streaming incrementale i chunk vecchi restano e
+		// i nodi globali verrebbero duplicati.
+		if (bFullRebuild)
 		{
 			static UStaticMesh* CrossMesh = nullptr; static UStaticMesh* InterMesh = nullptr; static UStaticMesh* EndMesh = nullptr;
 			static UHierarchicalInstancedStaticMeshComponent* CrossComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* InterComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* EndComp = nullptr;
@@ -1084,6 +1170,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				InterMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-intersection.road-intersection"));
 				EndMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-end.road-end"));
 				if (!InterMesh) InterMesh = CrossMesh;
+			FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Strade] junction meshes: cross=%s inter=%s end=%s"),
+				CrossMesh ? TEXT("ok") : TEXT("MISSING"),
+				InterMesh ? TEXT("ok") : TEXT("MISSING"),
+				EndMesh ? TEXT("ok") : TEXT("MISSING")));
 			}
 			Ensure(CrossComp, CrossMesh, TEXT("RoadCrossComp"));
 			Ensure(InterComp, InterMesh, TEXT("RoadInterComp"));
@@ -1105,6 +1195,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				AddNode(R.Points[0], R.Points[1], RoadWidth(R.Highway));
 				AddNode(R.Points.Last(), R.Points[R.Points.Num()-2], RoadWidth(R.Highway));
 			}
+			TArray<FTransform> CrossBatch; TArray<FTransform> InterBatch; TArray<FTransform> EndBatch;
 			for (auto& It : Nodes) {
 				FNodeInfo& N = It.Value; if (N.bUsed || N.Degree < 3) continue;
 				if (FMath::Abs(N.Pos.X) > (BuildRadiusChunks*20000.f+20000.f) || FMath::Abs(N.Pos.Y) > (BuildRadiusChunks*20000.f+20000.f)) continue;
@@ -1114,7 +1205,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
 				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
 				const float Yaw = N.Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(N.Dir.Y, N.Dir.X));
-				C->AddInstance(FTransform(FRotator(0.f,Yaw,0.f), N.Pos, FVector(Sxy,Sxy,Sz))); ++RoadSegments; N.bUsed=true;
+				(N.Degree >= 4 ? CrossBatch : InterBatch).Add(FTransform(FRotator(0.f,Yaw,0.f), N.Pos, FVector(Sxy,Sxy,Sz)));
+				++RoadSegments; N.bUsed=true;
 			}
 			for (auto& It : Nodes) {
 				FNodeInfo& N = It.Value; if (N.bUsed || N.Degree != 1 || !EndComp || !EndComp->GetStaticMesh()) continue;
@@ -1123,8 +1215,17 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
 				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
 				const float Yaw = N.Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(N.Dir.Y, N.Dir.X));
-				EndComp->AddInstance(FTransform(FRotator(0.f,Yaw+180.f,0.f), N.Pos, FVector(Sxy,Sxy,Sz))); ++RoadSegments;
+				EndBatch.Add(FTransform(FRotator(0.f,Yaw+180.f,0.f), N.Pos, FVector(Sxy,Sxy,Sz)));
+				++RoadSegments;
 			}
+			if (CrossComp && CrossBatch.Num() > 0) CrossComp->AddInstances(CrossBatch, false);
+			if (InterComp && InterBatch.Num() > 0) InterComp->AddInstances(InterBatch, false);
+			if (EndComp && EndBatch.Num() > 0) EndComp->AddInstances(EndBatch, false);
+			FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Strade] junctions: cross=%d inter=%d end=%d meshCross=%s meshInter=%s meshEnd=%s"),
+				CrossBatch.Num(), InterBatch.Num(), EndBatch.Num(),
+				(CrossComp && CrossComp->GetStaticMesh()) ? *CrossComp->GetStaticMesh()->GetPathName() : TEXT("NULL"),
+				(InterComp && InterComp->GetStaticMesh()) ? *InterComp->GetStaticMesh()->GetPathName() : TEXT("NULL"),
+				(EndComp && EndComp->GetStaticMesh()) ? *EndComp->GetStaticMesh()->GetPathName() : TEXT("NULL")));
 		}
 
 		for (const FHuntixBuildingRec& Building : Geo.BuildingShapes)
@@ -1331,13 +1432,35 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	}
 
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[Strade] risultato: segmenti=%d istanze=%d marciapiedi=%d linee=%d "
-			"scartatiCorti=%d puntiFuoriAnello=%d mesh=%s mat=%s"),
-		RoadSegments, Roads->GetInstanceCount(),
-		Sidewalks->GetInstanceCount(), RoadLines->GetInstanceCount(),
-		RoadTooShort, RoadPointsOutsideRing,
-		Roads->GetStaticMesh() ? TEXT("ok") : TEXT("NULL"),
+		TEXT("[Strade] risultato(prep): segmenti=%d istanzeQueued=%d progressive=%d mesh=%s mat=%s"),
+		RoadSegments, RoadBuildTotalInstances, bRoadBuildInProgress ? 1 : 0,
+		(Roads && Roads->GetStaticMesh()) ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
 		RoadMaterial ? TEXT("ok") : TEXT("NULL")));
+
+	const int32 NewTotal = RoadBatch.Num() + SidewalkBatch.Num() + LineBatch.Num();
+	if (!bRoadBuildInProgress)
+	{
+		PendingRoadBatches.Empty();
+		PendingRoadBatchIndex = 0;
+		PendingRoadInnerIndex = 0;
+		RoadBuildAddedInstances = 0;
+		RoadBuildTotalInstances = 0;
+		RoadBuildStartSeconds = FPlatformTime::Seconds();
+	}
+	RoadBuildTotalInstances += NewTotal;
+	if (Roads && RoadBatch.Num() > 0) PendingRoadBatches.Add({Roads, MoveTemp(RoadBatch)});
+	if (Sidewalks && SidewalkBatch.Num() > 0) PendingRoadBatches.Add({Sidewalks, MoveTemp(SidewalkBatch)});
+	if (RoadLines && LineBatch.Num() > 0) PendingRoadBatches.Add({RoadLines, MoveTemp(LineBatch)});
+	bRoadBuildInProgress = PendingRoadBatches.Num() > PendingRoadBatchIndex;
+	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Strade] queued: road=%d sidewalk=%d lines=%d new=%d totalPending=%d batches=%d scartatiCorti=%d fuoriAnello=%d mesh=%s prepMs=%.1f progressive=%d"),
+		Roads ? Roads->GetInstanceCount() : 0,
+		Sidewalks ? Sidewalks->GetInstanceCount() : 0,
+		RoadLines ? RoadLines->GetInstanceCount() : 0,
+		NewTotal, RoadBuildTotalInstances, PendingRoadBatches.Num(), RoadTooShort, RoadPointsOutsideRing,
+		(Roads && Roads->GetStaticMesh()) ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
+		(FPlatformTime::Seconds() - PrepStart) * 1000.0,
+		bRoadBuildInProgress ? 1 : 0));
+	TickIncrementalRoadBuild(0.003);
 
 	SeedTraffic(TrafficCandidates);
 
