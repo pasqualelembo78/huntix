@@ -33,6 +33,13 @@ struct HUNTIX_API FHuntixAnimSpec
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bReverse = false;
 	/** La clip e' pensata per un personaggio seduto (PC, mangiare, TV...). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bSeatedPose = false;
+	/**
+	 * Politica root motion esplicita:
+	 * - false (default): forza IgnoreRootMotion. Usare per clip in-place/prop.
+	 * - true: lascia ExtractRootMotion. Usare solo per clip con movimento root
+	 *   gestito dal gameplay (traversal/locomozione dedicata).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bAllowRootMotion = false;
 
 	bool IsValid() const { return !Path.IsEmpty(); }
 };
@@ -79,7 +86,7 @@ public:
 
 	/** Riproduce una clip/intervallo. Ritorna false se la clip non e' valida. */
 	bool PlayRange(UAnimSequence* Sequence, float StartTime, float EndTime, float PlayRate,
-		bool bLoop, bool bHoldAtEnd, bool bReverse);
+		bool bLoop, bool bHoldAtEnd, bool bReverse, bool bAllowRootMotion = false);
 
 	/**
 	 * Cambia clip conservando la posizione mondiale del bacino: elimina il
@@ -87,7 +94,7 @@ public:
 	 * della successiva non hanno lo stesso offset di root.
 	 */
 	bool SwitchPreservingHips(UAnimSequence* Sequence, float StartTime, float EndTime,
-		float PlayRate, bool bLoop, bool bHoldAtEnd, bool bReverse);
+		float PlayRate, bool bLoop, bool bHoldAtEnd, bool bReverse, bool bAllowRootMotion = false);
 
 	void StopPlayback();
 	void ReleaseHold();

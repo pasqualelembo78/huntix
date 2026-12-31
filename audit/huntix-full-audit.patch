@@ -1,0 +1,334 @@
+diff --git a/backend/test_unreal_world_builder_regressions.py b/backend/test_unreal_world_builder_regressions.py
+new file mode 100644
+index 00000000..8b90a8c2
+--- /dev/null
++++ b/backend/test_unreal_world_builder_regressions.py
+@@ -0,0 +1,64 @@
++#!/usr/bin/env python3
++"""Static regression checks for the Unreal world builder."""
++
++import os
++import unittest
++
++
++ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
++
++
++def read(path):
++    with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
++        return handle.read()
++
++
++class TestUnrealRoadAndEnvironmentAssets(unittest.TestCase):
++    def test_real_road_and_intersection_meshes_are_referenced(self):
++        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
++        for asset in (
++            "/Game/DowntownKit/Meshes/Street_2Lane_noSidewalk",
++            "/Game/DowntownKit/Meshes/Street_4WayIntersection",
++            "/Game/DowntownKit/Meshes/Street_TIntersection",
++        ):
++            self.assertIn(asset, source)
++
++    def test_real_vegetation_meshes_are_used_without_geometry_fallback(self):
++        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
++        for mesh in ("Tree_Oak", "Tree_Pine", "Tree_Olive", "Bush_Low"):
++            self.assertIn(mesh, source)
++        self.assertIn("Nessun fallback a coni/cilindri", source)
++
++    def test_elevation_sampling_is_cached(self):
++        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
++        self.assertIn("ElevationCache.Find(CacheKey)", source)
++        self.assertIn("ElevationCache.Add(CacheKey, Elevation)", source)
++
++    def test_intersection_detection_keeps_opposite_branches_distinct(self):
++        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
++        self.assertIn("FMath::Fmod(Existing - Bearing + 540.f, 360.f)", source)
++        self.assertNotIn("FMath::Min(Delta, FMath::Abs(180.f - Delta))", source)
++
++    def test_sky_light_and_height_fog_are_configured(self):
++        source = read("unreal/Source/Huntix/Private/HuntixGameMode.cpp")
++        self.assertIn("ADirectionalLight", source)
++        self.assertIn("ASkyLight", source)
++        self.assertIn("AExponentialHeightFog", source)
++        self.assertIn("SetFogDensity(0.0018f)", source)
++
++    def test_key_assets_exist_in_content(self):
++        expected = (
++            "unreal/Content/DowntownKit/Meshes/Street_2Lane_noSidewalk.uasset",
++            "unreal/Content/DowntownKit/Meshes/Street_4WayIntersection.uasset",
++            "unreal/Content/DowntownKit/Meshes/Street_TIntersection.uasset",
++            "unreal/Content/Huntix/Vegetation/Meshes/Tree_Oak.uasset",
++            "unreal/Content/Huntix/Vegetation/Meshes/Tree_Pine.uasset",
++            "unreal/Content/Huntix/Vegetation/Meshes/Tree_Olive.uasset",
++            "unreal/Content/Huntix/Materials/M_HuntixSky.uasset",
++        )
++        for path in expected:
++            self.assertTrue(os.path.isfile(os.path.join(ROOT, path)), path)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/unreal/Source/Huntix/Private/HuntixGameMode.cpp b/unreal/Source/Huntix/Private/HuntixGameMode.cpp
+index d2a9ed50..89d13676 100644
+--- a/unreal/Source/Huntix/Private/HuntixGameMode.cpp
++++ b/unreal/Source/Huntix/Private/HuntixGameMode.cpp
+@@ -19,9 +19,11 @@
+ #include "HuntixWorldBuilder.h"
+ #include "HuntixVehiclePawn.h"
+ #include "Components/DirectionalLightComponent.h"
++#include "Components/ExponentialHeightFogComponent.h"
+ #include "Components/SkyAtmosphereComponent.h"
+ #include "Components/SkyLightComponent.h"
+ #include "Engine/DirectionalLight.h"
++#include "Engine/ExponentialHeightFog.h"
+ #include "Engine/SkyLight.h"
+ #include "Engine/World.h"
+ #include "EngineUtils.h"
+@@ -264,6 +266,40 @@ void AHuntixGameMode::SetupSceneLighting()
+ 		}
+ 	}
+ 
++	// Nebbia altimetrica leggera per profondita' e distanza visiva. Evita il
++	// cielo nero/piatto su Android mantenendo un'alba coerente con il sole.
++	bool bHasHeightFog = false;
++	for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
++	{
++		bHasHeightFog = true;
++		AExponentialHeightFog* Fog = *It;
++		if (UExponentialHeightFogComponent* FogComponent = Fog ? Fog->GetComponent() : nullptr)
++		{
++			FogComponent->SetFogDensity(0.0018f);
++			FogComponent->SetFogHeightFalloff(0.18f);
++			FogComponent->SetStartDistance(1500.f);
++			FogComponent->SetFogInscatteringColor(FLinearColor(0.68f, 0.78f, 0.92f));
++			FogComponent->MarkRenderStateDirty();
++		}
++	}
++	if (!bHasHeightFog)
++	{
++		AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(
++			AExponentialHeightFog::StaticClass(),
++			FVector::ZeroVector, FRotator::ZeroRotator);
++		if (Fog != nullptr)
++		{
++			if (UExponentialHeightFogComponent* FogComponent = Fog->GetComponent())
++			{
++				FogComponent->SetFogDensity(0.0018f);
++				FogComponent->SetFogHeightFalloff(0.18f);
++				FogComponent->SetStartDistance(1500.f);
++				FogComponent->SetFogInscatteringColor(FLinearColor(0.68f, 0.78f, 0.92f));
++				FogComponent->MarkRenderStateDirty();
++			}
++		}
++	}
++
+ 	UE_LOG(LogHuntix, Log, TEXT("[GameMode] Luci scena configurate (sole + skylight mobili)."));
+ }
+ 
+diff --git a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+index 24dcce4d..91cc550e 100644
+--- a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
++++ b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+@@ -132,6 +132,8 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
+ 	Roads = MakeISM(TEXT("Roads"));
+ 	Sidewalks = MakeISM(TEXT("Sidewalks"));
+ 	RoadLines = MakeISM(TEXT("RoadLines"));
++	RoadIntersectionsFourWay = MakeISM(TEXT("RoadIntersectionsFourWay"));
++	RoadIntersectionsT = MakeISM(TEXT("RoadIntersectionsT"));
+ 	BuildingsSmall = MakeISM(TEXT("BuildingsSmall"));
+ 	BuildingsMedium = MakeISM(TEXT("BuildingsMedium"));
+ 	BuildingsLarge = MakeISM(TEXT("BuildingsLarge"));
+@@ -172,6 +174,8 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
+ 	Roads->SetCullDistances(20000, 80000);
+ 	Sidewalks->SetCullDistances(15000, 50000);
+ 	RoadLines->SetCullDistances(15000, 50000);
++	RoadIntersectionsFourWay->SetCullDistances(20000, 80000);
++	RoadIntersectionsT->SetCullDistances(20000, 80000);
+ 	BuildingsSmall->SetCullDistances(30000, 100000);
+ 	BuildingsMedium->SetCullDistances(30000, 100000);
+ 	BuildingsLarge->SetCullDistances(30000, 120000);
+@@ -223,6 +227,10 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
+ 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CarUtilityMesh(TEXT("/Game/Huntix/Vehicles/Meshes/Huntix_Utility_White.Huntix_Utility_White"));
+ 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshAsset(
+ 		TEXT("/Game/DowntownKit/Meshes/Street_2Lane_noSidewalk.Street_2Lane_noSidewalk"));
++	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadFourWayAsset(
++		TEXT("/Game/DowntownKit/Meshes/Street_4WayIntersection.Street_4WayIntersection"));
++	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadTAsset(
++		TEXT("/Game/DowntownKit/Meshes/Street_TIntersection.Street_TIntersection"));
+ 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SmallBld(
+ 		TEXT("/Game/DowntownKit/Meshes/Building_Small_1.Building_Small_1"));
+ 	static ConstructorHelpers::FObjectFinder<UStaticMesh> MediumBld(
+@@ -242,6 +250,14 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
+ 	{
+ 		Roads->SetStaticMesh(RoadMeshAsset.Object);
+ 	}
++	if (RoadFourWayAsset.Succeeded())
++	{
++		RoadIntersectionsFourWay->SetStaticMesh(RoadFourWayAsset.Object);
++	}
++	if (RoadTAsset.Succeeded())
++	{
++		RoadIntersectionsT->SetStaticMesh(RoadTAsset.Object);
++	}
+ 	if (OakMesh.Succeeded()) TreesOak->SetStaticMesh(OakMesh.Object);
+ 	if (PineMesh.Succeeded()) TreesPine->SetStaticMesh(PineMesh.Object);
+ 	if (OliveMesh.Succeeded()) TreesOlive->SetStaticMesh(OliveMesh.Object);
+@@ -546,6 +562,8 @@ void AHuntixWorldBuilder::SetupMaterials()
+ 		for (int32 Slot = 0; Slot < FMath::Max(1, RoadMatSlots); ++Slot)
+ 		{
+ 			Roads->SetMaterial(Slot, RoadMaterial);
++			RoadIntersectionsFourWay->SetMaterial(Slot, RoadMaterial);
++			RoadIntersectionsT->SetMaterial(Slot, RoadMaterial);
+ 		}
+ 	}
+ 	if (SidewalkMaterial != nullptr) Sidewalks->SetMaterial(0, SidewalkMaterial);
+@@ -619,6 +637,7 @@ void AHuntixWorldBuilder::ClearInstances()
+ 	// quando cambiano le tile (vedi bTerrainDirty in RebuildAround).
+ 	TrafficLanes.Reset();
+ 	TrafficVehicles.Reset();
++	ElevationCache.Reset();
+ 
+ 	for (TObjectPtr<UTextRenderComponent>& Label : StreetLabels)
+ 	{
+@@ -631,6 +650,7 @@ void AHuntixWorldBuilder::ClearInstances()
+ 
+ 	UHierarchicalInstancedStaticMeshComponent* Components[] =
+ 		{ Roads.Get(), Sidewalks.Get(), RoadLines.Get(),
++		  RoadIntersectionsFourWay.Get(), RoadIntersectionsT.Get(),
+ 		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
+ 		  Roofs.Get(), Parks.Get(),
+ 		  TreesOak.Get(), TreesPine.Get(), TreesOlive.Get(), BushesLow.Get(),
+@@ -1203,12 +1223,20 @@ void AHuntixWorldBuilder::BuildFromTiles()
+ 
+ float AHuntixWorldBuilder::ElevationAt(double Lat, double Lng) const
+ {
++	const FString CacheKey = FString::Printf(TEXT("%.5f|%.5f"), Lat, Lng);
++	if (const float* Cached = ElevationCache.Find(CacheKey))
++	{
++		return *Cached;
++	}
++
+ 	UGameInstance* GameInstance = GetWorld() != nullptr
+ 		? GetWorld()->GetGameInstance() : nullptr;
+ 	const UHuntixTileSubsystem* Tiles = GameInstance != nullptr
+ 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
+-	return Tiles != nullptr
++	const float Elevation = Tiles != nullptr
+ 		? static_cast<float>(Tiles->GetElevationAt(Lat, Lng)) : 0.f;
++	const_cast<AHuntixWorldBuilder*>(this)->ElevationCache.Add(CacheKey, Elevation);
++	return Elevation;
+ }
+ 
+ bool AHuntixWorldBuilder::BuildTerrainSection(const FHuntixTileGeo& Geo,
+@@ -1509,6 +1537,77 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
+ 			RoadMaterial ? TEXT("ok") : TEXT("NULL")));
+ 	}
+ 
++	// Precalcola i nodi OSM con 3+ rami e usa le mesh 3D dedicate di
++	// DowntownKit: evita incroci rappresentati da sovrapposizioni di rettangoli.
++	TMap<FString, FVector> JunctionLocations;
++	TMap<FString, TArray<float>> JunctionDirections;
++	TMap<FString, FIntPoint> JunctionChunks;
++	auto JunctionKey = [](double Lat, double Lng)
++	{
++		return FString::Printf(TEXT("%.5f|%.5f"), Lat, Lng);
++	};
++	auto AddDirection = [](TArray<float>& Directions, float Bearing)
++	{
++		Bearing = FMath::Fmod(Bearing + 360.f, 360.f);
++		for (const float Existing : Directions)
++		{
++			float Delta = FMath::Abs(FMath::Fmod(Existing - Bearing + 540.f, 360.f) - 180.f);
++			if (Delta < 25.f) return;
++		}
++		Directions.Add(Bearing);
++	};
++	for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
++	{
++		for (const FHuntixRoadRec& Road : Geo.RoadShapes)
++		{
++			if (Road.Points.Num() < 2) continue;
++			const FHuntixGeoPoint* Ends[2] = { &Road.Points[0], &Road.Points.Last() };
++			const FHuntixGeoPoint* Neighbors[2] = { &Road.Points[1], &Road.Points[Road.Points.Num() - 2] };
++			for (int32 EndIndex = 0; EndIndex < 2; ++EndIndex)
++			{
++				int32 JunctionI = 0;
++				int32 JunctionJ = 0;
++				HuntixGeo::ChunkIndex(Ends[EndIndex]->Lat, Ends[EndIndex]->Lng,
++					JunctionI, JunctionJ);
++				if (!InBuildRing(JunctionI, JunctionJ)) continue;
++				const FString Key = JunctionKey(Ends[EndIndex]->Lat, Ends[EndIndex]->Lng);
++				JunctionLocations.FindOrAdd(Key) =
++					ToLocal(Ends[EndIndex]->Lat, Ends[EndIndex]->Lng,
++						ElevationAt(Ends[EndIndex]->Lat, Ends[EndIndex]->Lng) * 100.f + RoadZ);
++				JunctionChunks.FindOrAdd(Key) = FIntPoint(JunctionI, JunctionJ);
++				FVector Delta = ToLocal(Neighbors[EndIndex]->Lat, Neighbors[EndIndex]->Lng, 0.f) -
++					ToLocal(Ends[EndIndex]->Lat, Ends[EndIndex]->Lng, 0.f);
++				AddDirection(JunctionDirections.FindOrAdd(Key),
++					FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X)));
++			}
++		}
++	}
++	int32 FourWayIntersections = 0;
++	int32 TIntersections = 0;
++	for (const TPair<FString, TArray<float>>& Entry : JunctionDirections)
++	{
++		if (Entry.Value.Num() < 3) continue;
++		const FVector* Location = JunctionLocations.Find(Entry.Key);
++		if (Location == nullptr) continue;
++		const FIntPoint* JunctionChunk = JunctionChunks.Find(Entry.Key);
++		if (JunctionChunk != nullptr && !bFullRebuild &&
++			BuiltChunks.Contains(*JunctionChunk)) continue;
++		const float Width = 10.f;
++		UHierarchicalInstancedStaticMeshComponent* Target =
++			Entry.Value.Num() >= 4 ? RoadIntersectionsFourWay.Get() : RoadIntersectionsT.Get();
++		UStaticMesh* Mesh = Target != nullptr ? Target->GetStaticMesh() : nullptr;
++		if (Target == nullptr || Mesh == nullptr) continue;
++		const FBoxSphereBounds Bounds = Mesh->GetBounds();
++		const FVector Extent = Bounds.BoxExtent * 2.f;
++		const FVector Scale(
++			Extent.X > 1.f ? (Width * 100.f) / Extent.X : 1.f,
++			Extent.Y > 1.f ? (Width * 100.f) / Extent.Y : 1.f,
++			1.f);
++		Target->AddInstance(FTransform(FRotator::ZeroRotator, *Location, Scale));
++		if (Target == RoadIntersectionsFourWay.Get()) ++FourWayIntersections;
++		else ++TIntersections;
++	}
++
+ 	for (const FHuntixTileGeo& Geo : Tiles->GetLoadedGeos())
+ 	{
+ 		for (const FHuntixRoadRec& Road : Geo.RoadShapes)
+@@ -2048,6 +2147,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
+ 	// puo' frustum-cullare il componente (Bounds rimasti a 0,0,0 dopo AddInstance).
+ 	for (UHierarchicalInstancedStaticMeshComponent* ISM :
+ 		{ Roads.Get(), Sidewalks.Get(), RoadLines.Get(),
++		  RoadIntersectionsFourWay.Get(), RoadIntersectionsT.Get(),
+ 		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
+ 		  Roofs.Get(), Parks.Get(),
+ 		  TreesOak.Get(), TreesPine.Get(), TreesOlive.Get(), BushesLow.Get(),
+diff --git a/unreal/Source/Huntix/Public/HuntixWorldBuilder.h b/unreal/Source/Huntix/Public/HuntixWorldBuilder.h
+index ea2fdcff..d1ed43ec 100644
+--- a/unreal/Source/Huntix/Public/HuntixWorldBuilder.h
++++ b/unreal/Source/Huntix/Public/HuntixWorldBuilder.h
+@@ -124,6 +124,13 @@ private:
+ 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+ 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadLines;
+ 
++	/** Mesh 3D dedicate agli incroci a quattro vie e a T. */
++	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
++	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadIntersectionsFourWay;
++
++	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
++	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadIntersectionsT;
++
+ 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+ 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BuildingsSmall;
+ 
+@@ -240,6 +247,7 @@ private:
+ 	TSet<FIntPoint> BuiltChunks;
+ 	bool bTerrainDirty = true;
+ 	int32 TerrainSectionCount = 0;
++	TMap<FString, float> ElevationCache;
+ 	bool bHasCenter = false;
+ 	bool bStreamingSelfTest = false;
+ 	int32 CenterI = 0;

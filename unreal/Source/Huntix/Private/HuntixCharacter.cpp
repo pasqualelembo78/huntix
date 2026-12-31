@@ -1,7 +1,6 @@
 #include "HuntixCharacter.h"
 
 #include "HuntixAndroidBridge.h"
-#include "HuntixAnimRegistry.h"
 #include "Animation/AnimInstance.h"
 #include "UObject/UnrealType.h"
 #include "HuntixGeo.h"
@@ -28,7 +27,6 @@
 #include "EngineUtils.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/IConsoleManager.h"
-#include "Misc/FrameRate.h"
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -72,17 +70,6 @@ namespace
 	static TAutoConsoleVariable<int32> CVarHuntixInvertLookY(
 		TEXT("huntix.InvertLookY"), 0,
 		TEXT("Huntix: inverte l'asse verticale del joystick destro (0 = naturale, 1 = invertito)."));
-
-	// Stima il tempo positivo per raggiungere una quota con gravita' costante.
-	static float EstimateBallisticTimeToHeight(float CurrentZ, float TargetZ,
-		float VelocityZ, float GravityAccel)
-	{
-		const float G = FMath::Max(1.f, GravityAccel);
-		const float HeightAboveTarget = CurrentZ - TargetZ;
-		const float Discriminant = VelocityZ * VelocityZ + 2.f * G * HeightAboveTarget;
-		if (Discriminant <= 0.f) return 0.03f;
-		return FMath::Max(0.03f, (VelocityZ + FMath::Sqrt(Discriminant)) / G);
-	}
 
 	/**
 	 * Zona di interazione delle due levette virtuali. Replica la geometria
@@ -130,9 +117,9 @@ AHuntixCharacter::AHuntixCharacter()
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->bOrientRotationToMovement = false;
 	Move->bUseControllerDesiredRotation = false;
-	Move->MaxWalkSpeed = WalkSpeed;
-	Move->MaxWalkSpeedCrouched = 180.f;
-	Move->MaxFlySpeed = WalkSpeed;
+	Move->MaxWalkSpeed = 320.f; // corsa base giocabile
+	Move->MaxWalkSpeedCrouched = 140.f;
+	Move->MaxFlySpeed = 190.f;
 	Move->JumpZVelocity = 460.f;
 	Move->AirControl = 0.2f;
 	Move->GravityScale = 1.f;
@@ -177,8 +164,8 @@ AHuntixCharacter::AHuntixCharacter()
 		// La mesh Remy e' alta ~378 cm (origini ai piedi): la capsula e' 176 cm.
 		// Senza questa scala il personaggio sembra un gigante (2.1x). 0.46 -> ~174 cm.
 		GetMesh()->SetRelativeScale3D(FVector(0.46f));
+		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -88.f));
 		GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
-		SyncMeshToCapsule();
 		GetMesh()->SetOwnerNoSee(true);
 		GetMesh()->SetVisibility(true, true);
 	}
@@ -203,34 +190,9 @@ AHuntixCharacter::AHuntixCharacter()
 	if (LocoBS2DObj.Succeeded()) LocomotionBlendSpace2D = LocoBS2DObj.Object;
 }
 
-void AHuntixCharacter::SyncMeshToCapsule()
-{
-	USkeletalMeshComponent* MeshComp = GetMesh();
-	const UCapsuleComponent* Capsule = GetCapsuleComponent();
-	if (!MeshComp || !Capsule) return;
-
-	// La mesh Remy ha origine ai piedi. Il suo offset locale deve seguire
-	// la semialtezza reale della capsula: -88 cm in piedi, circa -34 cm
-	// quando la capsula viene ridotta per sedersi.
-	FVector MeshLocation = MeshComp->GetRelativeLocation();
-	MeshLocation.Z = -Capsule->GetUnscaledCapsuleHalfHeight();
-	MeshComp->SetRelativeLocation(MeshLocation);
-}
-
 void AHuntixCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-
-	// Registro additivo: il codice richiede solo ruoli logici, mai path di asset.
-	// I ConstructorHelpers qui sopra restano come fallback per il cook, ma e' il
-	// JSON a decidere quali clip vengono riprodotte a runtime.
-	UHuntixAnimRegistry::Reload();
-	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("locomotion.idle"))) IdleAnim = Seq;
-	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("locomotion.walk"))) WalkAnim = Seq;
-	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("locomotion.run"))) RunAnim = Seq;
-	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("jump.full"))) JumpAnim = Seq;
-	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("traversal.vault"))) TraversalVaultAnim = Seq;
-	if (UAnimSequence* Seq = UHuntixAnimRegistry::GetRoleSequence(TEXT("traversal.jump_forward"))) TraversalJumpAnim = Seq;
 
 	if (InteractionAnim)
 	{
@@ -249,7 +211,7 @@ void AHuntixCharacter::BeginPlay()
 	if (UCharacterMovementComponent* Move = GetCharacterMovement())
 	{
 		Move->SetMovementMode(MOVE_Flying);
-		Move->MaxFlySpeed = bRunEnabled ? RunSpeed : WalkSpeed;
+		Move->MaxFlySpeed = Move->MaxWalkSpeed;
 		Move->BrakingDecelerationFlying = 0.f;
 		Move->bRunPhysicsWithNoController = true;
 	}
@@ -381,11 +343,10 @@ void AHuntixCharacter::BeginPlay()
 					FString BelowHit;
 					if (TracePhysicalFloor(Loc, HalfHeight, -2.f, BelowZ, &BelowHit))
 					{
-						const bool bStructuralBelow = BelowHit.Contains(TEXT("VillaGroundSlab"))
-							|| BelowHit.Contains(TEXT("VillaSlabS"))
-							|| BelowHit.Contains(TEXT("VillaSlabN"))
-							|| BelowHit.Contains(TEXT("VillaStepWalk"))
-							|| BelowHit.Contains(TEXT("VillaFloor"))
+						const bool bStructuralBelow = BelowHit.Contains(TEXT("Slab"))
+							|| BelowHit.Contains(TEXT("Step"))
+							|| BelowHit.Contains(TEXT("Stair"))
+							|| BelowHit.Contains(TEXT("Floor"))
 							|| BelowHit.Contains(TEXT("Ground"));
 						const float BelowFeetGap = (Loc.Z - HalfHeight) - BelowZ;
 						if (bStructuralBelow && BelowFeetGap > 2.f && BelowFeetGap < 350.f)
@@ -532,25 +493,12 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 			{
 				Move->SetMovementMode(MOVE_Flying);
 			}
-			// Velocita' stile gioco: camminata/corsa toggle, con energia.
+			// Lo sprint dell'HUD cambia MaxWalkSpeed; in Flying il limite e' MaxFlySpeed.
+			// Manteniamo la corsa giocabile: energia bassa riduce poco, non blocca a passo lentissimo.
 			const float EnergyNow = Needs ? Needs->Energy : 100.f;
-			const float MoveInputMag = FVector2D(LastMoveForward, LastMoveRight).Size();
-			const bool bHasMoveInput = MoveInputMag > 0.05f;
-			const bool bCanRun = EnergyNow > 5.f;
-			const bool bIsRunningNow = bRunEnabled && bHasMoveInput && bCanRun;
-			// Anche a energia esaurita il passo resta giocabile (non si azzera).
-			float TargetSpeed = (EnergyNow < 3.f) ? 180.f : ((bRunEnabled && bCanRun) ? RunSpeed : WalkSpeed);
-			if (bSuperSpeedEnabled)
-			{
-				TargetSpeed = SuperSpeed;
-			}
-			Move->MaxWalkSpeed = TargetSpeed;
-			Move->MaxFlySpeed = TargetSpeed;
-			// Corsa reale: consumo energia moderato (solo quando si muove a terra).
-			if (bIsRunningNow && bGrounded && Needs != nullptr && !bSuperSpeedEnabled)
-			{
-				Needs->Energy = FMath::Clamp(Needs->Energy - 0.35f * DeltaSeconds, 0.f, 100.f);
-			}
+			const float BaseSpeed = Move->MaxWalkSpeed;
+			const float MinPlayable = FMath::Max(260.f, BaseSpeed * 0.65f);
+			Move->MaxFlySpeed = (EnergyNow < 8.f) ? FMath::Min(BaseSpeed, MinPlayable) : BaseSpeed;
 			// PhysFlying altrimenti azzera Z (braking) e l'animazione resta "jump".
 			Move->BrakingDecelerationFlying = 0.f;
 			Move->Velocity.Z = VerticalVelocity;
@@ -560,15 +508,14 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 	if (!bFrozen)
 	{
 		UpdateVerticalMovement(DeltaSeconds);
-		// Superamento automatico e senza input dedicato di ostacoli bassi (<= 50 cm).
-		TryAutoStepUp(DeltaSeconds);
 		// Dopo la frenata manuale: se il pawn e' incastrato contro un collider,
 		// impediamo che MOVE_Flying continui a tenere Velocity.XY a 190 (che
 		// verrebbe rilasciata tutta insieme allo scatto di ripartenza).
 		UpdateBlockedMovement(DeltaSeconds);
-		// Il traversal non parte piu' in automatico quando il pawn si blocca:
-		// viene richiesto esplicitamente dal comando Jump/Vault.
-		UpdateTraversal(DeltaSeconds);
+		if (!UpdateTraversal(DeltaSeconds))
+		{
+			TryStartTraversal(DeltaSeconds);
+		}
 	}
 
 	// Transizione seduta/alzata: muove la capsula in modo fluido (la clip e' in-place).
@@ -764,7 +711,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 					"vel=(%.1f,%.1f,%.1f) spd=%.1f velYaw=%.1f actorYaw=%.1f ctrlYaw=%.1f "
 					"inVelD=%.1f velActD=%.1f dotAct=%.2f dotMesh=%.2f meshYaw=%.1f "
 					"anim=%u animPos=%.2f rootMotion=%d pos=(%.0f,%.0f,%.0f) dPos=(%.1f,%.1f) "
-					"drift=%.1f backstep=%d blocked=%d run=%d super=%d nrj=%.0f max=%.0f"),
+					"drift=%.1f backstep=%d blocked=%d"),
 				Time, LastMoveForward, LastMoveRight, InputYaw,
 				Velocity.X, Velocity.Y, Velocity.Z, Speed2D, VelocityYaw,
 				GetActorRotation().Yaw, ControlRotation.Yaw,
@@ -774,11 +721,7 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 				static_cast<uint32>(CurrentAnimState), AnimPosition,
 				bRootMotion ? 1 : 0,
 				Pos.X, Pos.Y, Pos.Z, PosDelta.X, PosDelta.Y, Drift,
-				bBackstep ? 1 : 0, bMoveBlocked ? 1 : 0,
-				bRunEnabled ? 1 : 0,
-				bSuperSpeedEnabled ? 1 : 0,
-				Needs ? Needs->Energy : 100.f,
-				Move ? Move->MaxFlySpeed : -1.f));
+				bBackstep ? 1 : 0, bMoveBlocked ? 1 : 0));
 			LastTracePos = Pos;
 			LastTraceVel = Velocity;
 			LastTraceTime = Time;
@@ -838,16 +781,9 @@ void AHuntixCharacter::Tick(float DeltaSeconds)
 
 void AHuntixCharacter::Jump()
 {
-	if (bInteractionLocked || bSeated || bSleeping || bWardrobePreviewMode || bTraversalActive) return;
+	if (bInteractionLocked || bSeated || bSleeping) return;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (Move == nullptr || !bGrounded)
-	{
-		return;
-	}
-
-	// Un solo comando: se davanti c'e' un ostacolo superabile avvia vault/jump
-	// con la relativa animazione; altrimenti esegue il salto normale.
-	if (TryStartTraversal(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f))
 	{
 		return;
 	}
@@ -856,12 +792,6 @@ void AHuntixCharacter::Jump()
 	bGrounded = false;
 	bPrevGrounded = false;
 	VerticalVelocity = Move->JumpZVelocity > 0.f ? Move->JumpZVelocity : 460.f;
-	bJumpAnimationActive = true;
-	JumpAnimationElapsed = 0.f;
-	JumpAnimationStartZ = GetActorLocation().Z;
-	JumpAnimationRemaining = EstimateBallisticTimeToHeight(
-		JumpAnimationStartZ, JumpAnimationStartZ, VerticalVelocity,
-		FMath::Abs(Move->GetGravityZ()));
 	Move->Velocity.Z = VerticalVelocity;
 	const FVector P = GetActorLocation();
 	FHuntixAndroidBridge::Diag(FString::Printf(
@@ -883,8 +813,6 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		bGrounded = true;
 		return;
 	}
-
-	if (bJumpAnimationActive && !bGrounded) JumpAnimationElapsed += DeltaSeconds;
 
 	UWorld* World = GetWorld();
 	UGameInstance* GI = World != nullptr ? World->GetGameInstance() : nullptr;
@@ -963,11 +891,6 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			PrevFloorHit = TEXT("none");
 			const float GravityZ = Move->GetGravityZ();
 			const float GravityAccel = GravityZ < 0.f ? -GravityZ : 980.f;
-			if (bJumpAnimationActive)
-			{
-				JumpAnimationRemaining = EstimateBallisticTimeToHeight(
-					Loc.Z, JumpAnimationStartZ, VerticalVelocity, GravityAccel);
-			}
 			VerticalVelocity = FMath::Max(
 				VerticalVelocity - GravityAccel * DeltaSeconds, -MaxFallSpeed);
 			Move->Velocity.Z = VerticalVelocity;
@@ -1006,11 +929,13 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			if (TracePhysicalFloor(Loc, HalfHeight, 260.f, RecoverZ, &RecoverHit)
 				&& RecoverZ > FeetZ + 1.f)
 			{
-				const bool bStructural = RecoverHit.Contains(TEXT("VillaGroundSlab"))
-					|| RecoverHit.Contains(TEXT("VillaSlabS"))
-					|| RecoverHit.Contains(TEXT("VillaSlabN"))
-					|| RecoverHit.Contains(TEXT("VillaStepWalk"))
-					|| RecoverHit.Contains(TEXT("VillaFloor"));
+				const bool bStructural = RecoverHit.Contains(TEXT("Slab"))
+					|| RecoverHit.Contains(TEXT("Step"))
+					|| RecoverHit.Contains(TEXT("Stair"))
+					|| RecoverHit.Contains(TEXT("Floor"))
+					|| RecoverHit.Contains(TEXT("Ground"))
+					|| RecoverHit.Contains(TEXT("Foundation"))
+					|| RecoverHit.Contains(TEXT("Villa"));
 				if (bStructural)
 				{
 					bPhysicalFloor = true;
@@ -1037,11 +962,10 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 			if (TracePhysicalFloor(Loc, HalfHeight, 90.f, RecoverZ, &RecoverHit)
 				&& RecoverZ > FeetZ + 1.f)
 			{
-				const bool bStructural = RecoverHit.Contains(TEXT("VillaGroundSlab"))
-					|| RecoverHit.Contains(TEXT("VillaSlabS"))
-					|| RecoverHit.Contains(TEXT("VillaSlabN"))
-					|| RecoverHit.Contains(TEXT("VillaStepWalk"))
-					|| RecoverHit.Contains(TEXT("VillaFloor"));
+				const bool bStructural = RecoverHit.Contains(TEXT("Slab"))
+					|| RecoverHit.Contains(TEXT("Step"))
+					|| RecoverHit.Contains(TEXT("Stair"))
+					|| RecoverHit.Contains(TEXT("Floor"));
 				if (bStructural)
 				{
 					bPhysicalFloor = true;
@@ -1069,11 +993,10 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		if (TracePhysicalFloor(Loc, HalfHeight, -2.f, BelowZ, &BelowHit))
 		{
 			const float BelowFeetGap = FeetZ - BelowZ;
-			const bool bStructuralBelow = BelowHit.Contains(TEXT("VillaGroundSlab"))
-				|| BelowHit.Contains(TEXT("VillaSlabS"))
-				|| BelowHit.Contains(TEXT("VillaSlabN"))
-				|| BelowHit.Contains(TEXT("VillaStepWalk"))
-				|| BelowHit.Contains(TEXT("VillaFloor"))
+			const bool bStructuralBelow = BelowHit.Contains(TEXT("Slab"))
+				|| BelowHit.Contains(TEXT("Step"))
+				|| BelowHit.Contains(TEXT("Stair"))
+				|| BelowHit.Contains(TEXT("Floor"))
 				|| BelowHit.Contains(TEXT("Ground"));
 			if (bStructuralBelow && BelowFeetGap > 2.f && BelowFeetGap < 350.f)
 			{
@@ -1096,15 +1019,6 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		PrevFloorHit = FloorHit;
 	}
 	if (bGrounded) { bPrevGrounded = true; }
-
-	if (bJumpAnimationActive)
-	{
-		const float GravityAccel = FMath::Max(1.f, FMath::Abs(Move->GetGravityZ()));
-		const float TargetZ = bPhysicalFloor
-			? (FloorZ + HalfHeight + GroundClearance) : GroundCenterZ;
-		JumpAnimationRemaining = EstimateBallisticTimeToHeight(
-			Loc.Z, TargetZ, VerticalVelocity, GravityAccel);
-	}
 
 	// Gradini e lievi dislivelli: aggancio. Oltre la soglia il pawn si stacca
 	// (caduta reale) invece di essere teletrasportato di piano.
@@ -1163,25 +1077,20 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		}
 		if (FMath::Abs(DeltaZ) <= SnapLimit)
 		{
-			// Fuori dalla casa il DEM è la fonte vera del terreno. Non usare
-				// il ramo HOLD della villa: su un'uscita lato sud farebbe restare
-				// il pawn a quota casa e poi continuare a cadere nel vuoto.
-			if (!bPhysicalFloor)
+			// Senza pavimento fisico: non sprofondare verso il DEM (puo' essere
+			// sotto uno slab villa non ancora rilevato). Mantieni quota e riprova.
+			if (!bPhysicalFloor && DeltaZ < -25.f)
 			{
-				const FVector V = Move ? Move->Velocity : FVector::ZeroVector;
-				if (FMath::Abs(DeltaZ) > 0.5f)
-				{
-					Loc.Z = GroundCenterZ;
-					SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
-					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Ground] OUTDOOR-SNAP deltaZ=%.1f beforeZ=%.0f afterZ=%.0f demZ=%.0f loc=%.0f,%.0f vel=(%.1f,%.1f,%.1f)"),
-						DeltaZ, Loc.Z - DeltaZ, Loc.Z, static_cast<float>(GroundZ),
-						Loc.X, Loc.Y, V.X, V.Y, V.Z));
-				}
 				VerticalVelocity = 0.f;
 				Move->Velocity.Z = 0.f;
-				bGrounded = true;
-				bPrevGrounded = true;
+				if (GroundLogCooldown <= 0.f)
+				{
+					GroundLogCooldown = 2.f;
+					FHuntixAndroidBridge::Diag(FString::Printf(
+						TEXT("[Floor] HOLD noPhysFloor deltaZ=%.0f pawnZ=%.0f demCenterZ=%.0f feetZ=%.0f loc=%.0f,%.0f,%.0f"),
+						DeltaZ, Loc.Z, GroundCenterZ, FeetZ, Loc.X, Loc.Y, Loc.Z));
+				}
+				else { GroundLogCooldown = FMath::Max(0.f, GroundLogCooldown - DeltaSeconds); }
 				return;
 			}
 			// Il teleport tocca solo Z e non passa da OnTeleported, quindi non
@@ -1272,10 +1181,6 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		bGrounded = true;
 		if (!bWasGrounded)
 		{
-			// Richiede una sola volta la breve sezione di atterraggio del clip Jump.
-			// La capsula e' gia' stata portata sul pavimento; la mesh completa la posa
-			// di contatto prima di tornare alla locomozione.
-			bLandingAnimationPending = true;
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[Ground] TRANSITION grounded=1 reason=landing pawnZ=%.0f floorZ=%.0f phys=%d hit=%s"),
 				Loc.Z, FloorZ, bPhysicalFloor ? 1 : 0, bPhysicalFloor ? *FloorHit : TEXT("none")));
@@ -1295,218 +1200,6 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 	}
 }
 
-
-bool AHuntixCharacter::TryAutoStepUp(float DeltaSeconds)
-{
-	if (DeltaSeconds <= 0.f || bTraversalActive || bInteractionLocked
-		|| bSeated || bSleeping || bWardrobePreviewMode || !bGrounded
-		|| !bMoveInputActive)
-	{
-		return false;
-	}
-
-	UWorld* World = GetWorld();
-	UCharacterMovementComponent* Move = GetCharacterMovement();
-	UCapsuleComponent* Capsule = GetCapsuleComponent();
-	if (!World || !Move || !Capsule) return false;
-
-	const double Now = World->GetTimeSeconds();
-	if (Now - LastAutoStepTime < 0.22) return false;
-	auto LogAutoStepFailure = [this, World](const TCHAR* Reason, const FHitResult* Hit)
-	{
-		static double LastLogTime = -1000.0;
-		const double LogTime = World->GetTimeSeconds();
-		if (LogTime - LastLogTime < 0.75) return;
-		LastLogTime = LogTime;
-		const UPrimitiveComponent* Component = Hit ? Hit->GetComponent() : nullptr;
-		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[AutoStep] reject reason=%s input=(%.2f,%.2f) grounded=%d pos=(%.0f,%.0f,%.0f) hit=%s/%s object=%d pawnResponse=%d z=%.1f normalZ=%.2f"),
-			Reason, LastMoveForward, LastMoveRight, bGrounded ? 1 : 0,
-			GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z,
-			Hit && Hit->GetActor() ? *Hit->GetActor()->GetName() : TEXT("none"),
-			Component ? *Component->GetName() : TEXT("none"),
-			Component ? static_cast<int32>(Component->GetCollisionObjectType()) : -1,
-			Component ? static_cast<int32>(Component->GetCollisionResponseToChannel(ECC_Pawn)) : -1,
-			Hit ? Hit->ImpactPoint.Z : 0.f, Hit ? Hit->ImpactNormal.Z : 0.f));
-	};
-
-	const float ForwardInput = LastMoveForward;
-	const float RightInput = LastMoveRight;
-	const FRotator Yaw(0.f, MoveInputYaw, 0.f);
-	FVector Direction = FRotationMatrix(Yaw).GetUnitAxis(EAxis::X) * ForwardInput
-		+ FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y) * RightInput;
-	Direction = Direction.GetSafeNormal2D();
-	if (Direction.IsNearlyZero()) return false;
-
-	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
-	const float Radius = Capsule->GetScaledCapsuleRadius();
-	const float StepHeightLimit = FMath::Clamp(MaxAutoStepHeight, 2.f, 50.f);
-	const FVector StartLocation = GetActorLocation();
-	const float FeetZ = StartLocation.Z - HalfHeight;
-	const FVector Right = FVector::CrossProduct(FVector::UpVector, Direction).GetSafeNormal2D();
-
-	FCollisionQueryParams Params(FName(TEXT("HuntixAutoStep")), false, this);
-	Params.bFindInitialOverlaps = false;
-	FCollisionObjectQueryParams ObjectQuery;
-	ObjectQuery.AddObjectTypesToQuery(ECC_WorldStatic);
-	ObjectQuery.AddObjectTypesToQuery(ECC_WorldDynamic);
-	ObjectQuery.AddObjectTypesToQuery(ECC_PhysicsBody);
-	const FCollisionShape CapsuleShape = FCollisionShape::MakeCapsule(Radius, HalfHeight);
-
-	// Interroga i tipi di oggetto realmente presenti nel livello, non soltanto
-	// il canale WorldStatic. Il filtro Pawn viene verificato esplicitamente:
-	// così static mesh, componenti dinamici e corpi fisici sono trattati in modo
-	// coerente, senza tentare di salire su componenti che ignorano il personaggio.
-	FHitResult ObstacleHit;
-	TArray<FHitResult> ObstacleHits;
-	const FVector ProbeEnd = StartLocation + Direction * (Radius + 22.f);
-	World->SweepMultiByObjectType(ObstacleHits, StartLocation, ProbeEnd,
-		FQuat::Identity, ObjectQuery, CapsuleShape, Params);
-	bool bFoundBlockingObstacle = false;
-	for (const FHitResult& Hit : ObstacleHits)
-	{
-		const UPrimitiveComponent* Component = Hit.GetComponent();
-		if (!Hit.bBlockingHit || !Component
-			|| Component->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block
-			|| FMath::Abs(Hit.ImpactNormal.Z) >= 0.65f)
-		{
-			continue;
-		}
-		ObstacleHit = Hit;
-		bFoundBlockingObstacle = true;
-		break;
-	}
-	if (!bFoundBlockingObstacle)
-	{
-		if (bMoveBlocked || BlockedFrameCount >= 2)
-		{
-			LogAutoStepFailure(TEXT("no-blocking-obstacle-object-query"),
-				ObstacleHits.Num() > 0 ? &ObstacleHits[0] : nullptr);
-		}
-		return false;
-	}
-
-	// Campiona tre punti sulla sommità. Le query includono superfici statiche,
-	// dinamiche e physics body; viene accettato soltanto un piano calpestabile
-	// che blocca davvero il canale Pawn.
-	float BestTopZ = -TNumericLimits<float>::Max();
-	FHitResult LastTopHit;
-	bool bHadTopHit = false;
-	for (int32 Side = -1; Side <= 1; ++Side)
-	{
-		const FVector Sample = StartLocation + Direction * (Radius + 22.f)
-			+ Right * (static_cast<float>(Side) * Radius * 0.45f);
-		const FVector TraceStart = Sample + FVector(0.f, 0.f, -HalfHeight + StepHeightLimit + 8.f);
-		const FVector TraceEnd = Sample + FVector(0.f, 0.f, -HalfHeight - 3.f);
-		TArray<FHitResult> TopHits;
-		World->LineTraceMultiByObjectType(TopHits, TraceStart, TraceEnd, ObjectQuery, Params);
-		for (const FHitResult& TopHit : TopHits)
-		{
-			LastTopHit = TopHit;
-			bHadTopHit = true;
-			const UPrimitiveComponent* Component = TopHit.GetComponent();
-			if (TopHit.ImpactNormal.Z < 0.65f || !Component
-				|| Component->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
-			{
-				continue;
-			}
-			const float Height = TopHit.ImpactPoint.Z - FeetZ;
-			if (Height >= 2.f && Height <= StepHeightLimit)
-			{
-				BestTopZ = FMath::Max(BestTopZ, TopHit.ImpactPoint.Z);
-			}
-		}
-	}
-	if (BestTopZ <= -TNumericLimits<float>::Max() * 0.5f)
-	{
-		LogAutoStepFailure(bHadTopHit ? TEXT("top-not-walkable-or-pawn-ignored")
-			: TEXT("no-top-hit-any-object-type"), bHadTopHit ? &LastTopHit : &ObstacleHit);
-		return false;
-	}
-
-	const float TargetCenterZ = BestTopZ + HalfHeight + GroundClearance + 2.f;
-	const float Rise = TargetCenterZ - StartLocation.Z;
-	if (Rise < 2.f || Rise > StepHeightLimit + GroundClearance + 2.1f) return false;
-
-	const FVector TargetLocation = StartLocation + Direction * (Radius + 22.f)
-		+ FVector(0.f, 0.f, TargetCenterZ - StartLocation.Z);
-	auto HasExpectedSupport = [this, World, HalfHeight, BestTopZ, &Params, &ObjectQuery](
-		const FVector& Candidate, FHitResult& OutSupportHit)
-	{
-		const FVector TraceStart = Candidate + FVector(0.f, 0.f, HalfHeight + 45.f);
-		const FVector TraceEnd = Candidate - FVector(0.f, 0.f, HalfHeight + 400.f);
-		TArray<FHitResult> SupportHits;
-		World->LineTraceMultiByObjectType(SupportHits, TraceStart, TraceEnd,
-			ObjectQuery, Params);
-		const float FeetZ = Candidate.Z - HalfHeight;
-		for (const FHitResult& Hit : SupportHits)
-		{
-			const UPrimitiveComponent* Component = Hit.GetComponent();
-			if (Hit.ImpactNormal.Z < 0.65f
-				|| FMath::Abs(Hit.ImpactPoint.Z - BestTopZ) > 6.f
-				|| !Component
-				|| Component->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
-			{
-				continue;
-			}
-			OutSupportHit = Hit;
-			return FeetZ >= Hit.ImpactPoint.Z + GroundClearance - 1.f
-				&& FeetZ <= Hit.ImpactPoint.Z + GroundClearance + 6.f;
-		}
-		return false;
-	};
-
-	FHitResult DestinationSupportHit;
-	if (!HasExpectedSupport(TargetLocation, DestinationSupportHit))
-	{
-		LogAutoStepFailure(TEXT("no-support-at-destination"),
-			DestinationSupportHit.GetComponent() ? &DestinationSupportHit : &LastTopHit);
-		return false;
-	}
-
-	// Mantiene gli sweep della capsula: l'auto-step non può attraversare
-	// soffitti, pareti o altri collider durante il sollevamento e l'avanzamento.
-	FHitResult LiftHit;
-	const FVector LiftedLocation(StartLocation.X, StartLocation.Y, TargetCenterZ);
-	SetActorLocation(LiftedLocation, true, &LiftHit, ETeleportType::None);
-	if (GetActorLocation().Z < TargetCenterZ - 2.f)
-	{
-		LogAutoStepFailure(TEXT("lift-blocked"), &LiftHit);
-		SetActorLocation(StartLocation, false, nullptr, ETeleportType::None);
-		return false;
-	}
-
-	FHitResult ForwardHit;
-	SetActorLocation(TargetLocation, true, &ForwardHit, ETeleportType::None);
-	const FVector FinalLocation = GetActorLocation();
-	if (FVector::Dist(FinalLocation, TargetLocation) > 3.f)
-	{
-		LogAutoStepFailure(TEXT("forward-blocked"), &ForwardHit);
-		SetActorLocation(StartLocation, false, nullptr, ETeleportType::None);
-		return false;
-	}
-	FHitResult FinalSupportHit;
-	if (!HasExpectedSupport(FinalLocation, FinalSupportHit))
-	{
-		LogAutoStepFailure(TEXT("no-support-after-move"),
-			FinalSupportHit.GetComponent() ? &FinalSupportHit : &LastTopHit);
-		SetActorLocation(StartLocation, false, nullptr, ETeleportType::None);
-		return false;
-	}
-
-	Move->Velocity.Z = 0.f;
-	VerticalVelocity = 0.f;
-	bGrounded = true;
-	bPrevGrounded = true;
-	BlockedFrameCount = 0;
-	bMoveBlocked = false;
-	LastAutoStepTime = Now;
-	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[AutoStep] success height=%.1fcm rise=%.1f direction=%.2f,%.2f pos=%.0f,%.0f,%.0f"),
-		BestTopZ - FeetZ, Rise, Direction.X, Direction.Y,
-		GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
-	return true;
-}
 void AHuntixCharacter::UpdateBlockedMovement(float DeltaSeconds)
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -1638,12 +1331,7 @@ bool AHuntixCharacter::UpdateTraversal(float DeltaSeconds)
 	const FVector Actual = GetActorLocation();
 	const float Moved = FVector::Dist2D(Actual, Prev);
 	const float Expected = FVector::Dist2D(Target, Prev);
-	const bool bTraversalStalled = Alpha > 0.35f && SweepHit.bBlockingHit
-		&& Moved < FMath::Max(8.f, Expected * 0.25f);
-	TraversalBlockedFrames = bTraversalStalled ? (TraversalBlockedFrames + 1) : 0;
-	// Una singola collisione di sweep puo' essere transitoria (spigoli/gradini).
-	// Interrompi solo dopo piu' frame consecutivi realmente bloccati.
-	if (Alpha >= 1.f || TraversalBlockedFrames >= 4)
+	if (Alpha >= 1.f || (Alpha > 0.35f && SweepHit.bBlockingHit && Moved < FMath::Max(8.f, Expected * 0.25f)))
 	{
 		FVector Land = Actual;
 		const UCapsuleComponent* Cap = GetCapsuleComponent();
@@ -1656,7 +1344,6 @@ bool AHuntixCharacter::UpdateTraversal(float DeltaSeconds)
 			SetActorLocation(Land, true, nullptr, ETeleportType::None);
 		}
 		bTraversalActive = false;
-		TraversalBlockedFrames = 0;
 		TraversalAnim = nullptr;
 		CurrentAnimState = 255;
 		bGrounded = bLanded;
@@ -1680,10 +1367,7 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	UWorld* World = GetWorld();
 	if (!Move || !World || !bGrounded) return false;
 	const float Speed2D = FVector(Move->Velocity.X, Move->Velocity.Y, 0.f).Size();
-	const bool bHasIntent = bMoveInputActive
-		|| !FMath::IsNearlyZero(LastMoveForward, 0.05f)
-		|| !FMath::IsNearlyZero(LastMoveRight, 0.05f)
-		|| Speed2D > 30.f;
+	const bool bHasIntent = Move->GetCurrentAcceleration().Size2D() > 1.f || Speed2D > 30.f;
 	if (!bHasIntent) return false;
 	const double NowS = World->GetTimeSeconds();
 	if (NowS - LastTraversalTime < 0.8) return false;
@@ -1716,9 +1400,8 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 		}
 		if (bWallAhead) break;
 	}
-	// Il comando e' esplicito: non serve attendere che la collisione
-	// abbia gia' fermato il personaggio. Basta un ostacolo rilevato davanti.
-	if (!bWallAhead) return false;
+	const bool bStuckForward = bMoveBlocked || BlockedFrameCount >= 1 || Speed2D < 90.f;
+	if (!bWallAhead || !bStuckForward) return false;
 
 	float ObstacleTopZ = -1e9f;
 	for (float D = Radius + 6.f; D <= Radius + 95.f; D += 14.f)
@@ -1741,17 +1424,16 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	const bool bFoundObstacle = ObstacleTopZ > -1e8f;
 	const float Height = bFoundObstacle ? (ObstacleTopZ - FeetZ) : 0.f;
 	const bool bTallObstacle = bFoundObstacle && Height > MaxStepUp + 8.f && Height <= 185.f;
-	// Gli ostacoli bassi che rientrano nel normale step height restano gestiti
-	// dal movimento; per un vault serve un ostacolo basso ma realmente bloccante.
-	const bool bLowObstacleBlock = !bTallObstacle && bWallAhead
-		&& (bMoveBlocked || BlockedFrameCount >= 1 || Speed2D < 90.f);
+	const bool bLowObstacleBlock = !bTallObstacle && bWallAhead && (bMoveBlocked || BlockedFrameCount >= 3);
 	if (!bTallObstacle && !bLowObstacleBlock) return false;
 
-	auto LoadRole = [](FName Role, TObjectPtr<UAnimSequence>& Cache) -> UAnimSequence*
+	const FString BaseDir = TEXT("/Game/Huntix/Characters/Remy/Animations/Traversal/");
+	auto LoadClip = [&](const TCHAR* Name, TObjectPtr<UAnimSequence>& Cache) -> UAnimSequence*
 	{
 		if (!Cache)
 		{
-			Cache = UHuntixAnimRegistry::GetRoleSequence(Role);
+			const FString Path = FString::Printf(TEXT("%sCosindra_%s.Cosindra_%s"), *BaseDir, Name, Name);
+			Cache = LoadObject<UAnimSequence>(nullptr, *Path);
 		}
 		return Cache.Get();
 	};
@@ -1764,20 +1446,20 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	if (bTallObstacle && Height > 125.f)
 	{
 		Kind = TEXT("jump");
-		TraversalAnim = LoadRole(TEXT("traversal.jump_forward"), TraversalJumpAnim);
+		TraversalAnim = LoadClip(TEXT("jump_forward"), TraversalJumpAnim);
 		ForwardDist = Radius + 120.f;
 		ArcHeight = FMath::Clamp(Height + 35.f, 100.f, 190.f);
 		Duration = 1.1f;
-		PlayRate = UHuntixAnimRegistry::GetRolePlayRate(TEXT("traversal.jump_forward"));
+		PlayRate = 1.7f;
 	}
 	else
 	{
 		Kind = TEXT("vault");
-		TraversalAnim = LoadRole(TEXT("traversal.vault"), TraversalVaultAnim);
+		TraversalAnim = LoadClip(TEXT("vault"), TraversalVaultAnim);
 		ForwardDist = Radius + (bTallObstacle ? 95.f : 85.f);
 		ArcHeight = bTallObstacle ? FMath::Clamp(Height + 45.f, 80.f, 150.f) : 70.f;
 		Duration = bTallObstacle ? 1.05f : 0.95f;
-		PlayRate = UHuntixAnimRegistry::GetRolePlayRate(TEXT("traversal.vault"));
+		PlayRate = 1.6f;
 	}
 	if (!TraversalAnim) return false;
 
@@ -1800,7 +1482,6 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	if (bLowObstacleBlock && !bHasLanding) return false;
 
 	bTraversalActive = true;
-	TraversalBlockedFrames = 0;
 	TraversalElapsed = 0.f;
 	TraversalDuration = Duration;
 	TraversalArcHeight = ArcHeight;
@@ -1817,31 +1498,10 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	{
 		MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 		MeshComp->PlayAnimation(TraversalAnim, false);
+		MeshComp->SetPlayRate(PlayRate);
 		if (UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance())
 		{
 			Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-			const FName RoleName = (Kind == TEXT("jump")) ? TEXT("traversal.jump_forward") : TEXT("traversal.vault");
-			int32 StartFrame = 0, EndFrame = 0;
-			if (UHuntixAnimRegistry::GetRoleFrameRange(RoleName, StartFrame, EndFrame))
-			{
-				const int32 NumSamples = FMath::Max(2, TraversalAnim->GetNumberOfSampledKeys());
-				const double FrameDur = FMath::Max(0.001, TraversalAnim->GetSamplingFrameRate().AsInterval());
-				const float StartTime = static_cast<float>(FMath::Clamp(StartFrame, 0, NumSamples - 1) * FrameDur);
-				const int32 EndFrameExclusive = FMath::Clamp(EndFrame + 1, 1, NumSamples);
-				const float EndTime = FMath::Min(static_cast<float>(EndFrameExclusive * FrameDur),
-					static_cast<float>(TraversalAnim->GetPlayLength()));
-				const float SegLen = FMath::Max(0.01f, EndTime - StartTime);
-				Single->SetPosition(StartTime, false);
-				MeshComp->SetPlayRate(SegLen / FMath::Max(0.1f, TraversalDuration));
-			}
-			else
-			{
-				MeshComp->SetPlayRate(PlayRate);
-			}
-		}
-		else
-		{
-				MeshComp->SetPlayRate(PlayRate);
 		}
 	}
 	LastTraversalTime = NowS;
@@ -1890,12 +1550,10 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 		const FString ActorName = Hit.GetActor() != nullptr ? Hit.GetActor()->GetName() : FString();
 		const auto Has = [&](const TCHAR* Needle)
 			{ return CompName.Contains(Needle) || ActorName.Contains(Needle); };
-		// I box generici della casa sono muri, soffitti, parapetti o box tecnici:
-		// nessuno deve essere promosso a pavimento per IsA(UBoxComponent).
-		// Sono ammessi solo i nomi dei piani/gradini costruiti per il passo.
-		return Has(TEXT("VillaGroundSlab")) || Has(TEXT("VillaSlabS"))
-			|| Has(TEXT("VillaSlabN")) || Has(TEXT("VillaStepWalk"))
-			|| Has(TEXT("VillaFloor")) || Has(TEXT("Ground"));
+		if (Hit.GetComponent() != nullptr && Hit.GetComponent()->IsA(UBoxComponent::StaticClass()))
+			return true;
+		return Has(TEXT("Slab")) || Has(TEXT("Step")) || Has(TEXT("Stair"))
+			|| Has(TEXT("Floor")) || Has(TEXT("Ground")) || Has(TEXT("Foundation"));
 	};
 	for (const FHitResult& Hit : Hits)
 	{
@@ -2265,10 +1923,6 @@ void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	PlayerInputComponent->BindAxis(
 		TEXT("LookUpRate"), this, &AHuntixCharacter::LookUpRate);
 
-	// Salto/vault: stesso comando su tastiera e controller.
-	PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AHuntixCharacter::Jump);
-	PlayerInputComponent->BindKey(EKeys::Gamepad_FaceButton_Bottom, IE_Pressed, this, &AHuntixCharacter::Jump);
-
 	// Interazione casa (desktop/test): E prendi/posa, F lancia, R ruota, G posa.
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AHuntixCharacter::Interact);
 	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AHuntixCharacter::ThrowHeld);
@@ -2283,44 +1937,6 @@ void AHuntixCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 void AHuntixCharacter::ToggleCameraMode()
 {
 	SetThirdPerson(!bThirdPerson);
-}
-
-void AHuntixCharacter::SetRunEnabled(bool bEnable)
-{
-	bRunEnabled = bEnable;
-	const float Speed = bRunEnabled ? RunSpeed : WalkSpeed;
-	if (UCharacterMovementComponent* Move = GetCharacterMovement())
-	{
-		Move->MaxWalkSpeed = Speed;
-		Move->MaxFlySpeed = Speed;
-	}
-}
-
-void AHuntixCharacter::ToggleRun()
-{
-	SetRunEnabled(!bRunEnabled);
-}
-
-void AHuntixCharacter::SetSuperSpeedEnabled(bool bEnable)
-{
-	bSuperSpeedEnabled = bEnable;
-	const float Speed = bSuperSpeedEnabled ? SuperSpeed : (bRunEnabled ? RunSpeed : WalkSpeed);
-	if (UCharacterMovementComponent* Move = GetCharacterMovement())
-	{
-		Move->MaxWalkSpeed = Speed;
-		Move->MaxFlySpeed = Speed;
-	}
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 1.5f, bSuperSpeedEnabled ? FColor::Cyan : FColor::Silver,
-			bSuperSpeedEnabled ? TEXT("SUPERVELOCITA: ON") : TEXT("SUPERVELOCITA: OFF"));
-	}
-	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Character] superSpeed=%d speed=%.0f"), bSuperSpeedEnabled?1:0, Speed));
-}
-
-void AHuntixCharacter::ToggleSuperSpeed()
-{
-	SetSuperSpeedEnabled(!bSuperSpeedEnabled);
 }
 
 void AHuntixCharacter::SetThirdPerson(bool bEnable)
@@ -2626,65 +2242,6 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 	if (bInteractionLocked || bSeated || bSleeping) return;
 	if (bTraversalActive) return;
 
-	if (bGrounded && bJumpAnimationActive)
-	{
-		bJumpAnimationActive = false;
-		JumpAnimationElapsed = 0.f;
-		JumpAnimationRemaining = 0.f;
-		JumpAnimPhase = 255;
-	}
-
-	// Transizione di atterraggio: usa il frame range dichiarato nel registro
-	// (jump.land), senza inventare un nuovo asset o alterare la traiettoria.
-	if (bLandingAnimationPending)
-	{
-		bLandingAnimationPending = false;
-		int32 StartFrame = INDEX_NONE;
-		int32 EndFrame = INDEX_NONE;
-		const bool bHasLandingRange = JumpAnim
-			&& UHuntixAnimRegistry::GetRoleFrameRange(TEXT("jump.land"), StartFrame, EndFrame);
-		if (bHasLandingRange && EndFrame > StartFrame)
-		{
-			const int32 NumSamples = FMath::Max(2, JumpAnim->GetNumberOfSampledKeys());
-			const double FrameDuration = FMath::Max(0.001, JumpAnim->GetSamplingFrameRate().AsInterval());
-			const float StartTime = static_cast<float>(FMath::Clamp(StartFrame, 0, NumSamples - 1) * FrameDuration);
-			const int32 EndFrameExclusive = FMath::Clamp(EndFrame + 1, 1, NumSamples);
-			const float EndTime = FMath::Min(static_cast<float>(EndFrameExclusive * FrameDuration),
-				static_cast<float>(JumpAnim->GetPlayLength()));
-			if (EndTime > StartTime + 0.01f)
-			{
-				MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-				MeshComp->PlayAnimation(JumpAnim, false);
-				if (UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance())
-				{
-					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-					Single->SetPosition(StartTime, false);
-				}
-				LandingAnimationEndTime = EndTime;
-				MeshComp->SetPlayRate(1.f);
-				CurrentAnimState = 7;
-				FHuntixAndroidBridge::Diag(FString::Printf(
-					TEXT("[Anim] LANDING range=%d-%d time=%.3f-%.3f"),
-					StartFrame, EndFrame, StartTime, EndTime));
-				return;
-			}
-		}
-		FHuntixAndroidBridge::Diag(TEXT("[Anim] LANDING range unavailable; locomotion fallback"));
-	}
-
-	// Mantieni la posa di atterraggio fino al termine della sezione one-shot.
-	if (CurrentAnimState == 7)
-	{
-		UAnimSingleNodeInstance* LandingSingle = MeshComp->GetSingleNodeInstance();
-		if (LandingSingle && LandingSingle->IsPlaying()
-			&& LandingSingle->GetCurrentTime() < LandingAnimationEndTime - 0.01f)
-		{
-			return;
-		}
-		MeshComp->Stop();
-		CurrentAnimState = 255;
-	}
-
 	if (bUsesLocomotionBlendSpace2D || bUsesLocomotionBlendSpace || bUsesLocomotionAnimBP)
 	{
 		const float Speed2D = GetVelocity().Size2D();
@@ -2740,43 +2297,15 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 			UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
 			if (bAirborne && JumpAnim)
 			{
-				// Una sola riproduzione continua: le vecchie tre fasi riposizionavano
-				// la stessa clip sugli stessi frame quando cambiava il segno di Vz,
-				// causando salti di posa e discontinuita' del bacino.
-				const float ClipLength = FMath::Max(0.01f, JumpAnim->GetPlayLength());
-
-				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode
-					|| CurrentAsset != JumpAnim || JumpAnimPhase == 255)
+				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != JumpAnim)
 				{
 					MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 					MeshComp->PlayAnimation(JumpAnim, false);
 					Single = MeshComp->GetSingleNodeInstance();
-					JumpAnimPhase = 0;
-					if (Single && bJumpAnimationActive) Single->SetPlayRate(0.f);
-					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Anim] JUMP duration-sync length=%.2f active=%d"),
-						ClipLength, bJumpAnimationActive ? 1 : 0));
+					FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE jump"));
 				}
-
-				if (!Single) Single = MeshComp->GetSingleNodeInstance();
-				if (Single)
-				{
-					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-					if (bJumpAnimationActive)
-					{
-						const float TotalFlight = FMath::Max(
-							0.03f, JumpAnimationElapsed + JumpAnimationRemaining);
-						const float Progress = FMath::Clamp(
-							JumpAnimationElapsed / TotalFlight, 0.f, 1.f);
-						Single->SetPlayRate(0.f);
-						Single->SetPosition(ClipLength * Progress, false);
-					}
-					else if (!MeshComp->IsPlaying())
-					{
-						// Fallback per cadute non iniziate dal comando Jump.
-						Single->SetPosition(FMath::Max(0.f, ClipLength - 0.01f), false);
-					}
-				}
+				if (Single) { Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion); }
+				MeshComp->SetPlayRate(1.f);
 				CurrentAnimState = 3;
 				return;
 			}
@@ -2787,7 +2316,6 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				Single = MeshComp->GetSingleNodeInstance();
 				FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE locomotion-blendspace2D"));
 			}
-			JumpAnimPhase = 255;
 			float LocalFwd = 0.f, LocalRight = 0.f;
 			if (Single)
 			{
@@ -2838,43 +2366,15 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 			UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
 			if (bAirborne && JumpAnim)
 			{
-				// Una sola riproduzione continua: le vecchie tre fasi riposizionavano
-				// la stessa clip sugli stessi frame quando cambiava il segno di Vz,
-				// causando salti di posa e discontinuita' del bacino.
-				const float ClipLength = FMath::Max(0.01f, JumpAnim->GetPlayLength());
-
-				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode
-					|| CurrentAsset != JumpAnim || JumpAnimPhase == 255)
+				if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode || CurrentAsset != JumpAnim)
 				{
 					MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 					MeshComp->PlayAnimation(JumpAnim, false);
 					Single = MeshComp->GetSingleNodeInstance();
-					JumpAnimPhase = 0;
-					if (Single && bJumpAnimationActive) Single->SetPlayRate(0.f);
-					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Anim] JUMP duration-sync length=%.2f active=%d"),
-						ClipLength, bJumpAnimationActive ? 1 : 0));
+					FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE jump"));
 				}
-
-				if (!Single) Single = MeshComp->GetSingleNodeInstance();
-				if (Single)
-				{
-					Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-					if (bJumpAnimationActive)
-					{
-						const float TotalFlight = FMath::Max(
-							0.03f, JumpAnimationElapsed + JumpAnimationRemaining);
-						const float Progress = FMath::Clamp(
-							JumpAnimationElapsed / TotalFlight, 0.f, 1.f);
-						Single->SetPlayRate(0.f);
-						Single->SetPosition(ClipLength * Progress, false);
-					}
-					else if (!MeshComp->IsPlaying())
-					{
-						// Fallback per cadute non iniziate dal comando Jump.
-						Single->SetPosition(FMath::Max(0.f, ClipLength - 0.01f), false);
-					}
-				}
+				if (Single) { Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion); }
+				MeshComp->SetPlayRate(1.f);
 				CurrentAnimState = 3;
 				return;
 			}
@@ -2885,7 +2385,6 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 				Single = MeshComp->GetSingleNodeInstance();
 				FHuntixAndroidBridge::Diag(TEXT("[Anim] STATE locomotion-blendspace"));
 			}
-			JumpAnimPhase = 255;
 			if (Single)
 			{
 				Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
@@ -2949,47 +2448,16 @@ void AHuntixCharacter::UpdateThirdPersonAnim()
 		return;
 	}
 
-	// Anche il percorso di animazione fallback (senza BlendSpace/AnimBP) deve
-	// seguire la durata reale del salto, non riprodurre la clip a velocita' fissa.
-	const bool bAirborne = !bGrounded;
-	if (bAirborne && JumpAnim && bJumpAnimationActive)
-	{
-		UAnimSingleNodeInstance* Single = MeshComp->GetSingleNodeInstance();
-		UAnimationAsset* CurrentAsset = Single ? Single->GetAnimationAsset() : nullptr;
-		const float ClipLength = FMath::Max(0.01f, JumpAnim->GetPlayLength());
-		if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationSingleNode
-			|| CurrentAsset != JumpAnim || CurrentAnimState != 3)
-		{
-			MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-			MeshComp->PlayAnimation(JumpAnim, false);
-			Single = MeshComp->GetSingleNodeInstance();
-			FHuntixAndroidBridge::Diag(TEXT("[Anim] JUMP duration-sync fallback"));
-		}
-		if (!Single) Single = MeshComp->GetSingleNodeInstance();
-		if (Single)
-		{
-			const float TotalFlight = FMath::Max(
-				0.03f, JumpAnimationElapsed + JumpAnimationRemaining);
-			const float Progress = FMath::Clamp(
-				JumpAnimationElapsed / TotalFlight, 0.f, 1.f);
-			Single->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-			Single->SetPlayRate(0.f);
-			Single->SetPosition(ClipLength * Progress, false);
-		}
-		CurrentAnimState = 3;
-		return;
-	}
-
 	uint8 Desired = 0;
 	UAnimSequence* DesiredAnim = IdleAnim;
 	// In MOVE_Flying IsFalling() e' sempre false: usiamo il nostro stato verticale.
-
+	const bool bAirborne = !bGrounded;
 	const float Speed2D = GetVelocity().Size2D();
 
 	if (bAirborne && JumpAnim)
 	{
 		Desired = 3;
-		DesiredAnim = JumpAnim; // fallback: clip intera (path blendspace usa 3 fasi)
+		DesiredAnim = JumpAnim;
 	}
 	else if (Speed2D > 250.f && RunAnim)
 	{
@@ -3952,7 +3420,6 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 		const float SeatedHalfHeight = FMath::Max(SavedCapsuleRadius,
 			FMath::Min(40.f, SavedCapsuleHalfHeight));
 		Capsule->SetCapsuleSize(SavedCapsuleRadius, SeatedHalfHeight, true);
-		SyncMeshToCapsule();
 		bSeatCapsuleReduced = true;
 	}
 
@@ -4007,7 +3474,7 @@ void AHuntixCharacter::SitOnInternal(AActor* Seat, AActor* FacingTarget)
 		if (InteractionAnim)
 		{
 			bSitPoseStarted = InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime,
-				Spec.PlayRate, false, Spec.bHoldAtEnd, false);
+				Spec.PlayRate, false, Spec.bHoldAtEnd, false, Spec.bAllowRootMotion);
 			FHuntixAndroidBridge::Diag(FString::Printf(
 				TEXT("[AnimTrace] action=sit anim=%s len=%.2f range=%.2f-%.2f rate=%.2f hold=%d seated=1 started=%d"),
 				*Seq->GetName(), Seq->GetPlayLength(), Spec.StartTime, Spec.EndTime,
@@ -4104,7 +3571,7 @@ void AHuntixCharacter::LieOnInternal(AActor* Bed)
 		if (InteractionAnim)
 		{
 			InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime, Spec.PlayRate,
-				false, true, false);
+				false, true, false, Spec.bAllowRootMotion);
 		}
 	}
 	else
@@ -4175,7 +3642,7 @@ void AHuntixCharacter::StandUp()
 
 		// Alzata dedicata, riprodotta in avanti dall'inizio alla fine.
 		InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
-			Spec.PlayRate, false, false, false);
+			Spec.PlayRate, false, false, false, Spec.bAllowRootMotion);
 		NotifyAnimationEvent(TEXT("start"));
 		return;
 	}
@@ -4201,7 +3668,7 @@ void AHuntixCharacter::StandUp()
 		SetInteractionLocked(true);
 		CurrentInteractionAction = TEXT("getup");
 		InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
-			Spec.PlayRate, false, false, false);
+			Spec.PlayRate, false, false, false, Spec.bAllowRootMotion);
 		NotifyAnimationEvent(TEXT("start"));
 		return;
 	}
@@ -4232,7 +3699,6 @@ void AHuntixCharacter::FinishStandUp()
 		if (UCapsuleComponent* Capsule = GetCapsuleComponent())
 		{
 			Capsule->SetCapsuleSize(SavedCapsuleRadius, SavedCapsuleHalfHeight, true);
-			SyncMeshToCapsule();
 		}
 		bSeatCapsuleReduced = false;
 	}
@@ -4357,7 +3823,7 @@ void AHuntixCharacter::HandleInteractionAnimFinished()
 			if (InteractionAnim)
 			{
 				InteractionAnim->SwitchPreservingHips(Seq, Next.StartTime, Next.EndTime,
-					Next.PlayRate, Next.bLoop, Next.bHoldAtEnd, Next.bReverse);
+					Next.PlayRate, Next.bLoop, Next.bHoldAtEnd, Next.bReverse, Next.bAllowRootMotion);
 			}
 			CurrentInteractionAction = Next.bSeatedPose ? TEXT("seated") : TEXT("idle");
 		}
@@ -4448,7 +3914,7 @@ bool AHuntixCharacter::PlayInteractionSpec(const FHuntixAnimSpec& Spec, AActor* 
 	InteractionTarget = Target;
 	CurrentAnimState = 255;
 	const bool bOk = InteractionAnim->PlayRange(Seq, Spec.StartTime, Spec.EndTime,
-		Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse);
+		Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse, Spec.bAllowRootMotion);
 	if (!bOk)
 	{
 		SetInteractionLocked(false);
@@ -4486,7 +3952,7 @@ void AHuntixCharacter::BeginSeatedAction(AActor* Source, const FString& ActionId
 			{
 				SetInteractionLocked(true);
 				InteractionAnim->SwitchPreservingHips(Seq, Spec.StartTime, Spec.EndTime,
-					Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse);
+					Spec.PlayRate, Spec.bLoop, Spec.bHoldAtEnd, Spec.bReverse, Spec.bAllowRootMotion);
 				CurrentInteractionAction = ActionId;
 				NotifyAnimationEvent(TEXT("start"));
 			}
@@ -4731,4 +4197,42 @@ void AHuntixCharacter::AddWardrobePreviewYaw(float DeltaYaw)
 	{
 		C->SetControlRotation(FRotator(-5.f, WardrobePreviewYaw + 180.f, 0.f));
 	}
+}
+
+void AHuntixCharacter::SetRunEnabled(bool bEnable)
+{
+	bRunEnabled = bEnable;
+	const float Speed = bRunEnabled ? RunSpeed : WalkSpeed;
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = Speed;
+		Move->MaxFlySpeed = Speed;
+	}
+}
+
+void AHuntixCharacter::ToggleRun()
+{
+	SetRunEnabled(!bRunEnabled);
+}
+
+void AHuntixCharacter::SetSuperSpeedEnabled(bool bEnable)
+{
+	bSuperSpeedEnabled = bEnable;
+	const float Speed = bSuperSpeedEnabled ? SuperSpeed : (bRunEnabled ? RunSpeed : WalkSpeed);
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = Speed;
+		Move->MaxFlySpeed = Speed;
+	}
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 1.5f, bSuperSpeedEnabled ? FColor::Cyan : FColor::Silver,
+			bSuperSpeedEnabled ? TEXT("SUPERVELOCITA: ON") : TEXT("SUPERVELOCITA: OFF"));
+	}
+	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Character] superSpeed=%d speed=%.0f"), bSuperSpeedEnabled?1:0, Speed));
+}
+
+void AHuntixCharacter::ToggleSuperSpeed()
+{
+	SetSuperSpeedEnabled(!bSuperSpeedEnabled);
 }
