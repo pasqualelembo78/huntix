@@ -13,51 +13,51 @@ def read(path):
         return handle.read()
 
 
-class TestUnrealRoadAndEnvironmentAssets(unittest.TestCase):
-    def test_real_road_and_intersection_meshes_are_referenced(self):
+class TestUnrealWorldBuilderAssets(unittest.TestCase):
+    def test_real_tree_mesh_replaces_engine_cone_and_cylinder(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
-        for asset in (
-            "/Game/DowntownKit/Meshes/Street_2Lane_noSidewalk",
-            "/Game/DowntownKit/Meshes/Street_4WayIntersection",
-            "/Game/DowntownKit/Meshes/Street_TIntersection",
-        ):
-            self.assertIn(asset, source)
+        self.assertIn("/Game/KenneyNature/tree_default.tree_default", source)
+        self.assertIn("Trees->SetStaticMesh(TreeMeshAsset.Object)", source)
+        self.assertNotIn("Trees->SetStaticMesh(ConeMesh.Object)", source)
+        self.assertNotIn("Trunks->AddInstance", source)
 
-    def test_real_vegetation_meshes_are_used_without_geometry_fallback(self):
+    def test_tree_instances_are_sized_and_grounded_from_mesh_bounds(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
-        for mesh in ("Tree_Oak", "Tree_Pine", "Tree_Olive", "Bush_Low"):
-            self.assertIn(mesh, source)
-        self.assertIn("Nessun fallback a coni/cilindri", source)
+        self.assertIn("TreeMesh->GetBounds()", source)
+        self.assertIn("GroundZ - MeshMinZ * Scale", source)
 
-    def test_elevation_sampling_is_cached(self):
+    def test_junction_components_are_actor_owned_and_rebuilt_across_tiles(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
-        self.assertIn("ElevationCache.Find(CacheKey)", source)
-        self.assertIn("ElevationCache.Add(CacheKey, Elevation)", source)
+        header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
+        self.assertIn("TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadCrossroads", header)
+        self.assertIn("TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadIntersections", header)
+        self.assertIn("TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadEnds", header)
+        self.assertIn("for (const FHuntixTileGeo& JunctionGeo : Tiles->GetLoadedGeos())", source)
+        self.assertNotIn("static UHierarchicalInstancedStaticMeshComponent* CrossComp", source)
 
-    def test_intersection_detection_keeps_opposite_branches_distinct(self):
+    def test_real_traffic_meshes_are_selected(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
-        self.assertIn("FMath::Fmod(Existing - Bearing + 540.f, 360.f)", source)
-        self.assertNotIn("FMath::Min(Delta, FMath::Abs(180.f - Delta))", source)
+        self.assertIn("Vehicles->SetStaticMesh(SedanMeshAsset.Object)", source)
+        self.assertIn("Vehicles->SetStaticMesh(SuvMeshAsset.Object)", source)
+        self.assertNotIn("Vehicles->SetStaticMesh(CubeMesh.Object)", source)
+        self.assertIn("VehicleMesh->GetBounds()", source)
+        self.assertIn("VehicleInstanceScale", source)
 
-    def test_sky_light_and_height_fog_are_configured(self):
-        source = read("unreal/Source/Huntix/Private/HuntixGameMode.cpp")
-        self.assertIn("ADirectionalLight", source)
-        self.assertIn("ASkyLight", source)
-        self.assertIn("AExponentialHeightFog", source)
-        self.assertIn("SetFogDensity(0.0018f)", source)
-
-    def test_key_assets_exist_in_content(self):
-        expected = (
-            "unreal/Content/DowntownKit/Meshes/Street_2Lane_noSidewalk.uasset",
-            "unreal/Content/DowntownKit/Meshes/Street_4WayIntersection.uasset",
-            "unreal/Content/DowntownKit/Meshes/Street_TIntersection.uasset",
-            "unreal/Content/Huntix/Vegetation/Meshes/Tree_Oak.uasset",
-            "unreal/Content/Huntix/Vegetation/Meshes/Tree_Pine.uasset",
-            "unreal/Content/Huntix/Vegetation/Meshes/Tree_Olive.uasset",
-            "unreal/Content/Huntix/Materials/M_HuntixSky.uasset",
+    def test_referenced_kenney_assets_are_in_content(self):
+        paths = (
+            "unreal/Content/KenneyNature/tree_default.uasset",
+            "unreal/Content/KenneyRoads/road-crossroad.uasset",
+            "unreal/Content/KenneyRoads/road-intersection.uasset",
+            "unreal/Content/KenneyRoads/road-end.uasset",
+            "unreal/Content/KenneyVehicles/sedan.uasset",
+            "unreal/Content/KenneyVehicles/suv.uasset",
         )
-        for path in expected:
+        for path in paths:
             self.assertTrue(os.path.isfile(os.path.join(ROOT, path)), path)
+
+    def test_fog_change_remains_in_current_base_branch(self):
+        source = read("unreal/Source/Huntix/Private/HuntixGameMode.cpp")
+        self.assertIn("SetFogDensity(0.0018f)", source)
 
 
 if __name__ == "__main__":

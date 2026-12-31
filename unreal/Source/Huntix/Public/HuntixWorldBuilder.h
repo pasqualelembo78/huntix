@@ -130,6 +130,15 @@ private:
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadLines;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadCrossroads;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadIntersections;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadEnds;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BuildingsSmall;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
@@ -146,10 +155,6 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Trees;
-
-	/** Tronchi degli alberi (cilindri), sotto la chioma a cono. */
-	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
-	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Trunks;
 
 	/**
 	 * Collisione degli edifici: cubi nascosti con BlockAll. I mesh DowntownKit
@@ -184,9 +189,6 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> SidewalkMaterial;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> TrunkMaterial;
-
-	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> LineMaterial;
 
 	UPROPERTY(Transient)
@@ -200,6 +202,8 @@ private:
 	TArray<FTrafficLane> TrafficLanes;
 	TArray<FTrafficVehicle> TrafficVehicles;
 	float TrafficAccumulator = 0.0f;
+	FVector VehicleInstanceScale = FVector(4.5f, 1.8f, 1.5f);
+	float VehicleMeshCenterOffsetZ = 75.f;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextRenderComponent>> StreetLabels;

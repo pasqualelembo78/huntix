@@ -100,13 +100,15 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Roads->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	Sidewalks = MakeISM(TEXT("Sidewalks"));
 	RoadLines = MakeISM(TEXT("RoadLines"));
+	RoadCrossroads = MakeISM(TEXT("RoadCrossroads"));
+	RoadIntersections = MakeISM(TEXT("RoadIntersections"));
+	RoadEnds = MakeISM(TEXT("RoadEnds"));
 	BuildingsSmall = MakeISM(TEXT("BuildingsSmall"));
 	BuildingsMedium = MakeISM(TEXT("BuildingsMedium"));
 	BuildingsLarge = MakeISM(TEXT("BuildingsLarge"));
 	Roofs = MakeISM(TEXT("Roofs"));
 	Parks = MakeISM(TEXT("Parks"));
 	Trees = MakeISM(TEXT("Trees"));
-	Trunks = MakeISM(TEXT("Trunks"));
 	Vehicles = MakeISM(TEXT("Vehicles"));
 
 	// Collisione edifici: volume semplice e nascosto. Il mesh visibile resta
@@ -126,23 +128,27 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Roads->SetCullDistances(20000, 80000);
 	Sidewalks->SetCullDistances(15000, 50000);
 	RoadLines->SetCullDistances(15000, 50000);
+	RoadCrossroads->SetCullDistances(20000, 80000);
+	RoadIntersections->SetCullDistances(20000, 80000);
+	RoadEnds->SetCullDistances(20000, 80000);
 	BuildingsSmall->SetCullDistances(30000, 100000);
 	BuildingsMedium->SetCullDistances(30000, 100000);
 	BuildingsLarge->SetCullDistances(30000, 120000);
 	Roofs->SetCullDistances(30000, 100000);
 	Parks->SetCullDistances(15000, 50000);
 	Trees->SetCullDistances(10000, 40000);
-	Trunks->SetCullDistances(10000, 40000);
 	Vehicles->SetCullDistances(5000, 20000);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(
-		TEXT("/Engine/BasicShapes/Cone.Cone"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(
-		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshAsset(
 		TEXT("/Game/KenneyRoads/road-straight.road-straight"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadCrossroadAsset(
+		TEXT("/Game/KenneyRoads/road-crossroad.road-crossroad"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadIntersectionAsset(
+		TEXT("/Game/KenneyRoads/road-intersection.road-intersection"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadEndAsset(
+		TEXT("/Game/KenneyRoads/road-end.road-end"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RoadMeshFallback(
 		TEXT("/Game/DowntownKit/Meshes/Street_Asphalt_6x6.Street_Asphalt_6x6"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SedanMeshAsset(
@@ -164,7 +170,6 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		RoadLines->SetStaticMesh(CubeMesh.Object);
 		Roofs->SetStaticMesh(CubeMesh.Object);
 		Parks->SetStaticMesh(CubeMesh.Object);
-		Vehicles->SetStaticMesh(CubeMesh.Object);
 		BuildingColliders->SetStaticMesh(CubeMesh.Object);
 	}
 	if (RoadMeshAsset.Succeeded())
@@ -179,10 +184,37 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	}
 	else
 	{
-		UE_LOG(LogHuntix, Error, TEXT("[Strade] ERRORE mesh Kenney /Game/KenneyRoads/road-straight NON caricata e nessun fallback; uso Cube degradato"));
+		UE_LOG(LogHuntix, Error, TEXT("[Strade] mesh Kenney e fallback non disponibili; viene mantenuto il mesh provvisorio"));
 	}
-	if (ConeMesh.Succeeded()) Trees->SetStaticMesh(ConeMesh.Object);
-	if (CylinderMesh.Succeeded()) Trunks->SetStaticMesh(CylinderMesh.Object);
+	if (RoadCrossroadAsset.Succeeded()) RoadCrossroads->SetStaticMesh(RoadCrossroadAsset.Object);
+	if (RoadIntersectionAsset.Succeeded()) RoadIntersections->SetStaticMesh(RoadIntersectionAsset.Object);
+	else if (RoadCrossroadAsset.Succeeded()) RoadIntersections->SetStaticMesh(RoadCrossroadAsset.Object);
+	if (RoadEndAsset.Succeeded()) RoadEnds->SetStaticMesh(RoadEndAsset.Object);
+	if (SedanMeshAsset.Succeeded()) Vehicles->SetStaticMesh(SedanMeshAsset.Object);
+	else if (SuvMeshAsset.Succeeded()) Vehicles->SetStaticMesh(SuvMeshAsset.Object);
+	else
+	{
+		UE_LOG(LogHuntix, Warning, TEXT("[Traffico] nessuna mesh veicolo Kenney disponibile; veicoli decorativi omessi"));
+	}
+	if (UStaticMesh* VehicleMesh = Vehicles->GetStaticMesh())
+	{
+		const FBoxSphereBounds Bounds = VehicleMesh->GetBounds();
+		const FVector Size = Bounds.BoxExtent * 2.f;
+		VehicleInstanceScale = FVector(
+			450.f / FMath::Max(Size.X, 1.f),
+			180.f / FMath::Max(Size.Y, 1.f),
+			150.f / FMath::Max(Size.Z, 1.f));
+		VehicleMeshCenterOffsetZ = 75.f - Bounds.Origin.Z * VehicleInstanceScale.Z;
+	}
+	if (TreeMeshAsset.Succeeded())
+	{
+		Trees->SetStaticMesh(TreeMeshAsset.Object);
+	}
+	else
+	{
+		UE_LOG(LogHuntix, Warning,
+			TEXT("[Vegetazione] mesh reale /Game/KenneyNature/tree_default non caricata; alberi OSM omessi"));
+	}
 	// Edifici reali (porting DowntownKit): fallback su cubo se mesh mancanti.
 	UStaticMesh* BSmall = SmallBld.Succeeded() ? SmallBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
 	UStaticMesh* BMedium = MediumBld.Succeeded() ? MediumBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
@@ -403,11 +435,16 @@ void AHuntixWorldBuilder::SetupMaterials()
 	MakeColor(BuildingMaterial, FlatBase, FLinearColor(0.78f, 0.74f, 0.68f));
 	MakeColor(RoofMaterial, FlatBase, FLinearColor(0.24f, 0.19f, 0.16f));
 	MakeColor(TreeMaterial, FlatBase, FLinearColor(0.10f, 0.42f, 0.12f));
-	MakeColor(TrunkMaterial, FlatBase, FLinearColor(0.28f, 0.18f, 0.10f));
 	MakeColor(LineMaterial, FlatBase, FLinearColor(0.90f, 0.78f, 0.18f));
 	MakeColor(VehicleMaterial, FlatBase, FLinearColor(0.65f, 0.18f, 0.12f));
 
 	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
+	if (RoadMaterial != nullptr)
+	{
+		RoadCrossroads->SetMaterial(0, RoadMaterial);
+		RoadIntersections->SetMaterial(0, RoadMaterial);
+		RoadEnds->SetMaterial(0, RoadMaterial);
+	}
 	if (SidewalkMaterial != nullptr) Sidewalks->SetMaterial(0, SidewalkMaterial);
 	if (LineMaterial != nullptr) RoadLines->SetMaterial(0, LineMaterial);
 	// Edifici: applica materiale colorato (i materiali DowntownKit risultano neri su mobile).
@@ -423,7 +460,6 @@ void AHuntixWorldBuilder::SetupMaterials()
 	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
 	if (TreeMaterial != nullptr) Trees->SetMaterial(0, TreeMaterial);
-	if (TrunkMaterial != nullptr) Trunks->SetMaterial(0, TrunkMaterial);
 	if (VehicleMaterial != nullptr) Vehicles->SetMaterial(0, VehicleMaterial);
 }
 
@@ -452,8 +488,9 @@ void AHuntixWorldBuilder::ClearInstances()
 
 	UHierarchicalInstancedStaticMeshComponent* Components[] =
 		{ Roads.Get(), Sidewalks.Get(), RoadLines.Get(),
+		  RoadCrossroads.Get(), RoadIntersections.Get(), RoadEnds.Get(),
 		  BuildingsSmall.Get(), BuildingsMedium.Get(), BuildingsLarge.Get(),
-		  Roofs.Get(), Parks.Get(), Trees.Get(), Trunks.Get(), Vehicles.Get(),
+		  Roofs.Get(), Parks.Get(), Trees.Get(), Vehicles.Get(),
 		  BuildingColliders.Get() };
 	for (UHierarchicalInstancedStaticMeshComponent* ISM : Components)
 	{
@@ -629,10 +666,10 @@ FTransform AHuntixWorldBuilder::TrafficTransform(
 	Direction.Z = 0.f;
 	const float Yaw = FMath::RadiansToDegrees(
 		FMath::Atan2(Direction.Y, Direction.X));
-	Point.Z += 75.f; // centro del veicolo sopra la superficie stradale
+	Point.Z += VehicleMeshCenterOffsetZ;
 
 	return FTransform(FRotator(0.f, Yaw, 0.f), Point,
-		FVector(4.5f, 1.8f, 1.5f));
+		VehicleInstanceScale);
 }
 
 void AHuntixWorldBuilder::UpdateTraffic(float DeltaSeconds)
@@ -1143,62 +1180,49 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			}
 		}
 
-		// Pezzi modulari Kenney per giunzioni/terminali (cross/intersection/end).
-		// Solo su full rebuild: su streaming incrementale i chunk vecchi restano e
-		// i nodi globali verrebbero duplicati.
-		if (bFullRebuild)
+		// Ricostruisce le giunzioni una sola volta, dopo aver visitato tutte le
+		// tile; componenti posseduti dall'attore evitano puntatori statici obsoleti.
+		if (Tiles->GetLoadedGeos().Num() > 0 &&
+			Geo.Key == Tiles->GetLoadedGeos().Last().Key)
 		{
-			static UStaticMesh* CrossMesh = nullptr; static UStaticMesh* InterMesh = nullptr; static UStaticMesh* EndMesh = nullptr;
-			static UHierarchicalInstancedStaticMeshComponent* CrossComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* InterComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* EndComp = nullptr;
-			static bool bJunctionTried = false;
-			auto Ensure=[&](UHierarchicalInstancedStaticMeshComponent*& C, UStaticMesh* M, const TCHAR* Name){
-				if (C || !M) return;
-				C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, Name);
-				C->SetupAttachment(Root);
-				C->SetStaticMesh(M);
-				C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-				C->SetCollisionResponseToAllChannels(ECR_Block);
-				C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
-				C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-				C->SetCullDistances(20000, 80000);
-				if (RoadMaterial) C->SetMaterial(0, RoadMaterial);
-				C->RegisterComponent();
+			UHierarchicalInstancedStaticMeshComponent* CrossComp = RoadCrossroads;
+			UHierarchicalInstancedStaticMeshComponent* InterComp = RoadIntersections;
+			UHierarchicalInstancedStaticMeshComponent* EndComp = RoadEnds;
+			CrossComp->ClearInstances();
+			InterComp->ClearInstances();
+			EndComp->ClearInstances();
+			struct FNodeInfo
+			{
+				FVector Pos = FVector::ZeroVector;
+				FVector Dir = FVector::ZeroVector;
+				FIntPoint Chunk = FIntPoint(0, 0);
+				int32 Degree = 0;
+				float Width = 6.f;
+				bool bUsed = false;
 			};
-			if (!bJunctionTried) {
-				bJunctionTried = true;
-				CrossMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-crossroad.road-crossroad"));
-				InterMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-intersection.road-intersection"));
-				EndMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-end.road-end"));
-				if (!InterMesh) InterMesh = CrossMesh;
-			FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Strade] junction meshes: cross=%s inter=%s end=%s"),
-				CrossMesh ? TEXT("ok") : TEXT("MISSING"),
-				InterMesh ? TEXT("ok") : TEXT("MISSING"),
-				EndMesh ? TEXT("ok") : TEXT("MISSING")));
-			}
-			Ensure(CrossComp, CrossMesh, TEXT("RoadCrossComp"));
-			Ensure(InterComp, InterMesh, TEXT("RoadInterComp"));
-			Ensure(EndComp, EndMesh, TEXT("RoadEndComp"));
-			if (CrossComp) CrossComp->ClearInstances();
-			if (InterComp) InterComp->ClearInstances();
-			if (EndComp) EndComp->ClearInstances();
-			struct FNodeInfo { FVector Pos=FVector::ZeroVector; FVector Dir=FVector::ZeroVector; int32 Degree=0; float Width=6.f; bool bUsed=false; };
 			TMap<int64,FNodeInfo> Nodes;
 			auto Key=[&](const FHuntixGeoPoint& P){ return ((int64)FMath::RoundToInt(P.Lat*100000.0)*1000000LL + (int64)FMath::RoundToInt(P.Lng*100000.0)); };
 			auto AddNode=[&](const FHuntixGeoPoint& P, const FHuntixGeoPoint& Other, float WidthM){
 				FNodeInfo& N = Nodes.FindOrAdd(Key(P));
 				N.Degree++; N.Width = FMath::Max(N.Width, WidthM);
+				HuntixGeo::ChunkIndex(P.Lat, P.Lng, N.Chunk.X, N.Chunk.Y);
 				N.Pos = ToLocal(P.Lat,P.Lng, ElevationAt(P.Lat,P.Lng)*100.f + RoadZ);
 				FVector D = ToLocal(Other.Lat,Other.Lng, ElevationAt(Other.Lat,Other.Lng)*100.f + RoadZ) - N.Pos; D.Z=0; if (!D.IsNearlyZero()) N.Dir += D.GetSafeNormal();
 			};
-			for (const FHuntixRoadRec& R : Geo.RoadShapes) {
-				if (R.Points.Num() < 2 || !IsDrivableRoad(R.Highway)) continue;
-				AddNode(R.Points[0], R.Points[1], RoadWidth(R.Highway));
-				AddNode(R.Points.Last(), R.Points[R.Points.Num()-2], RoadWidth(R.Highway));
+			for (const FHuntixTileGeo& JunctionGeo : Tiles->GetLoadedGeos())
+			{
+				for (const FHuntixRoadRec& R : JunctionGeo.RoadShapes)
+				{
+					if (R.Points.Num() < 2 || !IsDrivableRoad(R.Highway)) continue;
+					AddNode(R.Points[0], R.Points[1], RoadWidth(R.Highway));
+					AddNode(R.Points.Last(), R.Points[R.Points.Num()-2], RoadWidth(R.Highway));
+				}
 			}
 			TArray<FTransform> CrossBatch; TArray<FTransform> InterBatch; TArray<FTransform> EndBatch;
 			for (auto& It : Nodes) {
 				FNodeInfo& N = It.Value; if (N.bUsed || N.Degree < 3) continue;
-				if (FMath::Abs(N.Pos.X) > (BuildRadiusChunks*20000.f+20000.f) || FMath::Abs(N.Pos.Y) > (BuildRadiusChunks*20000.f+20000.f)) continue;
+				if (FMath::Abs(N.Chunk.X - CenterI) > BuildRadiusChunks ||
+					FMath::Abs(N.Chunk.Y - CenterJ) > BuildRadiusChunks) continue;
 				UHierarchicalInstancedStaticMeshComponent* C = (N.Degree >= 4 ? CrossComp : InterComp);
 				UStaticMesh* M = C ? C->GetStaticMesh() : nullptr; if (!C || !M) continue;
 				const FVector Ext = M->GetBounds().BoxExtent * 2.f;
@@ -1210,7 +1234,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			}
 			for (auto& It : Nodes) {
 				FNodeInfo& N = It.Value; if (N.bUsed || N.Degree != 1 || !EndComp || !EndComp->GetStaticMesh()) continue;
-				if (FMath::Abs(N.Pos.X) > (BuildRadiusChunks*20000.f+20000.f) || FMath::Abs(N.Pos.Y) > (BuildRadiusChunks*20000.f+20000.f)) continue;
+				if (FMath::Abs(N.Chunk.X - CenterI) > BuildRadiusChunks ||
+					FMath::Abs(N.Chunk.Y - CenterJ) > BuildRadiusChunks) continue;
 				const FVector Ext = EndComp->GetStaticMesh()->GetBounds().BoxExtent * 2.f;
 				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
 				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
@@ -1408,26 +1433,30 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			++ParkCount;
 		}
 
-		for (const FHuntixGeoPoint& Tree : Geo.Trees)
+		UStaticMesh* TreeMesh = Trees->GetStaticMesh();
+		if (TreeMesh != nullptr)
 		{
-			int32 I = 0;
-			int32 J = 0;
-			HuntixGeo::ChunkIndex(Tree.Lat, Tree.Lng, I, J);
-			if (!InBuildRing(I, J)) continue;
+			const FBoxSphereBounds TreeBounds = TreeMesh->GetBounds();
+			const float TreeHeight = TreeBounds.BoxExtent.Z * 2.f;
+			if (TreeHeight > KINDA_SMALL_NUMBER)
+			{
+				const float Scale = 450.f / TreeHeight;
+				const float MeshMinZ = TreeBounds.Origin.Z - TreeBounds.BoxExtent.Z;
+				for (const FHuntixGeoPoint& Tree : Geo.Trees)
+				{
+					int32 I = 0;
+					int32 J = 0;
+					HuntixGeo::ChunkIndex(Tree.Lat, Tree.Lng, I, J);
+					if (!InBuildRing(I, J)) continue;
 
-			const float GroundZ = ElevationAt(Tree.Lat, Tree.Lng) * 100.f;
-			const FTransform Transform(FRotator::ZeroRotator,
-				ToLocal(Tree.Lat, Tree.Lng, GroundZ + 200.f),
-				FVector(3.f, 3.f, 4.f));
-			Trees->AddInstance(Transform);
-
-			// Tronco: cilindro marrone sotto la chioma a cono. Il pivot del
-			// cilindro engine e' alla base, quindi poggia a GroundZ.
-			const FTransform TrunkTransform(FRotator::ZeroRotator,
-				ToLocal(Tree.Lat, Tree.Lng, GroundZ),
-				FVector(0.5f, 0.5f, 2.0f));
-			Trunks->AddInstance(TrunkTransform);
-			++TreeCount;
+					const float GroundZ = ElevationAt(Tree.Lat, Tree.Lng) * 100.f;
+					const FTransform Transform(FRotator::ZeroRotator,
+						ToLocal(Tree.Lat, Tree.Lng, GroundZ - MeshMinZ * Scale),
+						FVector(Scale));
+					Trees->AddInstance(Transform);
+					++TreeCount;
+				}
+			}
 		}
 	}
 
