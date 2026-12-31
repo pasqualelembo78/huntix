@@ -19,9 +19,11 @@
 #include "HuntixWorldBuilder.h"
 #include "HuntixVehiclePawn.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -261,6 +263,40 @@ void AHuntixGameMode::SetupSceneLighting()
 			Comp->bRealTimeCapture = true;
 			Comp->MarkRenderStateDirty();
 			Comp->RecaptureSky();
+		}
+	}
+
+	// Nebbia altimetrica leggera per profondita' e distanza visiva. Evita il
+	// cielo nero/piatto su Android mantenendo un'alba coerente con il sole.
+	bool bHasHeightFog = false;
+	for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
+	{
+		bHasHeightFog = true;
+		AExponentialHeightFog* Fog = *It;
+		if (UExponentialHeightFogComponent* FogComponent = Fog ? Fog->GetComponent() : nullptr)
+		{
+			FogComponent->SetFogDensity(0.0018f);
+			FogComponent->SetFogHeightFalloff(0.18f);
+			FogComponent->SetStartDistance(1500.f);
+			FogComponent->SetFogInscatteringColor(FLinearColor(0.68f, 0.78f, 0.92f));
+			FogComponent->MarkRenderStateDirty();
+		}
+	}
+	if (!bHasHeightFog)
+	{
+		AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(
+			AExponentialHeightFog::StaticClass(),
+			FVector::ZeroVector, FRotator::ZeroRotator);
+		if (Fog != nullptr)
+		{
+			if (UExponentialHeightFogComponent* FogComponent = Fog->GetComponent())
+			{
+				FogComponent->SetFogDensity(0.0018f);
+				FogComponent->SetFogHeightFalloff(0.18f);
+				FogComponent->SetStartDistance(1500.f);
+				FogComponent->SetFogInscatteringColor(FLinearColor(0.68f, 0.78f, 0.92f));
+				FogComponent->MarkRenderStateDirty();
+			}
 		}
 	}
 
