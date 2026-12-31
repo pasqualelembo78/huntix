@@ -968,15 +968,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				}
 
 				FVector Mid = (A + B) * 0.5f;
-				{
-					float Z0=A.Z-RoadZ, Z1=B.Z-RoadZ, Zm=Mid.Z-RoadZ;
-					if (UWorld* W = GetWorld()) {
-						FCollisionQueryParams P(FName(TEXT("HuntixRoadZ")), false, this); P.bTraceComplex=true;
-						auto Sample=[&](const FVector& Pt,float& InOut){ TArray<FHitResult> Hits; FVector S(Pt.X,Pt.Y,Pt.Z+5000.f),E(Pt.X,Pt.Y,Pt.Z-5000.f); if (W->LineTraceMultiByChannel(Hits,S,E,ECC_WorldStatic,P)){ for(const FHitResult& H:Hits){ if(H.ImpactNormal.Z>0.35f && !H.GetActor()->IsA(AHuntixWorldBuilder::StaticClass())){InOut=H.ImpactPoint.Z; break;} } } };
-						Sample(A,Z0); Sample(B,Z1); Sample(Mid,Zm);
-					}
-					Mid.Z = (Z0+Z1+Zm)/3.f + RoadZ;
-				}
+				// Niente line-trace per segmento (era la causa del freeze): usa quota DEM.
+				Mid.Z = (A.Z + B.Z) * 0.5f;
 				const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X));
 				const FRotator SegmentRot(0.f, Yaw, 0.f);
 				UStaticMesh* RoadMesh = Roads->GetStaticMesh();
@@ -984,16 +977,18 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				if (RoadMesh){ const FVector Ext=RoadMesh->GetBounds().BoxExtent*2.f; if(Ext.X>1.f)PieceLenCm=Ext.X; if(Ext.Y>1.f)PieceWidthCm=Ext.Y; if(Ext.Z>1.f)PieceHeightCm=Ext.Z; }
 				const float ScaleY = PieceWidthCm>1.f ? ((Width*100.f)/PieceWidthCm) : 1.f;
 				const float ScaleZ = PieceHeightCm>1.f ? FMath::Clamp((RoadThickness*100.f)/PieceHeightCm,0.2f,2.0f) : 1.f;
-				const int32 Pieces = FMath::Clamp(FMath::CeilToInt((Length+2.f)/FMath::Max(100.f,PieceLenCm)),1,200);
+				const int32 Pieces = FMath::Clamp(FMath::CeilToInt((Length+2.f)/FMath::Max(100.f,PieceLenCm)), 1, 12);
 				const FVector Dir = Delta.GetSafeNormal2D();
+				TArray<FTransform> RoadBatch; RoadBatch.Reserve(Pieces);
 				for (int32 Pi=0; Pi<Pieces; ++Pi) {
 					const float T=(Pieces==1)?0.5f:((Pi+0.5f)/Pieces);
-					FVector P = A + Dir*(Length*T); P.Z = FMath::Lerp(A.Z,B.Z,T) + (Mid.Z - (A.Z+B.Z)*0.5f);
+					FVector P = A + Dir*(Length*T); P.Z = FMath::Lerp(A.Z,B.Z,T);
 					const float PieceLen=(Length+2.f)/Pieces;
 					const float ScaleX = PieceLenCm>1.f ? (PieceLen/PieceLenCm) : 1.f;
-					Roads->AddInstance(FTransform(SegmentRot, P, FVector(ScaleX, ScaleY, ScaleZ)));
-					++RoadSegments;
+					RoadBatch.Add(FTransform(SegmentRot, P, FVector(ScaleX, ScaleY, ScaleZ)));
 				}
+				Roads->AddInstances(RoadBatch, false);
+				RoadSegments += RoadBatch.Num();
 				if (RoadSegments > 0 && RoadSegments <= Pieces)
 				{
 					FHuntixAndroidBridge::Diag(FString::Printf(
@@ -1067,8 +1062,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 
 		// Pezzi modulari Kenney per giunzioni/terminali (cross/intersection/end).
 		{
-			static UStaticMesh* CrossMesh = nullptr; static UStaticMesh* InterMesh = nullptr; static UStaticMesh* EndMesh = nullptr; static UStaticMesh* BendMesh = nullptr;
-			static UHierarchicalInstancedStaticMeshComponent* CrossComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* InterComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* EndComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* BendComp = nullptr;
+			static UStaticMesh* CrossMesh = nullptr; static UStaticMesh* InterMesh = nullptr; static UStaticMesh* EndMesh = nullptr;
+			static UHierarchicalInstancedStaticMeshComponent* CrossComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* InterComp = nullptr; static UHierarchicalInstancedStaticMeshComponent* EndComp = nullptr;
 			static bool bJunctionTried = false;
 			auto Ensure=[&](UHierarchicalInstancedStaticMeshComponent*& C, UStaticMesh* M, const TCHAR* Name){
 				if (C || !M) return;
@@ -1088,17 +1083,14 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				CrossMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-crossroad.road-crossroad"));
 				InterMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-intersection.road-intersection"));
 				EndMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-end.road-end"));
-				BendMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/KenneyRoads/road-bend.road-bend"));
 				if (!InterMesh) InterMesh = CrossMesh;
 			}
 			Ensure(CrossComp, CrossMesh, TEXT("RoadCrossComp"));
 			Ensure(InterComp, InterMesh, TEXT("RoadInterComp"));
 			Ensure(EndComp, EndMesh, TEXT("RoadEndComp"));
-			Ensure(BendComp, BendMesh, TEXT("RoadBendComp"));
 			if (CrossComp) CrossComp->ClearInstances();
 			if (InterComp) InterComp->ClearInstances();
 			if (EndComp) EndComp->ClearInstances();
-			if (BendComp) BendComp->ClearInstances();
 			struct FNodeInfo { FVector Pos=FVector::ZeroVector; FVector Dir=FVector::ZeroVector; int32 Degree=0; float Width=6.f; bool bUsed=false; };
 			TMap<int64,FNodeInfo> Nodes;
 			auto Key=[&](const FHuntixGeoPoint& P){ return ((int64)FMath::RoundToInt(P.Lat*100000.0)*1000000LL + (int64)FMath::RoundToInt(P.Lng*100000.0)); };
@@ -1132,29 +1124,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
 				const float Yaw = N.Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(N.Dir.Y, N.Dir.X));
 				EndComp->AddInstance(FTransform(FRotator(0.f,Yaw+180.f,0.f), N.Pos, FVector(Sxy,Sxy,Sz))); ++RoadSegments;
-			}
-			// curve morbide: usa bend dove due segmenti cambiano direzione
-			if (BendComp && BendComp->GetStaticMesh()) {
-				TMap<int64, TArray<FVector>> Dirs;
-				auto Key2=[&](const FHuntixGeoPoint& P){ return ((int64)FMath::RoundToInt(P.Lat*100000.0)*1000000LL + (int64)FMath::RoundToInt(P.Lng*100000.0)); };
-				for (const FHuntixRoadRec& R : Geo.RoadShapes) {
-					if (R.Points.Num() < 2 || !IsDrivableRoad(R.Highway)) continue;
-					auto AddD=[&](int A,int B){ FVector D=ToLocal(R.Points[B].Lat,R.Points[B].Lng,0)-ToLocal(R.Points[A].Lat,R.Points[A].Lng,0); D.Z=0; if(!D.IsNearlyZero()) Dirs.FindOrAdd(Key2(R.Points[A])).Add(D.GetSafeNormal()); };
-					AddD(0,1); AddD(R.Points.Num()-1, R.Points.Num()-2);
-				}
-				for (auto& It : Nodes) {
-					FNodeInfo& N = It.Value; if (N.bUsed || N.Degree != 2) continue;
-					TArray<FVector>* DV = Dirs.Find(It.Key); if (!DV || DV->Num()!=2) continue;
-					const float Dot = FVector::DotProduct((*DV)[0].GetSafeNormal(), (*DV)[1].GetSafeNormal());
-					if (Dot > -0.2f || Dot < -0.98f) continue; // solo curve vere (~45-100 deg)
-					if (FMath::Abs(N.Pos.X) > (BuildRadiusChunks*20000.f+20000.f) || FMath::Abs(N.Pos.Y) > (BuildRadiusChunks*20000.f+20000.f)) continue;
-					FVector Dir = ((*DV)[0]+(*DV)[1]).GetSafeNormal();
-					const FVector Ext = BendComp->GetStaticMesh()->GetBounds().BoxExtent * 2.f;
-					const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
-					const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
-					const float Yaw = Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
-					BendComp->AddInstance(FTransform(FRotator(0.f,Yaw,0.f), N.Pos, FVector(Sxy,Sxy,Sz))); ++RoadSegments; N.bUsed=true;
-				}
 			}
 		}
 
