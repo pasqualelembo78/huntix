@@ -57,6 +57,23 @@ namespace
 		}
 		return true;
 	}
+
+	bool PointInPolygon(const FVector2D& Point, const TArray<FVector2D>& Polygon)
+	{
+		bool bInside = false;
+		for (int32 I = 0, J = Polygon.Num() - 1; I < Polygon.Num(); J = I++)
+		{
+			const FVector2D& A = Polygon[I];
+			const FVector2D& B = Polygon[J];
+			if ((A.Y > Point.Y) != (B.Y > Point.Y))
+			{
+				const float EdgeX = (B.X - A.X) * (Point.Y - A.Y) /
+					(B.Y - A.Y) + A.X;
+				if (Point.X < EdgeX) bInside = !bInside;
+			}
+		}
+		return bInside;
+	}
 }
 
 AHuntixWorldBuilder::AHuntixWorldBuilder()
@@ -240,10 +257,12 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	{
 		Grass->SetStaticMesh(GrassMeshAsset.Object);
 	}
-	// Edifici reali (porting DowntownKit): fallback su cubo se mesh mancanti.
-	UStaticMesh* BSmall = SmallBld.Succeeded() ? SmallBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
-	UStaticMesh* BMedium = MediumBld.Succeeded() ? MediumBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
-	UStaticMesh* BLarge = LargeBld.Succeeded() ? LargeBld.Object.Get() : (CubeMesh.Succeeded() ? CubeMesh.Object.Get() : nullptr);
+	// Edifici reali (porting DowntownKit): nessun cubo sostitutivo definitivo.
+	// Se un mesh non è disponibile, la classe viene lasciata vuota anziché
+	// degradare la città in geometria di debug visibile.
+	UStaticMesh* BSmall = SmallBld.Succeeded() ? SmallBld.Object.Get() : nullptr;
+	UStaticMesh* BMedium = MediumBld.Succeeded() ? MediumBld.Object.Get() : nullptr;
+	UStaticMesh* BLarge = LargeBld.Succeeded() ? LargeBld.Object.Get() : nullptr;
 	if (BSmall) BuildingsSmall->SetStaticMesh(BSmall);
 	if (BMedium) BuildingsMedium->SetStaticMesh(BMedium);
 	if (BLarge) BuildingsLarge->SetStaticMesh(BLarge);
@@ -254,9 +273,15 @@ void AHuntixWorldBuilder::BeginPlay()
 	Super::BeginPlay();
 	FHuntixAndroidBridge::Diag(TEXT("[WorldBuilder] BeginPlay"));
 	SetupMaterials();
+	const UStaticMesh* RoadMeshForDiag = Roads->GetStaticMesh();
+	const FVector RoadMeshSize = RoadMeshForDiag != nullptr
+		? RoadMeshForDiag->GetBounds().BoxExtent * 2.f : FVector::ZeroVector;
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[Strade] begin: mesh=%s materiale=%s collisione=%d"),
+		TEXT("[Strade] begin: mesh=%s size=%.0fx%.0fx%.0f grass=%s bush=%s materiale=%s collisione=%d"),
 		Roads->GetStaticMesh() ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
+		RoadMeshSize.X, RoadMeshSize.Y, RoadMeshSize.Z,
+		Grass->GetStaticMesh() ? *Grass->GetStaticMesh()->GetPathName() : TEXT("NULL"),
+		Bushes->GetStaticMesh() ? *Bushes->GetStaticMesh()->GetPathName() : TEXT("NULL"),
 		RoadMaterial ? *RoadMaterial->GetPathName() : TEXT("NULL"),
 		Roads->GetCollisionEnabled() != ECollisionEnabled::NoCollision ? 1 : 0));
 
@@ -416,10 +441,10 @@ void AHuntixWorldBuilder::SetupMaterials()
 		}
 	};
 
-	MakeMID(RoadMaterial, RoadBase);
-	MakeMID(TerrainMaterial, GrassBase);
-	MakeMID(ParkMaterial, GrassBase);
-	MakeMID(SidewalkMaterial, SidewalkBase);
+	MakeColor(RoadMaterial, RoadBase, FLinearColor(0.28f, 0.29f, 0.30f));
+	MakeColor(TerrainMaterial, GrassBase, FLinearColor(0.30f, 0.42f, 0.22f));
+	MakeColor(ParkMaterial, GrassBase, FLinearColor(0.25f, 0.48f, 0.18f));
+	MakeColor(SidewalkMaterial, SidewalkBase, FLinearColor(0.68f, 0.67f, 0.62f));
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[Strade] materiali: roadBase=%s roadMID=%d sidewalkMID=%d lineeMID=%d"),
 		RoadBase != nullptr ? *RoadBase->GetPathName() : TEXT("NULL"),
@@ -462,6 +487,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 	MakeColor(TreeMaterial, FlatBase, FLinearColor(0.10f, 0.42f, 0.12f));
 	MakeColor(LineMaterial, FlatBase, FLinearColor(0.90f, 0.78f, 0.18f));
 	MakeColor(VehicleMaterial, FlatBase, FLinearColor(0.65f, 0.18f, 0.12f));
+	TObjectPtr<UMaterialInstanceDynamic> BuildingGlassMaterial;
+	MakeColor(BuildingGlassMaterial, FlatBase, FLinearColor(0.24f, 0.38f, 0.46f));
 
 	if (RoadMaterial != nullptr) Roads->SetMaterial(0, RoadMaterial);
 	if (RoadMaterial != nullptr)
@@ -472,16 +499,46 @@ void AHuntixWorldBuilder::SetupMaterials()
 	}
 	if (SidewalkMaterial != nullptr) Sidewalks->SetMaterial(0, SidewalkMaterial);
 	if (LineMaterial != nullptr) RoadLines->SetMaterial(0, LineMaterial);
-	// Edifici: applica materiale colorato (i materiali DowntownKit risultano neri su mobile).
-	// Usa palette diverse per dare varieta' ai quartieri.
+	// Sostituisce tutti gli slot non supportati dei mesh importati, mantenendo
+	// vetri e finiture distinguibili invece di lasciare slot scuri sul mobile.
+	auto ApplyBuildingPalette = [&BuildingGlassMaterial](
+		UHierarchicalInstancedStaticMeshComponent* Component,
+		UMaterialInterface* Wall, UMaterialInterface* Accent)
 	{
-		UMaterialInterface* WallA = BuildingMaterials.IsValidIndex(0) ? (UMaterialInterface*)BuildingMaterials[0].Get() : (UMaterialInterface*)BuildingMaterial.Get();
-		UMaterialInterface* WallB = BuildingMaterials.IsValidIndex(2) ? (UMaterialInterface*)BuildingMaterials[2].Get() : WallA;
-		UMaterialInterface* WallC = BuildingMaterials.IsValidIndex(4) ? (UMaterialInterface*)BuildingMaterials[4].Get() : WallA;
-		if (WallA) BuildingsSmall->SetMaterial(0, WallA);
-		if (WallB) BuildingsMedium->SetMaterial(0, WallB);
-		if (WallC) BuildingsLarge->SetMaterial(0, WallC);
-	}
+		UStaticMesh* Mesh = Component != nullptr ? Component->GetStaticMesh() : nullptr;
+		if (Mesh == nullptr) return;
+		const TArray<FStaticMaterial>& Slots = Mesh->GetStaticMaterials();
+		for (int32 Index = 0; Index < Slots.Num(); ++Index)
+		{
+			const FString SlotName = Slots[Index].MaterialSlotName.ToString();
+			UMaterialInterface* Material = Wall;
+			if (SlotName.Contains(TEXT("glass"), ESearchCase::IgnoreCase)
+				|| SlotName.Contains(TEXT("window"), ESearchCase::IgnoreCase))
+			{
+				Material = BuildingGlassMaterial;
+			}
+			else if (SlotName.Contains(TEXT("trim"), ESearchCase::IgnoreCase)
+				|| SlotName.Contains(TEXT("metal"), ESearchCase::IgnoreCase)
+				|| SlotName.Contains(TEXT("roof"), ESearchCase::IgnoreCase))
+			{
+				Material = Accent;
+			}
+			if (Material != nullptr) Component->SetMaterial(Index, Material);
+		}
+	};
+	UMaterialInterface* WallA = BuildingMaterials.IsValidIndex(0)
+		? BuildingMaterials[0].Get() : BuildingMaterial.Get();
+	UMaterialInterface* WallB = BuildingMaterials.IsValidIndex(2)
+		? BuildingMaterials[2].Get() : WallA;
+	UMaterialInterface* WallC = BuildingMaterials.IsValidIndex(4)
+		? BuildingMaterials[4].Get() : WallA;
+	UMaterialInterface* AccentA = BuildingAccentMaterials.IsValidIndex(0)
+		? BuildingAccentMaterials[0].Get() : RoofMaterial.Get();
+	UMaterialInterface* AccentB = BuildingAccentMaterials.IsValidIndex(1)
+		? BuildingAccentMaterials[1].Get() : AccentA;
+	ApplyBuildingPalette(BuildingsSmall, WallA, AccentA);
+	ApplyBuildingPalette(BuildingsMedium, WallB, AccentB);
+	ApplyBuildingPalette(BuildingsLarge, WallC, AccentA);
 	if (RoofMaterial != nullptr) Roofs->SetMaterial(0, RoofMaterial);
 	if (ParkMaterial != nullptr) Parks->SetMaterial(0, ParkMaterial);
 	if (TreeMaterial != nullptr) Trees->SetMaterial(0, TreeMaterial);
@@ -800,11 +857,13 @@ void AHuntixWorldBuilder::TickIncrementalRoadBuild(double BudgetSeconds)
 		bRoadBuildInProgress = false;
 		const double Ms = (FPlatformTime::Seconds() - RoadBuildStartSeconds) * 1000.0;
 		FHuntixAndroidBridge::Diag(FString::Printf(
-			TEXT("[Strade] build complete: instances=%d/%d batches=%d totalMs=%.1f roads=%d sidewalks=%d lines=%d mesh=%s"),
+			TEXT("[Strade] build complete: instances=%d/%d batches=%d totalMs=%.1f roads=%d sidewalks=%d lines=%d grass=%d bushes=%d mesh=%s"),
 			RoadBuildAddedInstances, RoadBuildTotalInstances, PendingRoadBatches.Num(), Ms,
 			Roads ? Roads->GetInstanceCount() : 0,
 			Sidewalks ? Sidewalks->GetInstanceCount() : 0,
 			RoadLines ? RoadLines->GetInstanceCount() : 0,
+			Grass ? Grass->GetInstanceCount() : 0,
+			Bushes ? Bushes->GetInstanceCount() : 0,
 			(Roads && Roads->GetStaticMesh()) ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL")));
 		PendingRoadBatches.Empty();
 		PendingRoadBatchIndex = 0;
@@ -1044,7 +1103,11 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	int32 BuildingCount = 0;
 	int32 RoofCount = 0;
 	int32 ParkCount = 0;
+	int32 ParkGrassCount = 0;
+	int32 ParkBushCount = 0;
 	int32 TreeCount = 0;
+	int32 RoadsideGrassCount = 0;
+	int32 RoadsideBushCount = 0;
 	int32 LandmarkBuildingsSkipped = 0;
 	int32 StarterBuildingsSkipped = 0;
 	TArray<TArray<FVector>> TrafficCandidates;
@@ -1058,6 +1121,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	BushBatch.Reserve(2048);
 	TArray<FTransform> GrassBatch;
 	GrassBatch.Reserve(4096);
+	const bool bHasGrassMesh = Grass && Grass->GetStaticMesh() != nullptr;
+	const bool bHasBushMesh = Bushes && Bushes->GetStaticMesh() != nullptr;
 	const double PrepStart = FPlatformTime::Seconds();
 
 	// Fotografia dell'input strade: se stradeOSM=0 il problema e' nei dati
@@ -1088,6 +1153,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		{
 			const float Width = RoadWidth(Road.Highway);
 			const bool bDrivable = IsDrivableRoad(Road.Highway);
+			constexpr float GrassSpacing = 1800.f;
+			constexpr float BushSpacing = 6500.f;
+			float GrassDistanceToNext = GrassSpacing;
+			float BushDistanceToNext = BushSpacing;
 			TArray<FVector> Lane;
 			// Per il nome strada: teniamo il segmento piu' lungo nel raggio.
 			float BestLabelLen = 0.f;
@@ -1138,7 +1207,9 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				{
 					FVector P = A + Dir * (Length * 0.5f);
 					P.Z = FMath::Lerp(A.Z, B.Z, 0.5f);
-					const float PieceLen = (Length + 2.f);
+					// Extend the carriageway by half its width at both ends so
+					// adjacent OSM segments stay connected at turns and nodes.
+					const float PieceLen = Length + Width * 100.f;
 					const float ScaleX = PieceLenCm > 1.f ? (PieceLen / PieceLenCm) : 1.f;
 					RoadBatch.Add(FTransform(SegmentRot, P, FVector(ScaleX, ScaleY, ScaleZ)));
 				}
@@ -1159,12 +1230,12 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					const float SideOffsetM = Width * 0.5f + 1.25f;
 					const FVector SideAcross(0.f, SideOffsetM * 100.f, 0.f);
 					const FVector SideShift = SegmentRot.RotateVector(SideAcross);
-					FVector SideScale((Length + 2.f) * 0.01f, 2.5f, 0.16f);
+					FVector SideScale((Length + 250.f) * 0.01f, 2.5f, 0.16f);
 					if (UStaticMesh* SidewalkMesh = Sidewalks->GetStaticMesh())
 					{
 						const FBoxSphereBounds SideBounds = SidewalkMesh->GetBounds();
 						const FVector SideExt = SideBounds.BoxExtent * 2.f;
-						SideScale.X = SideExt.X > 1.f ? (Length + 2.f) / SideExt.X : SideScale.X;
+						SideScale.X = SideExt.X > 1.f ? (Length + 250.f) / SideExt.X : SideScale.X;
 						SideScale.Y = SideExt.Y > 1.f ? 250.f / SideExt.Y : SideScale.Y;
 						SideScale.Z = SideExt.Z > 1.f ? 20.f / SideExt.Z : SideScale.Z;
 					}
@@ -1173,41 +1244,57 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					SidewalkBatch.Add(FTransform(SegmentRot, Mid - SideShift + FVector(0.f, 0.f, SideGroundZ - Mid.Z), SideScale));
 				}
 
-				// Vegetazione HISM lungo le strade: cespugli e erba reale sono
-				// distribuiti fuori dal marciapiede, senza trace e senza allocazioni
-				// per ogni segmento.
-				if (bDrivable && Length >= 600.f)
+				// Sample road verges by travelled distance rather than random
+				// per-segment hashes, which could yield no instances at all.
+				if (bDrivable)
 				{
-					const int32 Hash = FMath::Abs(
-						FMath::RoundToInt(Mid.X * 0.01f) * 73856093 +
-						FMath::RoundToInt(Mid.Y * 0.01f) * 19349663 +
-						RoadSegments * 83492791);
-					if (Grass && Grass->GetStaticMesh() && (Hash % 7) == 0)
+					if (bHasGrassMesh)
 					{
-						const float EdgeOffset = FMath::Max(Width * 50.f + 220.f, 470.f);
-						const FVector Across(-FMath::Sin(FMath::DegreesToRadians(Yaw)) * EdgeOffset,
-							FMath::Cos(FMath::DegreesToRadians(Yaw)) * EdgeOffset, 0.f);
-						const float GrassScale = FMath::Clamp(60.f / 100.f, 0.6f, 1.2f);
-						GrassBatch.Add(FTransform(SegmentRot, Mid + Across + FVector(0.f, 0.f, 8.f),
-							FVector(GrassScale)));
-						GrassBatch.Add(FTransform(SegmentRot, Mid - Across + FVector(0.f, 0.f, 8.f),
-							FVector(GrassScale)));
-					}
-					if (Bushes && Bushes->GetStaticMesh() && (Hash % 29) == 0)
-					{
-						const float EdgeOffset = FMath::Max(Width * 50.f + 350.f, 600.f);
-						const FVector Across(-FMath::Sin(FMath::DegreesToRadians(Yaw)) * EdgeOffset,
-							FMath::Cos(FMath::DegreesToRadians(Yaw)) * EdgeOffset, 0.f);
-						FBoxSphereBounds Bounds = Bushes->GetStaticMesh()->GetBounds();
-						const float BushHeight = Bounds.BoxExtent.Z * 2.f;
-						const float BushScale = BushHeight > 1.f ? FMath::Clamp(220.f / BushHeight, 0.5f, 2.5f) : 1.f;
+						const FBoxSphereBounds Bounds = Grass->GetStaticMesh()->GetBounds();
+						const float MeshHeight = Bounds.BoxExtent.Z * 2.f;
+						const float Scale = MeshHeight > 1.f
+							? FMath::Clamp(65.f / MeshHeight, 0.5f, 1.5f) : 1.f;
 						const float MeshMinZ = Bounds.Origin.Z - Bounds.BoxExtent.Z;
-						BushBatch.Add(FTransform(SegmentRot,
-							Mid + Across + FVector(0.f, 0.f, -MeshMinZ * BushScale),
-							FVector(BushScale)));
-						BushBatch.Add(FTransform(SegmentRot,
-							Mid - Across + FVector(0.f, 0.f, -MeshMinZ * BushScale),
-							FVector(BushScale)));
+						const float EdgeOffset = Width * 50.f + 340.f;
+						const FVector Across(
+							-FMath::Sin(FMath::DegreesToRadians(Yaw)) * EdgeOffset,
+							FMath::Cos(FMath::DegreesToRadians(Yaw)) * EdgeOffset, 0.f);
+						for (float Distance = GrassDistanceToNext;
+							Distance < Length; Distance += GrassSpacing)
+						{
+							const FVector Sample = FMath::Lerp(A, B, Distance / Length);
+							const FVector Base = Sample - FVector(0.f, 0.f, MeshMinZ * Scale);
+							GrassBatch.Add(FTransform(SegmentRot, Base + Across, FVector(Scale)));
+							GrassBatch.Add(FTransform(SegmentRot, Base - Across, FVector(Scale)));
+							RoadsideGrassCount += 2;
+						}
+						float NextGrassDistance = GrassDistanceToNext;
+						while (NextGrassDistance < Length) NextGrassDistance += GrassSpacing;
+						GrassDistanceToNext = NextGrassDistance - Length;
+					}
+					if (bHasBushMesh)
+					{
+						const FBoxSphereBounds Bounds = Bushes->GetStaticMesh()->GetBounds();
+						const float BushHeight = Bounds.BoxExtent.Z * 2.f;
+						const float Scale = BushHeight > 1.f
+							? FMath::Clamp(200.f / BushHeight, 0.5f, 2.5f) : 1.f;
+						const float MeshMinZ = Bounds.Origin.Z - Bounds.BoxExtent.Z;
+						const float EdgeOffset = Width * 50.f + 480.f;
+						const FVector Across(
+							-FMath::Sin(FMath::DegreesToRadians(Yaw)) * EdgeOffset,
+							FMath::Cos(FMath::DegreesToRadians(Yaw)) * EdgeOffset, 0.f);
+						for (float Distance = BushDistanceToNext;
+							Distance < Length; Distance += BushSpacing)
+						{
+							const FVector Sample = FMath::Lerp(A, B, Distance / Length);
+							const FVector Base = Sample - FVector(0.f, 0.f, MeshMinZ * Scale);
+							BushBatch.Add(FTransform(SegmentRot, Base + Across, FVector(Scale)));
+							BushBatch.Add(FTransform(SegmentRot, Base - Across, FVector(Scale)));
+							RoadsideBushCount += 2;
+						}
+						float NextBushDistance = BushDistanceToNext;
+						while (NextBushDistance < Length) NextBushDistance += BushSpacing;
+						BushDistanceToNext = NextBushDistance - Length;
 					}
 				}
 
@@ -1509,19 +1596,47 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				FVector(Width, Depth, 0.04f));
 			Parks->AddInstance(Transform);
 
+			TArray<FVector2D> ParkLocalPolygon;
+			ParkLocalPolygon.Reserve(Park.Polygon.Num());
+			for (const FHuntixGeoPoint& Point : Park.Polygon)
+			{
+				const FVector LocalPoint = HuntixGeo::ToLocal(
+					Point.Lat, Point.Lng, Lat, Lng);
+				ParkLocalPolygon.Add(FVector2D(LocalPoint.X, LocalPoint.Y));
+			}
+
 			if (Grass && Grass->GetStaticMesh())
 			{
-				const float StepM = FMath::Clamp(FMath::Max(Width, Depth) * 0.25f, 2.f, 12.f);
-				for (float Ox = -0.35f; Ox <= 0.36f; Ox += 0.35f)
+				const float StepM = FMath::Clamp(
+					FMath::Max(Width, Depth) * 0.25f, 2.f, 12.f);
+				const FBoxSphereBounds Bounds = Grass->GetStaticMesh()->GetBounds();
+				const float MeshHeight = Bounds.BoxExtent.Z * 2.f;
+				const float Scale = MeshHeight > 1.f
+					? FMath::Clamp(65.f / MeshHeight, 0.5f, 1.5f) : 1.f;
+				const float MeshMinZ = Bounds.Origin.Z - Bounds.BoxExtent.Z;
+				for (float Oy = -Depth * 0.5f + StepM * 0.5f;
+					Oy < Depth * 0.5f; Oy += StepM)
 				{
-					for (float Oy = -0.35f; Oy <= 0.36f; Oy += 0.35f)
+					for (float Ox = -Width * 0.5f + StepM * 0.5f;
+						Ox < Width * 0.5f; Ox += StepM)
 					{
-						const float Jitter = FMath::Sin((Ox + Oy + 2.f) * 37.f) * StepM * 0.15f;
-						const FVector LocalPos(Ox * Width * 100.f + Jitter,
-							Oy * Depth * 100.f - Jitter, 8.f);
-						Grass->AddInstance(FTransform(FRotator::ZeroRotator,
-							ToLocal(Lat, Lng, GroundZ) + LocalPos,
-							FVector(1.f)));
+						const float Jitter = FMath::Sin((Ox + Oy + 2.f) * 3.7f)
+							* StepM * 0.15f;
+						const FVector2D Candidate(Ox + Jitter, Oy - Jitter);
+						if (!PointInPolygon(Candidate, ParkLocalPolygon)) continue;
+
+						double SampleLat = Lat;
+						double SampleLng = Lng;
+						HuntixGeo::ToGeo(FVector(Candidate.X, Candidate.Y, 0.f),
+							Lat, Lng, SampleLat, SampleLng);
+						const float SampleGroundZ = ElevationAt(SampleLat, SampleLng) * 100.f;
+						const float Yaw = FMath::Fmod(
+							FMath::Abs(Ox * 17.f + Oy * 31.f), 360.f);
+						Grass->AddInstance(FTransform(FRotator(0.f, Yaw, 0.f),
+							ToLocal(SampleLat, SampleLng,
+								SampleGroundZ - MeshMinZ * Scale),
+							FVector(Scale)));
+						++ParkGrassCount;
 					}
 				}
 			}
@@ -1535,10 +1650,17 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				{
 					const float Ox = (P & 1) ? 0.38f : -0.38f;
 					const float Oy = (P & 2) ? 0.38f : -0.38f;
+					const FVector2D Candidate(Ox * Width, Oy * Depth);
+					if (!PointInPolygon(Candidate, ParkLocalPolygon)) continue;
+					double SampleLat = Lat;
+					double SampleLng = Lng;
+					HuntixGeo::ToGeo(FVector(Candidate.X, Candidate.Y, 0.f),
+						Lat, Lng, SampleLat, SampleLng);
+					const float SampleGroundZ = ElevationAt(SampleLat, SampleLng) * 100.f;
 					Bushes->AddInstance(FTransform(FRotator::ZeroRotator,
-						ToLocal(Lat, Lng, GroundZ - MinZ * Scale) +
-							FVector(Ox * Width * 100.f, Oy * Depth * 100.f, 0.f),
+						ToLocal(SampleLat, SampleLng, SampleGroundZ - MinZ * Scale),
 						FVector(Scale)));
+					++ParkBushCount;
 				}
 			}
 			++ParkCount;
@@ -1595,11 +1717,14 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	if (Bushes && BushBatch.Num() > 0) PendingRoadBatches.Add({Bushes, MoveTemp(BushBatch)});
 	if (Grass && GrassBatch.Num() > 0) PendingRoadBatches.Add({Grass, MoveTemp(GrassBatch)});
 	bRoadBuildInProgress = PendingRoadBatches.Num() > PendingRoadBatchIndex;
-	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Strade] queued: road=%d sidewalk=%d lines=%d new=%d totalPending=%d batches=%d scartatiCorti=%d fuoriAnello=%d mesh=%s prepMs=%.1f progressive=%d"),
+	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Strade] queued: road=%d sidewalk=%d lines=%d new=%d totalPending=%d batches=%d vegetationRoad=(grass:%d bush:%d) meshReady=(grass:%d bush:%d) scartatiCorti=%d fuoriAnello=%d mesh=%s prepMs=%.1f progressive=%d"),
 		Roads ? Roads->GetInstanceCount() : 0,
 		Sidewalks ? Sidewalks->GetInstanceCount() : 0,
 		RoadLines ? RoadLines->GetInstanceCount() : 0,
-		NewTotal, RoadBuildTotalInstances, PendingRoadBatches.Num(), RoadTooShort, RoadPointsOutsideRing,
+		NewTotal, RoadBuildTotalInstances, PendingRoadBatches.Num(),
+		RoadsideGrassCount, RoadsideBushCount,
+		bHasGrassMesh ? 1 : 0, bHasBushMesh ? 1 : 0,
+		RoadTooShort, RoadPointsOutsideRing,
 		(Roads && Roads->GetStaticMesh()) ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
 		(FPlatformTime::Seconds() - PrepStart) * 1000.0,
 		bRoadBuildInProgress ? 1 : 0));
@@ -1617,10 +1742,11 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		RoadSegments, BuildingCount, RoofCount, ParkCount, TreeCount,
 		TerrainSectionCount, LandmarkBuildingsSkipped, StarterBuildingsSkipped);
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[WorldBuilder] %s radius=%d center=(%d,%d) roads=%d bld=%d parks=%d trees=%d terrainSections=%d geos=%d landmarkSkipped=%d houseSkipped=%d"),
+		TEXT("[WorldBuilder] %s radius=%d center=(%d,%d) roads=%d bld=%d parks=%d parkVeg=(grass:%d bush:%d) trees=%d terrainSections=%d geos=%d landmarkSkipped=%d houseSkipped=%d"),
 		bWasBuilt ? TEXT("aggiornato") : TEXT("costruito"),
 		BuildRadiusChunks, CenterI, CenterJ,
-		RoadSegments, BuildingCount, ParkCount, TreeCount, TerrainSectionCount,
+		RoadSegments, BuildingCount, ParkCount, ParkGrassCount, ParkBushCount,
+		TreeCount, TerrainSectionCount,
 		Tiles->GetLoadedGeos().Num(), LandmarkBuildingsSkipped,
 		StarterBuildingsSkipped));
 

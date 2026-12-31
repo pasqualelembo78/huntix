@@ -450,6 +450,7 @@ private:
 	float MoveDiagCooldown = 2.f;
 	float MoveTraceCooldown = 0.f;
 	bool bPrevGrounded = false;
+	float AirborneElapsed = 0.f;
 	FString PrevFloorHit;
 	FVector LastTracePos = FVector::ZeroVector;
 	FVector LastTraceVel = FVector::ZeroVector;

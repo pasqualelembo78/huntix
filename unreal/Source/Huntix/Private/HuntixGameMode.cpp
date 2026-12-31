@@ -240,7 +240,9 @@ void AHuntixGameMode::SetupSceneLighting()
 		{
 			Comp->SetMobility(EComponentMobility::Movable);
 			// LDR mobile senza auto-esposizione: oltre ~4 il terreno satura.
-			Comp->SetIntensity(4.5f);
+			// Mobile: una luce troppo intensa brucia albedo e fa sembrare muri,
+			// strade e tetti come superfici piatte. Mantiene contrasto leggibile.
+			Comp->SetIntensity(3.2f);
 			Comp->SetLightColor(FLinearColor(1.0f, 0.96f, 0.88f));
 			Comp->bAtmosphereSunLight = false;
 			Comp->SetCastShadows(true);
@@ -275,10 +277,10 @@ void AHuntixGameMode::SetupSceneLighting()
 		AExponentialHeightFog* Fog = *It;
 		if (UExponentialHeightFogComponent* FogComponent = Fog ? Fog->GetComponent() : nullptr)
 		{
-			FogComponent->SetFogDensity(0.0008f);
+			FogComponent->SetFogDensity(0.00035f);
 			FogComponent->SetFogHeightFalloff(0.20f);
-			FogComponent->SetStartDistance(3000.f);
-			FogComponent->SetFogInscatteringColor(FLinearColor(0.58f, 0.72f, 0.92f));
+			FogComponent->SetStartDistance(4500.f);
+			FogComponent->SetFogInscatteringColor(FLinearColor(0.48f, 0.64f, 0.82f));
 			FogComponent->MarkRenderStateDirty();
 		}
 	}
@@ -291,10 +293,10 @@ void AHuntixGameMode::SetupSceneLighting()
 		{
 			if (UExponentialHeightFogComponent* FogComponent = Fog->GetComponent())
 			{
-				FogComponent->SetFogDensity(0.0008f);
+				FogComponent->SetFogDensity(0.00035f);
 				FogComponent->SetFogHeightFalloff(0.20f);
-				FogComponent->SetStartDistance(3000.f);
-				FogComponent->SetFogInscatteringColor(FLinearColor(0.58f, 0.72f, 0.92f));
+				FogComponent->SetStartDistance(4500.f);
+				FogComponent->SetFogInscatteringColor(FLinearColor(0.48f, 0.64f, 0.82f));
 				FogComponent->MarkRenderStateDirty();
 			}
 		}

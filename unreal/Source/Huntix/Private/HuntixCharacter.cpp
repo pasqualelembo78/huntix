@@ -791,6 +791,7 @@ void AHuntixCharacter::Jump()
 	// Salto manuale: MOVE_Flying non usa la fisica di salto del Character.
 	bGrounded = false;
 	bPrevGrounded = false;
+	AirborneElapsed = 0.f;
 	VerticalVelocity = Move->JumpZVelocity > 0.f ? Move->JumpZVelocity : 460.f;
 	Move->Velocity.Z = VerticalVelocity;
 	const FVector P = GetActorLocation();
@@ -1019,6 +1020,57 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		PrevFloorHit = FloorHit;
 	}
 	if (bGrounded) { bPrevGrounded = true; }
+
+	// WATCHDOG IN ARIA
+	// CMC in MOVE_Flying + movimento Z manuale possono talvolta restare in
+	// aria se un collider cambia stato o un hit fisico viene perso. Limita il
+	// recupero a uno stato realmente bloccato: non interferisce con salti
+	// e cadute normali e preferisce sempre un pavimento strutturale rilevato.
+	if (!bGrounded)
+	{
+		AirborneElapsed = FMath::Max(0.f, AirborneElapsed + DeltaSeconds);
+		if (AirborneElapsed >= 6.f)
+		{
+			float RecoverFloorZ = 0.f;
+			FString RecoverHit;
+			const bool bRecoverPhysical = TracePhysicalFloor(
+				Loc, HalfHeight, 260.f, RecoverFloorZ, &RecoverHit);
+			float RecoverCenterZ = 0.f;
+			FString RecoverReason;
+			if (bRecoverPhysical)
+			{
+				RecoverCenterZ = RecoverFloorZ + HalfHeight + GroundClearance;
+				RecoverReason = TEXT("physical-floor");
+			}
+			else if (bHasGround)
+			{
+				RecoverCenterZ = static_cast<float>(GroundZ) + HalfHeight + GroundClearance;
+				RecoverReason = TEXT("dem");
+			}
+
+			if (!RecoverReason.IsEmpty())
+			{
+				FHuntixAndroidBridge::Diag(FString::Printf(
+					TEXT("[Ground] RECOVERY watchdog airborne=%.2fs before=(%.0f,%.0f,%.0f) afterZ=%.0f floorZ=%.0f reason=%s hit=%s"),
+					AirborneElapsed, Loc.X, Loc.Y, Loc.Z, RecoverCenterZ,
+					RecoverFloorZ, *RecoverReason,
+					bRecoverPhysical ? *RecoverHit : TEXT("none")));
+				Loc.Z = RecoverCenterZ;
+				SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+				VerticalVelocity = 0.f;
+				Move->Velocity = FVector::ZeroVector;
+				bGrounded = true;
+				bPrevGrounded = true;
+				AirborneElapsed = 0.f;
+				GroundLogCooldown = 5.f;
+				return;
+			}
+		}
+	}
+	else
+	{
+		AirborneElapsed = 0.f;
+	}
 
 	// Gradini e lievi dislivelli: aggancio. Oltre la soglia il pawn si stacca
 	// (caduta reale) invece di essere teletrasportato di piano.
@@ -1383,6 +1435,32 @@ bool AHuntixCharacter::TryStartTraversal(float DeltaSeconds)
 	if (Dir.IsNearlyZero()) Dir = GetActorForwardVector().GetSafeNormal2D();
 	const FVector Right = FVector::CrossProduct(FVector::UpVector, Dir).GetSafeNormal2D();
 	FCollisionQueryParams Params(FName(TEXT("HuntixTraversal")), false, this);
+
+	// Il traversal automatico non deve mai attivarsi dentro un edificio:
+	// puo' confondere soffitti/solai con ostacoli calpestabili e teletrasportare
+	// il pawn attraverso o sopra la struttura. Bloccalo a partire dal primo
+	// soffitto della villa; esterno resta disponibile il normale salto/vault.
+	const FVector CeilingStart = Loc + FVector(0.f, 0.f, 30.f);
+	const FVector CeilingEnd = CeilingStart + FVector(0.f, 0.f, 280.f);
+	FHitResult CeilingHit;
+	if (World->LineTraceSingleByChannel(CeilingHit, CeilingStart, CeilingEnd,
+		ECC_WorldStatic, Params))
+	{
+		const bool bInsideStarterHouse =
+			Cast<AHuntixStarterHouse>(CeilingHit.GetActor()) != nullptr
+			|| (CeilingHit.GetComponent() != nullptr
+				&& CeilingHit.GetComponent()->GetName().Contains(TEXT("Slab")))
+			|| (CeilingHit.GetComponent() != nullptr
+				&& CeilingHit.GetComponent()->GetName().Contains(TEXT("Floor")));
+		if (bInsideStarterHouse)
+		{
+			FHuntixAndroidBridge::Diag(FString::Printf(
+				TEXT("[Traversal] blocked indoor ceilingZ=%.0f locZ=%.0f hit=%s"),
+				CeilingHit.ImpactPoint.Z, Loc.Z,
+				CeilingHit.GetComponent() ? *CeilingHit.GetComponent()->GetName() : TEXT("none")));
+			return false;
+		}
+	}
 
 	bool bWallAhead = false;
 	for (float ZOff : { 20.f, 55.f, 95.f })
