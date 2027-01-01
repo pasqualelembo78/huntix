@@ -620,6 +620,61 @@ start_huntix_backend() {
 }
 start_huntix_backend
 
+# ── Rigenerazione materiali Unreal (condizionale, automatica) ─────
+# Rigenera M_Huntix* solo quando lo script materiale o i suoi dati sorgente
+# sono piu' recenti degli asset, oppure M_HuntixTerrain manca. Non usa prompt.
+# Il commandlet gira come utente 'unreal' e i percorsi vengono resa scrivibili
+# prima dell'esecuzione, inclusa la creazione iniziale della directory.
+ensure_unreal_materials() {
+    local SCRIPT_MAT="$UNREAL_DIR/Tools/make_huntix_materials.py"
+    local MAT_DIR="$UNREAL_DIR/Content/Huntix/Materials"
+    local TERRAINS="$MAT_DIR/M_HuntixTerrain.uasset"
+
+    if [ "$MODE" != "full" ] && [ "$MODE" != "cook" ]; then
+        return 0
+    fi
+
+    [ -f "$SCRIPT_MAT" ] || return 0
+
+    local NEED=0
+    if [ ! -f "$TERRAINS" ]; then
+        NEED=1
+    elif find "$UNREAL_DIR/Tools" "$UNREAL_DIR/Content/DowntownKit/Textures" -maxdepth 3 \
+            -type f -newer "$TERRAINS" 2>/dev/null | grep -q .; then
+        NEED=1
+    fi
+
+    if [ "$NEED" -ne 1 ]; then
+        echo ">> Materiali Unreal: nessuna rigenerazione necessaria."
+        return 0
+    fi
+
+    echo ">> Materiali Unreal: rigenerazione condizionale richiesta..."
+
+    if [ "$(id -u)" -eq 0 ] && id unreal >/dev/null 2>&1; then
+        mkdir -p "$MAT_DIR" "$UNREAL_DIR/Saved"
+        chown -R unreal:unreal "$MAT_DIR" "$UNREAL_DIR/Saved" 2>/dev/null || true
+        find "$MAT_DIR" -type d -exec chmod u+rwx,g+rwx,o+rx {} + 2>/dev/null || true
+        find "$MAT_DIR" -type f -exec chmod u+rw,g+rw,o+r {} + 2>/dev/null || true
+
+        local EDITOR_CMD="$UE_ENGINE_DIR/Engine/Binaries/Linux/UnrealEditor-Cmd"
+        if [ -x "$EDITOR_CMD" ]; then
+            echo "   - eseguo il rigeneratore come utente unreal"
+            runuser -u unreal --preserve-environment -- env \
+                HOME=/home/unreal "$EDITOR_CMD" "$PROJECT_FILE" \
+                -run=pythonscript -script="$SCRIPT_MAT" -nullrhi || {
+                echo "!! Rigenerazione materiali Unreal fallita; la build procede senza ricreare gli asset." >&2
+                return 0
+            }
+        else
+            echo "!! UnrealEditor-Cmd non trovato; salto la rigenerazione materiali." >&2
+        fi
+    else
+        echo "!! Esecuzione non-root o utente unreal assente; rigenerazione materiali saltata." >&2
+    fi
+}
+ensure_unreal_materials
+
 # ── Build / cook / package con UAT ──────────────────────────────
 ARCHIVE_DIR="${HUNTIX_ARCHIVE_DIR:-/root/huntix-builds/android-dev}"
 mkdir -p "$ARCHIVE_DIR"

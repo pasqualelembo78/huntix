@@ -188,6 +188,9 @@ def _inject_dem(key: str, doc: dict) -> bool:
         dem = importlib.import_module("dem")
         grid = dem.elevation_grid(key, bbox)
         nrow, ncol = dem.grid_shape(bbox)
+        if not grid or not dem.valid_elevation_grid(grid, nrow * ncol):
+            logger.warning("[TileServer] DEM valido non disponibile per la tile %s", key)
+            return False
         doc["ele_nrow"] = nrow
         doc["ele_ncol"] = ncol
         doc["ele"] = [round(v, 1) for v in grid]

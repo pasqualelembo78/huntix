@@ -1,0 +1,92 @@
+--- a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
++++ b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+@@ -973,6 +973,44 @@
+ 	Normals.SetNumUninitialized(VertexCount);
+ 	UVs.SetNumUninitialized(VertexCount);
+ 
++	// Il DEM rappresenta terreno naturale, non il volume interno della villa:
++	// senza una cutout, la mesh puo' restare sopra slab e gradini e diventare
++	// il pavimento restituito dai ground trace. Abbassiamo il terreno sotto
++	// l'impronta e lo raccordiamo ai bordi per evitare una parete verticale.
++	double HouseLat = 0.0;
++	double HouseLng = 0.0;
++	double CutoutElevationMeters = TNumericLimits<double>::Lowest();
++	bool bHasHouseCutout = false;
++	if (UGameInstance* GameInstance = GetWorld() != nullptr
++			? GetWorld()->GetGameInstance() : nullptr)
++	{
++		if (UHuntixTileSubsystem* Tiles =
++			GameInstance->GetSubsystem<UHuntixTileSubsystem>())
++		{
++			HouseLat = Tiles->GetRefLat() + 0.00018;
++			HouseLng = Tiles->GetRefLng() + 0.00018;
++			double MaxHouseDem = TNumericLimits<double>::Lowest();
++			for (double X = -15.5; X <= 15.5 + 0.01; X += 1.0)
++			{
++				for (double Y = -10.5; Y <= 10.5 + 0.01; Y += 1.0)
++				{
++					double Lat = HouseLat;
++					double Lng = HouseLng;
++					HuntixGeo::ToGeo(FVector(X, Y, 0.f),
++						HouseLat, HouseLng, Lat, Lng);
++					MaxHouseDem = FMath::Max(MaxHouseDem, ElevationAt(Lat, Lng));
++				}
++			}
++			if (MaxHouseDem > TNumericLimits<double>::Lowest())
++			{
++				CutoutElevationMeters = MaxHouseDem - 1.0;
++				bHasHouseCutout = true;
++			}
++		}
++	}
++	const FVector HouseLocal = bHasHouseCutout
++		? ToLocal(HouseLat, HouseLng, 0.f) : FVector::ZeroVector;
++
+ 	for (int32 Row = 0; Row < Rows; ++Row)
+ 	{
+ 		const double Alpha = Rows > 1
+@@ -985,9 +1023,26 @@
+ 			const double Lng = FMath::Lerp(Geo.LngMin, Geo.LngMax, Beta);
+ 			const double Elevation = bHasGrid
+ 				? Geo.ElevationAt(Lat, Lng) : 0.0;
++			double FinalElevation = Elevation;
++			if (bHasHouseCutout)
++			{
++				const FVector VertexLocal = ToLocal(Lat, Lng, 0.f);
++				const float DX = FMath::Abs(VertexLocal.X - HouseLocal.X) / 100.f;
++				const float DY = FMath::Abs(VertexLocal.Y - HouseLocal.Y) / 100.f;
++				if (DX <= 15.5f && DY <= 10.5f)
++				{
++					const float PadDistance = FMath::Max(
++						FMath::Max(DX - 13.0f, 0.f) / 2.5f,
++						FMath::Max(DY - 8.0f, 0.f) / 2.5f);
++					const float Blend0 = FMath::Clamp(PadDistance, 0.f, 1.f);
++					const float Blend = Blend0 * Blend0 * (3.f - 2.f * Blend0);
++					FinalElevation = FMath::Lerp(
++						CutoutElevationMeters, Elevation, Blend);
++				}
++			}
+ 			const int32 Index = Row * Cols + Col;
+ 			Vertices[Index] = ToLocal(Lat, Lng,
+-				static_cast<float>(Elevation * 100.0));
++				static_cast<float>(FinalElevation * 100.0));
+ 			UVs[Index] = FVector2D(Beta, Alpha);
+ 		}
+ 	}
+--- a/backend/test_unreal_world_builder_regressions.py
++++ b/backend/test_unreal_world_builder_regressions.py
+@@ -14,6 +14,14 @@
+ 
+ 
+ class TestUnrealWorldBuilderAssets(unittest.TestCase):
++    def test_dem_house_footprint_is_cut_out_and_blended(self):
++        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
++        self.assertIn("CutoutElevationMeters = MaxHouseDem - 1.0", source)
++        self.assertIn("DX <= 15.5f && DY <= 10.5f", source)
++        self.assertIn("FMath::Max(DX - 13.0f, 0.f) / 2.5f", source)
++        self.assertIn("FMath::Lerp(\n\t\t\t\t\t\tCutoutElevationMeters, Elevation, Blend)", source)
++        self.assertIn("Terrain->CreateMeshSection_LinearColor", source)
++
+     def test_dem_collision_cooks_async_with_character_dem_fallback(self):
+         builder = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+         character = read("unreal/Source/Huntix/Private/HuntixCharacter.cpp")

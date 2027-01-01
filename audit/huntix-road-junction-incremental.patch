@@ -1,0 +1,87 @@
+--- a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
++++ b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+@@ -1376,6 +1376,11 @@
+ 			{
+ 				FVector Pos = FVector::ZeroVector;
+ 				FVector Dir = FVector::ZeroVector;
++				float SlopeXX = 0.f;
++				float SlopeXY = 0.f;
++				float SlopeYY = 0.f;
++				float SlopeXZ = 0.f;
++				float SlopeYZ = 0.f;
+ 				FIntPoint Chunk = FIntPoint(0, 0);
+ 				int32 Degree = 0;
+ 				float Width = 6.f;
+@@ -1388,7 +1393,37 @@
+ 				N.Degree++; N.Width = FMath::Max(N.Width, WidthM);
+ 				HuntixGeo::ChunkIndex(P.Lat, P.Lng, N.Chunk.X, N.Chunk.Y);
+ 				N.Pos = ToLocal(P.Lat,P.Lng, ElevationAt(P.Lat,P.Lng)*100.f + RoadZ);
+-				FVector D = ToLocal(Other.Lat,Other.Lng, ElevationAt(Other.Lat,Other.Lng)*100.f + RoadZ) - N.Pos; D.Z=0; if (!D.IsNearlyZero()) N.Dir += D.GetSafeNormal();
++				const FVector D = ToLocal(Other.Lat,Other.Lng,
++					ElevationAt(Other.Lat,Other.Lng)*100.f + RoadZ) - N.Pos;
++				if (!D.IsNearlyZero2D())
++				{
++					N.Dir += D.GetSafeNormal2D();
++					N.SlopeXX += D.X * D.X;
++					N.SlopeXY += D.X * D.Y;
++					N.SlopeYY += D.Y * D.Y;
++					N.SlopeXZ += D.X * D.Z;
++					N.SlopeYZ += D.Y * D.Z;
++				}
++			};
++			auto NodeRotation = [](const FNodeInfo& N, bool bReverse)
++			{
++				const float Regularization = FMath::Max(1.f,
++					(N.SlopeXX + N.SlopeYY) * 1.e-4f);
++				const float XX = N.SlopeXX + Regularization;
++				const float YY = N.SlopeYY + Regularization;
++				const float Det = XX * YY - N.SlopeXY * N.SlopeXY;
++				float GradeX = 0.f;
++				float GradeY = 0.f;
++				if (Det > KINDA_SMALL_NUMBER)
++				{
++					GradeX = (N.SlopeXZ * YY - N.SlopeYZ * N.SlopeXY) / Det;
++					GradeY = (N.SlopeYZ * XX - N.SlopeXZ * N.SlopeXY) / Det;
++				}
++				const FVector Normal = FVector(-GradeX, -GradeY, 1.f).GetSafeNormal();
++				FVector Forward = N.Dir.IsNearlyZero()
++					? FVector::ForwardVector : N.Dir.GetSafeNormal2D();
++				if (bReverse) Forward *= -1.f;
++				return FRotationMatrix::MakeFromXZ(Forward, Normal).Rotator();
+ 			};
+ 			for (const FHuntixTileGeo& JunctionGeo : Tiles->GetLoadedGeos())
+ 			{
+@@ -1409,8 +1444,8 @@
+ 				const FVector Ext = M->GetBounds().BoxExtent * 2.f;
+ 				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
+ 				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
+-				const float Yaw = N.Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(N.Dir.Y, N.Dir.X));
+-				(N.Degree >= 4 ? CrossBatch : InterBatch).Add(FTransform(FRotator(0.f,Yaw,0.f), N.Pos, FVector(Sxy,Sxy,Sz)));
++				(N.Degree >= 4 ? CrossBatch : InterBatch).Add(
++					FTransform(NodeRotation(N, false), N.Pos, FVector(Sxy,Sxy,Sz)));
+ 				++RoadSegments; N.bUsed=true;
+ 			}
+ 			for (auto& It : Nodes) {
+@@ -1420,8 +1455,7 @@
+ 				const FVector Ext = EndComp->GetStaticMesh()->GetBounds().BoxExtent * 2.f;
+ 				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
+ 				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
+-				const float Yaw = N.Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(N.Dir.Y, N.Dir.X));
+-				EndBatch.Add(FTransform(FRotator(0.f,Yaw+180.f,0.f), N.Pos, FVector(Sxy,Sxy,Sz)));
++				EndBatch.Add(FTransform(NodeRotation(N, true), N.Pos, FVector(Sxy,Sxy,Sz)));
+ 				++RoadSegments;
+ 			}
+ 			if (CrossComp && CrossBatch.Num() > 0) CrossComp->AddInstances(CrossBatch, false);
+--- a/backend/test_unreal_world_builder_regressions.py
++++ b/backend/test_unreal_world_builder_regressions.py
+@@ -79,6 +79,10 @@
+         self.assertIn("FTransform(RoadRot, P, FVector(ScaleX, ScaleY, ScaleZ))", source)
+         self.assertIn("SidewalkBatch.Add(FTransform(RoadRot", source)
+         self.assertIn("grade=%.1f%% pitch=%.2f", source)
++        self.assertIn("N.SlopeXZ += D.X * D.Z", source)
++        self.assertIn("FRotationMatrix::MakeFromXZ(Forward, Normal)", source)
++        self.assertIn("FTransform(NodeRotation(N, false)", source)
++        self.assertIn("FTransform(NodeRotation(N, true)", source)
+ 
+     def test_roadside_vegetation_uses_distance_sampling_and_reports_counts(self):
+         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")

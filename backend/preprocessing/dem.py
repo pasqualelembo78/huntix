@@ -80,6 +80,21 @@ HUNTIX_DEM_ALIGN_STEPS = int(os.environ.get("HUNTIX_DEM_ALIGN_STEPS", "10"))
 # griglia inventata. 0.25 = almeno un quarto dei campioni con dato reale.
 MIN_VALID_RATIO = float(os.environ.get("HUNTIX_DEM_MIN_VALID", "0.25"))
 
+
+def valid_elevation_grid(grid: List[float], npts: int) -> bool:
+    """Rifiuta griglie dummy/zero o corrotte prima che diventino DEM pubblicato."""
+    if not isinstance(grid, list) or len(grid) != npts or npts < 4:
+        return False
+    if not all(isinstance(v, (int, float)) and math.isfinite(float(v))
+               for v in grid):
+        return False
+    values = [float(v) for v in grid]
+    if any(v < -500.0 or v > 9000.0 for v in values):
+        return False
+    if max(values) - min(values) < 0.25:
+        return False
+    return True
+
 # OpenTopoData free API: max ~100 locations richiesti ma con rate limit
 # (~1 req/s). Usiamo batch piu' piccoli e backoff per evitare il 429.
 _MAX_PER_REQ = 80
@@ -455,11 +470,11 @@ def bake_offline_grid(key: str, bbox: List[float]) -> Optional[List[float]]:
     npts = nrow * ncol
 
     cached = _load_cache(key, bbox)
-    if cached is not None and len(cached) == npts:
+    if cached is not None and valid_elevation_grid(cached, npts):
         return cached
 
     local = _compute_local_grid(bbox)
-    if local is None:
+    if local is None or not valid_elevation_grid(local, npts):
         return None
     _save_cache(key, local, bbox)
     return local
@@ -480,11 +495,11 @@ def elevation_grid(key: str, bbox: List[float]) -> List[float]:
     npts = nrow * ncol
 
     cached = _load_cache(key, bbox)
-    if cached is not None and len(cached) == npts:
+    if cached is not None and valid_elevation_grid(cached, npts):
         return cached
 
     local = _compute_local_grid(bbox)
-    if local is not None:
+    if local is not None and valid_elevation_grid(local, npts):
         _save_cache(key, local, bbox)
         return local
 
@@ -507,12 +522,13 @@ def elevation_grid(key: str, bbox: List[float]) -> List[float]:
         time.sleep(0.05)
 
     if valid < MIN_VALID_RATIO * npts:
-        # copertura insufficiente: niente griglia inventata. Il tile resta
-        # senza `ele` e il client lo tratta come mondo piatto (camminabile).
-        grid = [0.0] * npts
+        # Copertura insufficiente: nessuna griglia 0.0 inventata.
+        return []
     else:
         grid = fill_voids(raw, nrow, ncol)
 
+    if not valid_elevation_grid(grid, npts):
+        return []
     _save_cache(key, grid, bbox)
     return grid
 

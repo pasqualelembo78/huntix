@@ -451,6 +451,7 @@ void AHuntixGameMode::SpawnStadiumEggs()
 
 void AHuntixGameMode::SpawnStarterHouse()
 {
+	FHuntixAndroidBridge::Diag(TEXT("[HOUSE_DEM_DIAG_V1] SpawnStarterHouse entered"));
 	FHuntixAndroidBridge::Diag(FString::Printf(
 		TEXT("[StarterHouse] SpawnStarterHouse entry bTeleportToStarterHouse=%d bStarterHouseSpawned=%d"),
 		bTeleportToStarterHouse ? 1 : 0, bStarterHouseSpawned ? 1 : 0));
@@ -482,30 +483,52 @@ void AHuntixGameMode::SpawnStarterHouse()
 
 	const double RefLat = Tiles != nullptr ? Tiles->GetRefLat() : OriginLat;
 	const double RefLng = Tiles != nullptr ? Tiles->GetRefLng() : OriginLng;
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[HOUSE_DEM_DIAG_V1] inputs tiles=%d loaded=%d geos=%d ref=(%.7f,%.7f)"),
+		Tiles != nullptr ? 1 : 0,
+		Tiles != nullptr ? Tiles->GetLoadedTileCount() : 0,
+		Tiles != nullptr ? Tiles->GetLoadedGeos().Num() : 0,
+		RefLat, RefLng));
 	// Casa sempre vicino al punto di partenza attuale (origine/ref), non hardcoded.
 	const double HouseLat = RefLat + 0.00018; // ~20m nord
 	const double HouseLng = RefLng + 0.00018; // ~15-20m est
-	// La villa e' 26 x 16 m: la quota va presa sul massimo del footprint (centro,
-	// 4 angoli e 4 punti a meta' bordo) + 20 cm, altrimenti su un pendio il
-	// terreno attraversa il piano terra.
+	// La villa e' 26 x 16 m: campiona a passi di 1 m il footprint e il portico.
+	// I 9 campioni precedenti mancavano i massimi locali del DEM interpolato,
+	// lasciando la superficie del terreno sopra pavimenti e gradini.
 	double GroundZ = Tiles != nullptr
 		? Tiles->GetElevationAt(HouseLat, HouseLng) * 100.0
 		: 0.0;
+	int32 GroundSamples = 0;
+	int32 LoadedGroundSamples = 0;
+	double MinGroundSampleZ = TNumericLimits<double>::Max();
+	double MaxGroundSampleZ = -TNumericLimits<double>::Max();
+	double MaxGroundSampleLat = HouseLat;
+	double MaxGroundSampleLng = HouseLng;
 	if (Tiles != nullptr)
 	{
 		const double HalfX = 13.0; // 26 m / 2
 		const double HalfY = 8.0;  // 16 m / 2
-		const double Off[3] = { -1.0, 0.0, 1.0 };
 		GroundZ = -1.0e9;
-		for (int32 i = 0; i < 3; ++i)
+		for (double OffsetX = -HalfX; OffsetX <= HalfX + 0.01; OffsetX += 1.0)
 		{
-			for (int32 j = 0; j < 3; ++j)
+			for (double OffsetY = -HalfY - 2.0;
+				OffsetY <= HalfY + 0.01; OffsetY += 1.0)
 			{
 				double Lat = HouseLat;
 				double Lng = HouseLng;
-				HuntixGeo::ToGeo(FVector(Off[i] * HalfX, Off[j] * HalfY, 0.0),
+				HuntixGeo::ToGeo(FVector(OffsetX, OffsetY, 0.0),
 					HouseLat, HouseLng, Lat, Lng);
-				GroundZ = FMath::Max(GroundZ, Tiles->GetElevationAt(Lat, Lng) * 100.0);
+				const double SampleZ = Tiles->GetElevationAt(Lat, Lng) * 100.0;
+				MinGroundSampleZ = FMath::Min(MinGroundSampleZ, SampleZ);
+				if (SampleZ > MaxGroundSampleZ)
+				{
+					MaxGroundSampleZ = SampleZ;
+					MaxGroundSampleLat = Lat;
+					MaxGroundSampleLng = Lng;
+				}
+				if (Tiles->IsTileLoaded(Lat, Lng)) ++LoadedGroundSamples;
+				GroundZ = FMath::Max(GroundZ, SampleZ);
+				++GroundSamples;
 			}
 		}
 		GroundZ += 20.0;
@@ -514,9 +537,16 @@ void AHuntixGameMode::SpawnStarterHouse()
 		HouseLat, HouseLng,
 		RefLat, RefLng, GroundZ);
 	FHuntixAndroidBridge::Diag(FString::Printf(
-		TEXT("[StarterHouse] calcolo ref=%.6f,%.6f casa=%.6f,%.6f groundZ=%.1f "
+		TEXT("[HOUSE_DEM_DIAG_V1] samples=%d loadedSamples=%d minZ=%.1f maxZ=%.1f "
+			"maxAt=(%.7f,%.7f) actorZ=%.1f ref=(%.7f,%.7f) house=(%.7f,%.7f) "
 			"loc=(%.0f,%.0f,%.0f)"),
-		RefLat, RefLng, HouseLat, HouseLng, GroundZ,
+		GroundSamples, LoadedGroundSamples, MinGroundSampleZ, MaxGroundSampleZ,
+		MaxGroundSampleLat, MaxGroundSampleLng, GroundZ, RefLat, RefLng,
+		HouseLat, HouseLng, Location.X, Location.Y, Location.Z));
+	FHuntixAndroidBridge::Diag(FString::Printf(
+		TEXT("[StarterHouse] calcolo ref=%.6f,%.6f casa=%.6f,%.6f groundZ=%.1f samples=%d "
+			"loc=(%.0f,%.0f,%.0f)"),
+		RefLat, RefLng, HouseLat, HouseLng, GroundZ, GroundSamples,
 		Location.X, Location.Y, Location.Z));
 
 	// Il kit va scelto PRIMA di FinishSpawning: BeginPlay (quindi Build) gira
@@ -561,6 +591,58 @@ void AHuntixGameMode::SpawnStarterHouse()
 		House->GetActorEnableCollision() ? 1 : 0,
 		BoundsOrigin.X, BoundsOrigin.Y, BoundsOrigin.Z,
 		BoundsExtent.X, BoundsExtent.Y, BoundsExtent.Z));
+
+	auto LogHouseSurface = [World, Tiles, RefLat, RefLng](
+		const TCHAR* Surface, const FVector& Point)
+	{
+		double Lat = RefLat;
+		double Lng = RefLng;
+		HuntixGeo::ToGeo(Point / 100.0, RefLat, RefLng, Lat, Lng);
+		const double DemZ = Tiles != nullptr
+			? Tiles->GetElevationAt(Lat, Lng) * 100.0 : -1.0;
+		const FVector Start(Point.X, Point.Y, Point.Z + 500.f);
+		const FVector End(Point.X, Point.Y, Point.Z - 1000.f);
+		TArray<FHitResult> Hits;
+		FCollisionQueryParams Params(FName(TEXT("HuntixHouseSurfaceDiag")), true);
+		for (int32 Index = 0; Index < 5; ++Index)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(
+				Hit, Start, End, ECC_WorldStatic, Params))
+			{
+				break;
+			}
+			Hits.Add(Hit);
+			if (AActor* HitActor = Hit.GetActor())
+			{
+				Params.AddIgnoredActor(HitActor);
+			}
+			else
+			{
+				break;
+			}
+		}
+		FString HitSummary;
+		for (int32 Index = 0; Index < FMath::Min(Hits.Num(), 5); ++Index)
+		{
+			const FHitResult& Hit = Hits[Index];
+			if (!HitSummary.IsEmpty()) HitSummary += TEXT("|");
+			HitSummary += FString::Printf(TEXT("%s/%s@%.1f"),
+				Hit.GetActor() ? *Hit.GetActor()->GetName() : TEXT("none"),
+				Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("none"),
+				Hit.ImpactPoint.Z);
+		}
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[HOUSE_DEM_DIAG_V1] surface=%s point=(%.0f,%.0f,%.0f) "
+				"demZ=%.1f hits=%d stack=%s"),
+			Surface, Point.X, Point.Y, Point.Z, DemZ, Hits.Num(),
+			HitSummary.IsEmpty() ? TEXT("none") : *HitSummary));
+	};
+	const FVector HouseOrigin = House->GetActorLocation();
+	const FVector PlayerPoint = House->GetPlayerSpawnPoint();
+	LogHouseSurface(TEXT("interior"), PlayerPoint);
+	LogHouseSurface(TEXT("slab-center"), HouseOrigin);
+	LogHouseSurface(TEXT("porch"), HouseOrigin + FVector(0.f, -950.f, 0.f));
 
 	// ── Vicinato: una casa per kit (Quaternius, Kenney, Loafbrr) ────────────
 	// A piedi dalla casa home, su lati diversi, ognuna con la propria etichetta.

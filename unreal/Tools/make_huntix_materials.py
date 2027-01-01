@@ -30,8 +30,9 @@ def load_tex(name):
 
 def ensure(name, cls, factory):
     path = MAT + "/" + name
-    if unreal.EditorAssetLibrary.does_asset_exist(path):
-        unreal.EditorAssetLibrary.delete_asset(path)
+    existing = unreal.EditorAssetLibrary.load_asset(path)
+    if existing is not None:
+        return existing
     return tools.create_asset(name, MAT, cls, factory)
 
 
@@ -104,11 +105,13 @@ def make_sky():
 # Il campionamento usa la posizione mondo, così le texture non si stirano
 # sulle strade lunghe o sui grandi poligoni del terreno.
 # ---------------------------------------------------------------------------
-def make_world_surface(name, tex_name, tint, tiling, roughness):
+def make_world_surface(name, tex_name, tint, tiling, roughness,
+                       two_sided=False):
     m = ensure(name, unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
     m.set_editor_property("shading_model",
                           unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+    m.set_editor_property("two_sided", two_sided)
 
     wp = cn(m, unreal.MaterialExpressionWorldPosition, -1400, 0)
     mask = cn(m, unreal.MaterialExpressionComponentMask, -1200, 0)
@@ -273,6 +276,8 @@ make_world_surface("M_HuntixRoad", "T_Concrete_Asphalt_BaseColor",
                    (0.52, 0.52, 0.55), 0.0030, 0.82)
 make_world_surface("M_HuntixGrass", "T_Dirt_BaseColor",
                    (0.34, 0.62, 0.26), 0.0040, 0.95)
+make_world_surface("M_HuntixTerrain", "T_Dirt_BaseColor",
+                   (0.34, 0.62, 0.26), 0.0040, 0.95, two_sided=True)
 make_world_surface("M_HuntixSidewalk", "T_Concrete_BaseColor",
                    (0.82, 0.80, 0.75), 0.0050, 0.90)
 remap_buildings()

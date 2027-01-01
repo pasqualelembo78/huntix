@@ -45,6 +45,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Huntix|Tile")
 	double GetElevationAt(double Lat, double Lng) const;
 
+	/** True solo se la coordinata cade dentro una tile con griglia DEM valida. */
+	UFUNCTION(BlueprintPure, Category = "Huntix|Tile")
+	bool HasElevationAt(double Lat, double Lng) const;
+
 	/**
 	 * Carica le tile attorno a una coordinata. RadiusTiles=1 => 3x3 tile.
 	 * Cache-first: la rete viene usata solo per i file mancanti.

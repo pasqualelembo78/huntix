@@ -1,0 +1,31 @@
+--- a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
++++ b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+@@ -1342,7 +1342,7 @@
+ 					{
+ 						const float SideOffsetM = Width * 0.5f + 1.25f;
+ 						const FVector SideAcross(0.f, SideOffsetM * 100.f, 0.f);
+-						const FVector SideShift = SegmentRot.RotateVector(SideAcross);
++						const FVector SideShift = PieceRotation.RotateVector(SideAcross);
+ 						const float SideStartExtension = PieceIndex == 0
+ 							? SidewalkStartJoinExtension : 2.f;
+ 						const float SideEndExtension = PieceIndex == PieceCount - 1
+@@ -1372,7 +1372,7 @@
+ 					{
+ 						const float LineLength = PieceLength + 2.f;
+ 						LineBatch.Add(FTransform(PieceRotation,
+-							PieceMid + FVector(0.f, 0.f, 11.5f),
++							PieceMid + PieceRotation.RotateVector(FVector(0.f, 0.f, 11.5f)),
+ 							FVector(LineLength * 0.01f, 0.18f, 0.03f)));
+ 					}
+ 
+--- a/backend/test_unreal_world_builder_regressions.py
++++ b/backend/test_unreal_world_builder_regressions.py
+@@ -88,6 +88,8 @@
+         self.assertIn("RoadBatch.Add(FTransform(PieceRotation, RoadCenter", source)
+         self.assertIn("SidewalkBatch.Add(FTransform(PieceRotation", source)
+         self.assertIn("LineBatch.Add(FTransform(PieceRotation", source)
++        self.assertIn("PieceRotation.RotateVector(SideAcross)", source)
++        self.assertIn("PieceRotation.RotateVector(FVector(0.f, 0.f, 11.5f))", source)
+         self.assertIn("grade=%.1f%% pitch=%.2f", source)
+         self.assertIn("N.SlopeXZ += D.X * D.Z", source)
+         self.assertIn("FRotationMatrix::MakeFromXZ(Forward, Normal)", source)

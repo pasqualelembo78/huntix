@@ -322,7 +322,8 @@ void AHuntixCharacter::BeginPlay()
 			{
 				const double RefLat = Tiles->GetRefLat();
 				const double RefLng = Tiles->GetRefLng();
-				const bool bTileReady = Tiles->IsTileLoaded(RefLat, RefLng);
+				const bool bTileReady = Tiles->IsTileLoaded(RefLat, RefLng)
+					&& Tiles->HasElevationAt(RefLat, RefLng);
 				const double GroundZ = Tiles->GetElevationAt(RefLat, RefLng) * 100.0;
 				FVector Loc = GetActorLocation();
 				const float HalfHeight = GetCapsuleComponent()
@@ -830,7 +831,7 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 		HuntixGeo::ToGeo(Loc / 100.0, Tiles->GetRefLat(), Tiles->GetRefLng(), Lat, Lng);
 		// Se la tile sotto il pawn non e' caricata GetElevationAt restituisce 0:
 		// non usiamola per non teletrasportare il pawn a quota zero.
-		if (Tiles->IsTileLoaded(Lat, Lng))
+		if (Tiles->IsTileLoaded(Lat, Lng) && Tiles->HasElevationAt(Lat, Lng))
 		{
 			GroundZ = Tiles->GetElevationAt(Lat, Lng) * 100.0;
 			bHasGround = true;
@@ -937,17 +938,30 @@ void AHuntixCharacter::UpdateVerticalMovement(float DeltaSeconds)
 					|| RecoverHit.Contains(TEXT("Ground"))
 					|| RecoverHit.Contains(TEXT("Foundation"))
 					|| RecoverHit.Contains(TEXT("Villa"));
-				if (bStructural)
+				// Se il trace esteso trova solo il terreno procedurale, accettalo
+				// come appoggio quando coincide col DEM: altrimenti il pawn resta
+				// sospeso sotto la mesh e non recupera mai il pavimento.
+				const bool bTerrainNearDem = RecoverHit.Contains(TEXT("/Terrain"))
+					&& FMath::Abs(RecoverZ - GroundCenterZ) <= 100.f;
+				static double LastRecoverSupportLogS = -100.0;
+				const double RecoverLogNowS = FPlatformTime::Seconds();
+				if (bStructural || bTerrainNearDem)
 				{
 					bPhysicalFloor = true;
 					FloorZ = RecoverZ;
 					FloorHit = RecoverHit + TEXT("(recover)");
-					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Floor] RECOVER-UP phys struct hit=%s floorZ=%.0f feetZ=%.0f delta=%.0f"),
-						*FloorHit, FloorZ, FeetZ, FloorZ - FeetZ));
+					if (RecoverLogNowS - LastRecoverSupportLogS > 2.0)
+					{
+						LastRecoverSupportLogS = RecoverLogNowS;
+						FHuntixAndroidBridge::Diag(FString::Printf(
+							TEXT("[Floor] RECOVER-UP phys support kind=%s hit=%s floorZ=%.0f feetZ=%.0f delta=%.0f demCenterZ=%.0f"),
+							bStructural ? TEXT("struct") : TEXT("terrain"),
+							*FloorHit, FloorZ, FeetZ, FloorZ - FeetZ, GroundCenterZ));
+					}
 				}
-				else
+				else if (RecoverLogNowS - LastRecoverSupportLogS > 2.0)
 				{
+					LastRecoverSupportLogS = RecoverLogNowS;
 					FHuntixAndroidBridge::Diag(FString::Printf(
 						TEXT("[Floor] RECOVER-UP ignored non-struct hit=%s floorZ=%.0f feetZ=%.0f"),
 						*RecoverHit, RecoverZ, FeetZ));

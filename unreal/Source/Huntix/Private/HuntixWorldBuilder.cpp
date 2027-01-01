@@ -30,7 +30,7 @@
 
 namespace
 {
-	constexpr float RoadZ = 5.f;
+	constexpr float RoadZ = 10.f;
 	constexpr float RoadThickness = 0.2f;
 
 	/**
@@ -106,20 +106,31 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Terrain->SetCollisionObjectType(ECC_WorldStatic);
 	Terrain->SetCollisionResponseToAllChannels(ECR_Block);
 	Terrain->bUseComplexAsSimpleCollision = true;
-	// Collisione sincrona: con async il pawn puo' cadere nel vuoto prima che il cook finisca.
-	Terrain->bUseAsyncCooking = false;
+	// La mesh DEM e' grande: cuocere la collisione sincronicamente blocca il
+	// Game Thread durante caricamento e streaming. Il character mantiene l'appoggio
+	// dal DEM finche' la collisione asincrona non e' pronta.
+	Terrain->bUseAsyncCooking = true;
 	Terrain->SetCastShadow(false);
 
 	Roads = MakeISM(TEXT("Roads"));
-	Roads->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	Roads->SetCollisionResponseToAllChannels(ECR_Block);
-	Roads->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
-	Roads->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	Sidewalks = MakeISM(TEXT("Sidewalks"));
 	RoadLines = MakeISM(TEXT("RoadLines"));
 	RoadCrossroads = MakeISM(TEXT("RoadCrossroads"));
 	RoadIntersections = MakeISM(TEXT("RoadIntersections"));
 	RoadEnds = MakeISM(TEXT("RoadEnds"));
+	// Il pawn usa MOVE_Flying con aggancio verticale custom: queste superfici
+	// devono rispondere ai ground trace, ma non bloccare il movimento laterale.
+	for (UHierarchicalInstancedStaticMeshComponent* Surface :
+		{Roads.Get(), Sidewalks.Get(), RoadCrossroads.Get(),
+			RoadIntersections.Get(), RoadEnds.Get()})
+	{
+		Surface->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Surface->SetCollisionObjectType(ECC_WorldStatic);
+		Surface->SetCollisionResponseToAllChannels(ECR_Block);
+		Surface->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		Surface->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+		Surface->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	}
 	BuildingsSmall = MakeISM(TEXT("BuildingsSmall"));
 	BuildingsMedium = MakeISM(TEXT("BuildingsMedium"));
 	BuildingsLarge = MakeISM(TEXT("BuildingsLarge"));
@@ -401,6 +412,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 	}
 	UMaterialInterface* GrassBase = LoadMat(
 		TEXT("/Game/Huntix/Materials/M_HuntixGrass.M_HuntixGrass"));
+	UMaterialInterface* TerrainBase = LoadMat(
+		TEXT("/Game/Huntix/Materials/M_HuntixTerrain.M_HuntixTerrain"));
 	UMaterialInterface* SidewalkBase = LoadMat(
 		TEXT("/Game/Huntix/Materials/M_HuntixSidewalk.M_HuntixSidewalk"));
 
@@ -414,13 +427,15 @@ void AHuntixWorldBuilder::SetupMaterials()
 	if (FlatBase == nullptr) FlatBase = UMaterial::GetDefaultMaterial(MD_Surface);
 	if (RoadBase == nullptr) RoadBase = FlatBase;
 	if (GrassBase == nullptr) GrassBase = FlatBase;
+	if (TerrainBase == nullptr) TerrainBase = GrassBase;
 	if (SidewalkBase == nullptr) SidewalkBase = FlatBase;
 
 	UE_LOG(LogHuntix, Log,
-		TEXT("[WorldBuilder] SetupMaterials flat=%s road=%s grass=%s side=%s"),
+		TEXT("[WorldBuilder] SetupMaterials flat=%s road=%s grass=%s terrain=%s side=%s"),
 		FlatBase != nullptr ? *FlatBase->GetPathName() : TEXT("NULL"),
 		RoadBase != nullptr ? *RoadBase->GetPathName() : TEXT("NULL"),
 		GrassBase != nullptr ? *GrassBase->GetPathName() : TEXT("NULL"),
+		TerrainBase != nullptr ? *TerrainBase->GetPathName() : TEXT("NULL"),
 		SidewalkBase != nullptr ? *SidewalkBase->GetPathName() : TEXT("NULL"));
 
 	auto MakeMID = [this](TObjectPtr<UMaterialInstanceDynamic>& Out,
@@ -442,7 +457,7 @@ void AHuntixWorldBuilder::SetupMaterials()
 	};
 
 	MakeColor(RoadMaterial, RoadBase, FLinearColor(0.28f, 0.29f, 0.30f));
-	MakeColor(TerrainMaterial, GrassBase, FLinearColor(0.30f, 0.42f, 0.22f));
+	MakeColor(TerrainMaterial, TerrainBase, FLinearColor(0.30f, 0.42f, 0.22f));
 	MakeColor(ParkMaterial, GrassBase, FLinearColor(0.25f, 0.48f, 0.18f));
 	MakeColor(SidewalkMaterial, SidewalkBase, FLinearColor(0.68f, 0.67f, 0.62f));
 	FHuntixAndroidBridge::Diag(FString::Printf(
@@ -559,6 +574,7 @@ void AHuntixWorldBuilder::ClearInstances()
 	RoadBuildAddedInstances = 0;
 	RoadBuildTotalInstances = 0;
 	bRoadBuildInProgress = false;
+	++RoadBuildGeneration;
 	ElevationCache.Reset();
 
 	for (TObjectPtr<UTextRenderComponent>& Label : StreetLabels)
@@ -817,12 +833,23 @@ void AHuntixWorldBuilder::UpdateTraffic(float DeltaSeconds)
 void AHuntixWorldBuilder::TickIncrementalRoadBuild(double BudgetSeconds)
 {
 	if (!bRoadBuildInProgress) return;
+	const uint32 GenerationAtStart = RoadBuildGeneration;
 	const double Start = FPlatformTime::Seconds();
 	const int32 BudgetInstancesPerTick = 3000;
 	int32 AddedThisTick = 0;
 	while (PendingRoadBatchIndex < PendingRoadBatches.Num())
 	{
 		FPendingRoadBatch& B = PendingRoadBatches[PendingRoadBatchIndex];
+		if (B.Generation != GenerationAtStart ||
+			B.Generation != RoadBuildGeneration)
+		{
+			PendingRoadBatches.Empty();
+			PendingRoadBatchIndex = 0;
+			PendingRoadInnerIndex = 0;
+			RoadBuildAddedInstances = 0;
+			bRoadBuildInProgress = false;
+			return;
+		}
 		UHierarchicalInstancedStaticMeshComponent* Comp = B.Comp.Get();
 		if (Comp == nullptr)
 		{
@@ -921,7 +948,7 @@ float AHuntixWorldBuilder::ElevationAt(double Lat, double Lng) const
 		? GetWorld()->GetGameInstance() : nullptr;
 	const UHuntixTileSubsystem* Tiles = GameInstance != nullptr
 		? GameInstance->GetSubsystem<UHuntixTileSubsystem>() : nullptr;
-	const float Z = Tiles != nullptr
+	const float Z = Tiles != nullptr && Tiles->HasElevationAt(Lat, Lng)
 		? static_cast<float>(Tiles->GetElevationAt(Lat, Lng)) : 0.f;
 	ElevationCache.Add(Key, Z);
 	return Z;
@@ -946,8 +973,11 @@ bool AHuntixWorldBuilder::BuildTerrainSection(const FHuntixTileGeo& Geo,
 		Geo.Elevation.Num() == Rows * Cols;
 	if (!bHasGrid)
 	{
-		Rows = 2;
-		Cols = 2;
+		FHuntixAndroidBridge::Diag(FString::Printf(
+			TEXT("[WorldBuilder] terreno SKIP key=%s ele=%d rows=%d cols=%d values=%d"),
+			*Geo.Key, Geo.bHasElevation ? 1 : 0,
+			Geo.EleRows, Geo.EleCols, Geo.Elevation.Num()));
+		return false;
 	}
 
 	const int32 VertexCount = Rows * Cols;
@@ -957,6 +987,44 @@ bool AHuntixWorldBuilder::BuildTerrainSection(const FHuntixTileGeo& Geo,
 	Vertices.SetNumUninitialized(VertexCount);
 	Normals.SetNumUninitialized(VertexCount);
 	UVs.SetNumUninitialized(VertexCount);
+
+	// Il DEM rappresenta terreno naturale, non il volume interno della villa:
+	// senza una cutout, la mesh puo' restare sopra slab e gradini e diventare
+	// il pavimento restituito dai ground trace. Abbassiamo il terreno sotto
+	// l'impronta e lo raccordiamo ai bordi per evitare una parete verticale.
+	double HouseLat = 0.0;
+	double HouseLng = 0.0;
+	double CutoutElevationMeters = TNumericLimits<double>::Lowest();
+	bool bHasHouseCutout = false;
+	if (UGameInstance* GameInstance = GetWorld() != nullptr
+			? GetWorld()->GetGameInstance() : nullptr)
+	{
+		if (UHuntixTileSubsystem* Tiles =
+			GameInstance->GetSubsystem<UHuntixTileSubsystem>())
+		{
+			HouseLat = Tiles->GetRefLat() + 0.00018;
+			HouseLng = Tiles->GetRefLng() + 0.00018;
+			double MaxHouseDem = TNumericLimits<double>::Lowest();
+			for (double X = -15.5; X <= 15.5 + 0.01; X += 1.0)
+			{
+				for (double Y = -10.5; Y <= 10.5 + 0.01; Y += 1.0)
+				{
+					double Lat = HouseLat;
+					double Lng = HouseLng;
+					HuntixGeo::ToGeo(FVector(X, Y, 0.f),
+						HouseLat, HouseLng, Lat, Lng);
+					MaxHouseDem = FMath::Max(MaxHouseDem, ElevationAt(Lat, Lng));
+				}
+			}
+			if (MaxHouseDem > TNumericLimits<double>::Lowest())
+			{
+				CutoutElevationMeters = MaxHouseDem - 1.0;
+				bHasHouseCutout = true;
+			}
+		}
+	}
+	const FVector HouseLocal = bHasHouseCutout
+		? ToLocal(HouseLat, HouseLng, 0.f) : FVector::ZeroVector;
 
 	for (int32 Row = 0; Row < Rows; ++Row)
 	{
@@ -970,9 +1038,26 @@ bool AHuntixWorldBuilder::BuildTerrainSection(const FHuntixTileGeo& Geo,
 			const double Lng = FMath::Lerp(Geo.LngMin, Geo.LngMax, Beta);
 			const double Elevation = bHasGrid
 				? Geo.ElevationAt(Lat, Lng) : 0.0;
+			double FinalElevation = Elevation;
+			if (bHasHouseCutout)
+			{
+				const FVector VertexLocal = ToLocal(Lat, Lng, 0.f);
+				const float DX = FMath::Abs(VertexLocal.X - HouseLocal.X) / 100.f;
+				const float DY = FMath::Abs(VertexLocal.Y - HouseLocal.Y) / 100.f;
+				if (DX <= 15.5f && DY <= 10.5f)
+				{
+					const float PadDistance = FMath::Max(
+						FMath::Max(DX - 13.0f, 0.f) / 2.5f,
+						FMath::Max(DY - 8.0f, 0.f) / 2.5f);
+					const float Blend0 = FMath::Clamp(PadDistance, 0.f, 1.f);
+					const float Blend = Blend0 * Blend0 * (3.f - 2.f * Blend0);
+					FinalElevation = FMath::Lerp(
+						CutoutElevationMeters, Elevation, Blend);
+				}
+			}
 			const int32 Index = Row * Cols + Col;
 			Vertices[Index] = ToLocal(Lat, Lng,
-				static_cast<float>(Elevation * 100.0));
+				static_cast<float>(FinalElevation * 100.0));
 			UVs[Index] = FVector2D(Beta, Alpha);
 		}
 	}
@@ -1099,7 +1184,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 
 	int32 RoadSegments = 0;
 	int32 RoadTooShort = 0;
-	int32 RoadPointsOutsideRing = 0;
+	int32 RoadPiecesOutsideRing = 0;
 	int32 BuildingCount = 0;
 	int32 RoofCount = 0;
 	int32 ParkCount = 0;
@@ -1124,6 +1209,12 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 	const bool bHasGrassMesh = Grass && Grass->GetStaticMesh() != nullptr;
 	const bool bHasBushMesh = Bushes && Bushes->GetStaticMesh() != nullptr;
 	const double PrepStart = FPlatformTime::Seconds();
+	const double StarterHouseLat = Tiles->GetRefLat() + 0.00018;
+	const double StarterHouseLng = Tiles->GetRefLng() + 0.00018;
+	auto HasElevationAt = [&](double Lat, double Lng)
+	{
+		return Tiles != nullptr && Tiles->HasElevationAt(Lat, Lng);
+	};
 
 	// Fotografia dell'input strade: se stradeOSM=0 il problema e' nei dati
 	// (PBF/geo), se segmenti=0 con stradeOSM>0 e' nel filtro/anello/geometria.
@@ -1153,6 +1244,47 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		{
 			const float Width = RoadWidth(Road.Highway);
 			const bool bDrivable = IsDrivableRoad(Road.Highway);
+			auto SegmentCrossesStarterFootprint = [&](const FHuntixGeoPoint& P0,
+				const FHuntixGeoPoint& P1)
+			{
+				const FVector Start = HuntixGeo::ToLocal(
+					P0.Lat, P0.Lng, StarterHouseLat, StarterHouseLng);
+				const FVector End = HuntixGeo::ToLocal(
+					P1.Lat, P1.Lng, StarterHouseLat, StarterHouseLng);
+				const float SegmentLength = FVector::Dist2D(Start, End);
+				const int32 Samples = FMath::Max(1,
+					FMath::CeilToInt(SegmentLength / 8.0f));
+				const double RoadHalfWidth = Width * 0.5;
+				int32 NeighborCount = 0;
+				const HuntixPlaces::FStarterNeighborFootprint* Neighbors =
+					HuntixPlaces::StarterNeighborFootprints(NeighborCount);
+				for (int32 SampleIndex = 0; SampleIndex <= Samples; ++SampleIndex)
+				{
+					const FVector Point = FMath::Lerp(Start, End,
+						static_cast<float>(SampleIndex) / Samples);
+					if (FMath::Abs(Point.X) <= HuntixPlaces::StarterHouseHalfWidthM
+						+ 2.5f + RoadHalfWidth
+						&& FMath::Abs(Point.Y) <= HuntixPlaces::StarterHouseHalfDepthM
+						+ 2.5f + RoadHalfWidth)
+					{
+						return true;
+					}
+					for (int32 NeighborIndex = 0; NeighborIndex < NeighborCount;
+						++NeighborIndex)
+					{
+						const HuntixPlaces::FStarterNeighborFootprint& Neighbor =
+							Neighbors[NeighborIndex];
+						if (FMath::Abs(Point.X - Neighbor.OffsetXM)
+							<= Neighbor.HalfWidthM + 2.5 + RoadHalfWidth
+							&& FMath::Abs(Point.Y - Neighbor.OffsetYM)
+							<= Neighbor.HalfDepthM + 2.5 + RoadHalfWidth)
+						{
+							return true;
+						}
+					}
+				}
+				return false;
+			};
 			constexpr float GrassSpacing = 1800.f;
 			constexpr float BushSpacing = 6500.f;
 			float GrassDistanceToNext = GrassSpacing;
@@ -1166,13 +1298,31 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			{
 				const FHuntixGeoPoint& P0 = Road.Points[Index - 1];
 				const FHuntixGeoPoint& P1 = Road.Points[Index];
-				int32 I = 0;
-				int32 J = 0;
-				HuntixGeo::ChunkIndex((P0.Lat + P1.Lat) * 0.5,
-					(P0.Lng + P1.Lng) * 0.5, I, J);
-				if (!InBuildRing(I, J))
+				if (!HasElevationAt(P0.Lat, P0.Lng) ||
+					!HasElevationAt(P1.Lat, P1.Lng))
 				{
-					++RoadPointsOutsideRing;
+					++RoadPiecesOutsideRing;
+					continue;
+				}
+				if (SegmentCrossesStarterFootprint(P0, P1))
+				{
+					++RoadPiecesOutsideRing;
+					continue;
+				}
+				int32 I0 = 0;
+				int32 J0 = 0;
+				int32 I1 = 0;
+				int32 J1 = 0;
+				HuntixGeo::ChunkIndex(P0.Lat, P0.Lng, I0, J0);
+				HuntixGeo::ChunkIndex(P1.Lat, P1.Lng, I1, J1);
+				const bool bOutsideBuildBounds =
+					FMath::Max(I0, I1) < CenterI - BuildRadiusChunks
+					|| FMath::Min(I0, I1) > CenterI + BuildRadiusChunks
+					|| FMath::Max(J0, J1) < CenterJ - BuildRadiusChunks
+					|| FMath::Min(J0, J1) > CenterJ + BuildRadiusChunks;
+				if (bOutsideBuildBounds)
+				{
+					++RoadPiecesOutsideRing;
 					if (bDrivable && Lane.Num() >= 2)
 					{
 						TrafficCandidates.Add(MoveTemp(Lane));
@@ -1194,7 +1344,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				}
 
 				FVector Mid = (A + B) * 0.5f;
-				// Niente line-trace per segmento (era la causa del freeze): usa quota DEM.
 				Mid.Z = (A.Z + B.Z) * 0.5f;
 				const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X));
 				const FRotator SegmentRot(0.f, Yaw, 0.f);
@@ -1203,46 +1352,170 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				if (RoadMesh){ const FVector Ext=RoadMesh->GetBounds().BoxExtent*2.f; if(Ext.X>1.f)PieceLenCm=Ext.X; if(Ext.Y>1.f)PieceWidthCm=Ext.Y; if(Ext.Z>1.f)PieceHeightCm=Ext.Z; }
 				const float ScaleY = PieceWidthCm>1.f ? ((Width*100.f)/PieceWidthCm) : 1.f;
 				const float ScaleZ = PieceHeightCm>1.f ? FMath::Clamp((RoadThickness*100.f)/PieceHeightCm,0.2f,2.0f) : 1.f;
-				const FVector Dir = Delta.GetSafeNormal2D();
+				const int32 PieceCount = FMath::Max(1,
+					FMath::CeilToInt(Length / FMath::Max(PieceLenCm, 1.f)));
+				auto GetJoinExtension = [&](int32 VertexIndex)
 				{
-					FVector P = A + Dir * (Length * 0.5f);
-					P.Z = FMath::Lerp(A.Z, B.Z, 0.5f);
-					// Extend the carriageway by half its width at both ends so
-					// adjacent OSM segments stay connected at turns and nodes.
-					const float PieceLen = Length + Width * 100.f;
-					const float ScaleX = PieceLenCm > 1.f ? (PieceLen / PieceLenCm) : 1.f;
-					RoadBatch.Add(FTransform(SegmentRot, P, FVector(ScaleX, ScaleY, ScaleZ)));
-				}
-				++RoadSegments;
-				if (RoadSegments == 1)
-				{
-					FHuntixAndroidBridge::Diag(FString::Printf(
-						TEXT("[Strade] modular hw=%s mid=(%.0f,%.0f,%.0f) len=%.0f w=%.1f mesh=%s"),
-						*Road.Highway, Mid.X, Mid.Y, Mid.Z, Length, Width,
-						(Roads && Roads->GetStaticMesh()) ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL")));
-				}
-
-				// Marciapiedi: due lastre chiare ai lati della carreggiata.
-				// Solo strade carrabili larghe e segmenti non minuscoli, per
-				// non riempire la scena di cubi inutili.
-				if (bDrivable && Width >= 5.f && Length >= 500.f)
-				{
-					const float SideOffsetM = Width * 0.5f + 1.25f;
-					const FVector SideAcross(0.f, SideOffsetM * 100.f, 0.f);
-					const FVector SideShift = SegmentRot.RotateVector(SideAcross);
-					FVector SideScale((Length + 250.f) * 0.01f, 2.5f, 0.16f);
-					if (UStaticMesh* SidewalkMesh = Sidewalks->GetStaticMesh())
+					const float HalfRoadWidth = Width * 50.f;
+					if (VertexIndex <= 0 || VertexIndex >= Road.Points.Num() - 1)
 					{
-						const FBoxSphereBounds SideBounds = SidewalkMesh->GetBounds();
-						const FVector SideExt = SideBounds.BoxExtent * 2.f;
-						SideScale.X = SideExt.X > 1.f ? (Length + 250.f) / SideExt.X : SideScale.X;
-						SideScale.Y = SideExt.Y > 1.f ? 250.f / SideExt.Y : SideScale.Y;
-						SideScale.Z = SideExt.Z > 1.f ? 20.f / SideExt.Z : SideScale.Z;
+						return HalfRoadWidth;
 					}
-					const float SideGroundZ = Mid.Z + 3.f;
-					SidewalkBatch.Add(FTransform(SegmentRot, Mid + SideShift + FVector(0.f, 0.f, SideGroundZ - Mid.Z), SideScale));
-					SidewalkBatch.Add(FTransform(SegmentRot, Mid - SideShift + FVector(0.f, 0.f, SideGroundZ - Mid.Z), SideScale));
+
+					const FHuntixGeoPoint& Previous = Road.Points[VertexIndex - 1];
+					const FHuntixGeoPoint& Vertex = Road.Points[VertexIndex];
+					const FHuntixGeoPoint& Next = Road.Points[VertexIndex + 1];
+					const FVector PrevLocal = ToLocal(Previous.Lat, Previous.Lng, 0.f);
+					const FVector VertexLocal = ToLocal(Vertex.Lat, Vertex.Lng, 0.f);
+					const FVector NextLocal = ToLocal(Next.Lat, Next.Lng, 0.f);
+					const FVector Incoming = (VertexLocal - PrevLocal).GetSafeNormal2D();
+					const FVector Outgoing = (NextLocal - VertexLocal).GetSafeNormal2D();
+					if (Incoming.IsNearlyZero() || Outgoing.IsNearlyZero())
+					{
+						return HalfRoadWidth;
+					}
+
+					const float TurnCos = FMath::Clamp(
+						FVector::DotProduct(Incoming, Outgoing), -0.99f, 1.f);
+					const float Miter = HalfRoadWidth
+						* FMath::Tan(FMath::Acos(TurnCos) * 0.5f);
+					return FMath::Clamp(Miter, 2.f, HalfRoadWidth * 4.f);
+				};
+				const float RoadStartJoinExtension = GetJoinExtension(Index - 1);
+				const float RoadEndJoinExtension = GetJoinExtension(Index);
+				const float HalfRoadWidth = Width * 50.f;
+				const float SidewalkStartJoinExtension = HalfRoadWidth > KINDA_SMALL_NUMBER
+					? RoadStartJoinExtension * (125.f / HalfRoadWidth) : 125.f;
+				const float SidewalkEndJoinExtension = HalfRoadWidth > KINDA_SMALL_NUMBER
+					? RoadEndJoinExtension * (125.f / HalfRoadWidth) : 125.f;
+				auto SampleRoadPoint = [&](float Alpha)
+				{
+					const double SampleLat = FMath::Lerp(P0.Lat, P1.Lat,
+						static_cast<double>(Alpha));
+					const double SampleLng = FMath::Lerp(P0.Lng, P1.Lng,
+						static_cast<double>(Alpha));
+					return ToLocal(SampleLat, SampleLng,
+						ElevationAt(SampleLat, SampleLng) * 100.f + RoadZ);
+				};
+				const bool bBuildSidewalks = bDrivable && Width >= 5.f && Length >= 500.f;
+				const bool bBuildCenterLine = bDrivable && Width >= 6.f && Length >= 600.f;
+				bool bHasPieceInBuildRing = false;
+				for (int32 PieceIndex = 0; PieceIndex < PieceCount; ++PieceIndex)
+				{
+					const float Alpha0 = static_cast<float>(PieceIndex) / PieceCount;
+					const float Alpha1 = static_cast<float>(PieceIndex + 1) / PieceCount;
+					const FVector PieceA = PieceIndex == 0 ? A : SampleRoadPoint(Alpha0);
+					const FVector PieceB = PieceIndex == PieceCount - 1
+						? B : SampleRoadPoint(Alpha1);
+					const FVector PieceDelta = PieceB - PieceA;
+					const float PieceLength = PieceDelta.Size2D();
+					if (PieceLength < 1.f) continue;
+
+					const float PieceYaw = FMath::RadiansToDegrees(
+						FMath::Atan2(PieceDelta.Y, PieceDelta.X));
+					const float PiecePitch = FMath::RadiansToDegrees(
+						FMath::Atan2(PieceDelta.Z, PieceLength));
+					const FRotator PieceRotation(PiecePitch, PieceYaw, 0.f);
+					const FVector PieceDir = PieceDelta.GetSafeNormal2D();
+					FVector PieceMid = (PieceA + PieceB) * 0.5f;
+					PieceMid.Z = (PieceA.Z + PieceB.Z) * 0.5f;
+					const float PieceAlpha = (Alpha0 + Alpha1) * 0.5f;
+					const double PieceLat = FMath::Lerp(P0.Lat, P1.Lat,
+						static_cast<double>(PieceAlpha));
+					const double PieceLng = FMath::Lerp(P0.Lng, P1.Lng,
+						static_cast<double>(PieceAlpha));
+					int32 PieceI = 0;
+					int32 PieceJ = 0;
+					HuntixGeo::ChunkIndex(PieceLat, PieceLng, PieceI, PieceJ);
+					if (!InBuildRing(PieceI, PieceJ))
+					{
+						++RoadPiecesOutsideRing;
+						if (bDrivable && Lane.Num() >= 2)
+						{
+							TrafficCandidates.Add(MoveTemp(Lane));
+						}
+						Lane.Reset();
+						continue;
+					}
+					bHasPieceInBuildRing = true;
+
+					// Usa la lunghezza nominale della mesh come passo: ogni tratto
+					// segue il DEM invece di stirare una sola mesh su lunghi segmenti.
+					const float RoadStartExtension = PieceIndex == 0
+						? RoadStartJoinExtension : 2.f;
+					const float RoadEndExtension = PieceIndex == PieceCount - 1
+						? RoadEndJoinExtension : 2.f;
+					const float RoadPieceLength = PieceLength
+						+ RoadStartExtension + RoadEndExtension;
+					const FVector RoadCenter = PieceMid + PieceDir
+						* ((RoadEndExtension - RoadStartExtension) * 0.5f);
+					const float ScaleX = PieceLenCm > 1.f
+						? RoadPieceLength / PieceLenCm : 1.f;
+					RoadBatch.Add(FTransform(PieceRotation, RoadCenter,
+						FVector(ScaleX, ScaleY, ScaleZ)));
+					++RoadSegments;
+
+					if (RoadSegments == 1)
+					{
+						FHuntixAndroidBridge::Diag(FString::Printf(
+							TEXT("[Strade] modular hw=%s mid=(%.0f,%.0f,%.0f) len=%.0f piece=%.0f w=%.1f grade=%.1f%% pitch=%.2f mesh=%s"),
+							*Road.Highway, PieceMid.X, PieceMid.Y, PieceMid.Z,
+							Length, PieceLength, Width,
+							PieceLength > KINDA_SMALL_NUMBER
+								? PieceDelta.Z / PieceLength * 100.f : 0.f,
+							PiecePitch,
+							(Roads && Roads->GetStaticMesh())
+								? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL")));
+					}
+
+					if (bBuildSidewalks)
+					{
+						const float SideOffsetM = Width * 0.5f + 1.25f;
+						const FVector SideAcross(0.f, SideOffsetM * 100.f, 0.f);
+						const FVector SideShift = PieceRotation.RotateVector(SideAcross);
+						const float SideStartExtension = PieceIndex == 0
+							? SidewalkStartJoinExtension : 2.f;
+						const float SideEndExtension = PieceIndex == PieceCount - 1
+							? SidewalkEndJoinExtension : 2.f;
+						const float SidePieceLength = PieceLength
+							+ SideStartExtension + SideEndExtension;
+						const FVector SideCenter = PieceMid + PieceDir
+							* ((SideEndExtension - SideStartExtension) * 0.5f);
+						FVector SideScale(SidePieceLength * 0.01f, 2.5f, 0.16f);
+						if (UStaticMesh* SidewalkMesh = Sidewalks->GetStaticMesh())
+						{
+							const FVector SideExt = SidewalkMesh->GetBounds().BoxExtent * 2.f;
+							SideScale.X = SideExt.X > 1.f ? SidePieceLength / SideExt.X : SideScale.X;
+							SideScale.Y = SideExt.Y > 1.f ? 250.f / SideExt.Y : SideScale.Y;
+							SideScale.Z = SideExt.Z > 1.f ? 20.f / SideExt.Z : SideScale.Z;
+						}
+						const float SideGroundZ = SideCenter.Z + 3.f;
+						const FVector SidePosition = SideCenter
+							+ FVector(0.f, 0.f, SideGroundZ - SideCenter.Z);
+						SidewalkBatch.Add(FTransform(PieceRotation,
+							SidePosition + SideShift, SideScale));
+						SidewalkBatch.Add(FTransform(PieceRotation,
+							SidePosition - SideShift, SideScale));
+					}
+
+					if (bBuildCenterLine)
+					{
+						const float LineLength = PieceLength + 2.f;
+						LineBatch.Add(FTransform(PieceRotation,
+							PieceMid + PieceRotation.RotateVector(FVector(0.f, 0.f, 11.5f)),
+							FVector(LineLength * 0.01f, 0.18f, 0.03f)));
+					}
+
+					if (bDrivable)
+					{
+						if (Lane.Num() == 0 || !Lane.Last().Equals(PieceA, 2.f))
+						{
+							Lane.Add(PieceA);
+						}
+						Lane.Add(PieceB);
+					}
 				}
+				if (!bHasPieceInBuildRing) continue;
 
 				// Sample road verges by travelled distance rather than random
 				// per-segment hashes, which could yield no instances at all.
@@ -1262,7 +1535,17 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 						for (float Distance = GrassDistanceToNext;
 							Distance < Length; Distance += GrassSpacing)
 						{
-							const FVector Sample = FMath::Lerp(A, B, Distance / Length);
+							const float Alpha = Distance / Length;
+							const double SampleLat = FMath::Lerp(P0.Lat, P1.Lat,
+								static_cast<double>(Alpha));
+							const double SampleLng = FMath::Lerp(P0.Lng, P1.Lng,
+								static_cast<double>(Alpha));
+							int32 SampleI = 0;
+							int32 SampleJ = 0;
+							HuntixGeo::ChunkIndex(SampleLat, SampleLng, SampleI, SampleJ);
+							if (!InBuildRing(SampleI, SampleJ)) continue;
+							const FVector Sample = ToLocal(SampleLat, SampleLng,
+								ElevationAt(SampleLat, SampleLng) * 100.f);
 							const FVector Base = Sample - FVector(0.f, 0.f, MeshMinZ * Scale);
 							GrassBatch.Add(FTransform(SegmentRot, Base + Across, FVector(Scale)));
 							GrassBatch.Add(FTransform(SegmentRot, Base - Across, FVector(Scale)));
@@ -1286,7 +1569,17 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 						for (float Distance = BushDistanceToNext;
 							Distance < Length; Distance += BushSpacing)
 						{
-							const FVector Sample = FMath::Lerp(A, B, Distance / Length);
+							const float Alpha = Distance / Length;
+							const double SampleLat = FMath::Lerp(P0.Lat, P1.Lat,
+								static_cast<double>(Alpha));
+							const double SampleLng = FMath::Lerp(P0.Lng, P1.Lng,
+								static_cast<double>(Alpha));
+							int32 SampleI = 0;
+							int32 SampleJ = 0;
+							HuntixGeo::ChunkIndex(SampleLat, SampleLng, SampleI, SampleJ);
+							if (!InBuildRing(SampleI, SampleJ)) continue;
+							const FVector Sample = ToLocal(SampleLat, SampleLng,
+								ElevationAt(SampleLat, SampleLng) * 100.f);
 							const FVector Base = Sample - FVector(0.f, 0.f, MeshMinZ * Scale);
 							BushBatch.Add(FTransform(SegmentRot, Base + Across, FVector(Scale)));
 							BushBatch.Add(FTransform(SegmentRot, Base - Across, FVector(Scale)));
@@ -1298,12 +1591,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					}
 				}
 
-				// Linea di mezzeria: una striscia continua sopra l'asfalto.
-				if (bDrivable && Width >= 6.f && Length >= 600.f)
-				{
-					LineBatch.Add(FTransform(SegmentRot, Mid + FVector(0.f, 0.f, 11.5f), FVector((Length - 100.f) * 0.01f, 0.18f, 0.03f)));
-				}
-
 				if (Length > BestLabelLen)
 				{
 					BestLabelLen = Length;
@@ -1311,11 +1598,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					BestLabelYaw = Yaw;
 				}
 
-				if (bDrivable)
-				{
-					if (Lane.Num() == 0) Lane.Add(A);
-					Lane.Add(B);
-				}
 			}
 			if (bDrivable && Lane.Num() >= 2)
 			{
@@ -1360,6 +1642,11 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 			{
 				FVector Pos = FVector::ZeroVector;
 				FVector Dir = FVector::ZeroVector;
+				float SlopeXX = 0.f;
+				float SlopeXY = 0.f;
+				float SlopeYY = 0.f;
+				float SlopeXZ = 0.f;
+				float SlopeYZ = 0.f;
 				FIntPoint Chunk = FIntPoint(0, 0);
 				int32 Degree = 0;
 				float Width = 6.f;
@@ -1372,13 +1659,48 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				N.Degree++; N.Width = FMath::Max(N.Width, WidthM);
 				HuntixGeo::ChunkIndex(P.Lat, P.Lng, N.Chunk.X, N.Chunk.Y);
 				N.Pos = ToLocal(P.Lat,P.Lng, ElevationAt(P.Lat,P.Lng)*100.f + RoadZ);
-				FVector D = ToLocal(Other.Lat,Other.Lng, ElevationAt(Other.Lat,Other.Lng)*100.f + RoadZ) - N.Pos; D.Z=0; if (!D.IsNearlyZero()) N.Dir += D.GetSafeNormal();
+				const FVector D = ToLocal(Other.Lat,Other.Lng,
+					ElevationAt(Other.Lat,Other.Lng)*100.f + RoadZ) - N.Pos;
+				if (!FVector2D(D.X, D.Y).IsNearlyZero())
+				{
+					N.Dir += D.GetSafeNormal2D();
+					N.SlopeXX += D.X * D.X;
+					N.SlopeXY += D.X * D.Y;
+					N.SlopeYY += D.Y * D.Y;
+					N.SlopeXZ += D.X * D.Z;
+					N.SlopeYZ += D.Y * D.Z;
+				}
+			};
+			auto NodeRotation = [](const FNodeInfo& N, bool bReverse)
+			{
+				const float Regularization = FMath::Max(1.f,
+					(N.SlopeXX + N.SlopeYY) * 1.e-4f);
+				const float XX = N.SlopeXX + Regularization;
+				const float YY = N.SlopeYY + Regularization;
+				const float Det = XX * YY - N.SlopeXY * N.SlopeXY;
+				float GradeX = 0.f;
+				float GradeY = 0.f;
+				if (Det > KINDA_SMALL_NUMBER)
+				{
+					GradeX = (N.SlopeXZ * YY - N.SlopeYZ * N.SlopeXY) / Det;
+					GradeY = (N.SlopeYZ * XX - N.SlopeXZ * N.SlopeXY) / Det;
+				}
+				const FVector Normal = FVector(-GradeX, -GradeY, 1.f).GetSafeNormal();
+				FVector Forward = N.Dir.IsNearlyZero()
+					? FVector::ForwardVector : N.Dir.GetSafeNormal2D();
+				if (bReverse) Forward *= -1.f;
+				return FRotationMatrix::MakeFromXZ(Forward, Normal).Rotator();
 			};
 			for (const FHuntixTileGeo& JunctionGeo : Tiles->GetLoadedGeos())
 			{
 				for (const FHuntixRoadRec& R : JunctionGeo.RoadShapes)
 				{
 					if (R.Points.Num() < 2 || !IsDrivableRoad(R.Highway)) continue;
+					if (!HasElevationAt(R.Points[0].Lat, R.Points[0].Lng) ||
+						!HasElevationAt(R.Points.Last().Lat, R.Points.Last().Lng))
+					{
+						continue;
+					}
 					AddNode(R.Points[0], R.Points[1], RoadWidth(R.Highway));
 					AddNode(R.Points.Last(), R.Points[R.Points.Num()-2], RoadWidth(R.Highway));
 				}
@@ -1393,8 +1715,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const FVector Ext = M->GetBounds().BoxExtent * 2.f;
 				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
 				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
-				const float Yaw = N.Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(N.Dir.Y, N.Dir.X));
-				(N.Degree >= 4 ? CrossBatch : InterBatch).Add(FTransform(FRotator(0.f,Yaw,0.f), N.Pos, FVector(Sxy,Sxy,Sz)));
+				(N.Degree >= 4 ? CrossBatch : InterBatch).Add(
+					FTransform(NodeRotation(N, false), N.Pos, FVector(Sxy,Sxy,Sz)));
 				++RoadSegments; N.bUsed=true;
 			}
 			for (auto& It : Nodes) {
@@ -1404,8 +1726,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const FVector Ext = EndComp->GetStaticMesh()->GetBounds().BoxExtent * 2.f;
 				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
 				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
-				const float Yaw = N.Dir.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(N.Dir.Y, N.Dir.X));
-				EndBatch.Add(FTransform(FRotator(0.f,Yaw+180.f,0.f), N.Pos, FVector(Sxy,Sxy,Sz)));
+				EndBatch.Add(FTransform(NodeRotation(N, true), N.Pos, FVector(Sxy,Sxy,Sz)));
 				++RoadSegments;
 			}
 			if (CrossComp && CrossBatch.Num() > 0) CrossComp->AddInstances(CrossBatch, false);
@@ -1438,6 +1759,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				? Building.Center.Lat : (LatMin + LatMax) * 0.5;
 			const double Lng = Building.Center.Lng != 0.0
 				? Building.Center.Lng : (LngMin + LngMax) * 0.5;
+			if (!HasElevationAt(Lat, Lng))
+			{
+				continue;
+			}
 			int32 I = 0;
 			int32 J = 0;
 			HuntixGeo::ChunkIndex(Lat, Lng, I, J);
@@ -1577,6 +1902,10 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 
 			const double Lat = (LatMin + LatMax) * 0.5;
 			const double Lng = (LngMin + LngMax) * 0.5;
+			if (!HasElevationAt(Lat, Lng))
+			{
+				continue;
+			}
 			int32 I = 0;
 			int32 J = 0;
 			HuntixGeo::ChunkIndex(Lat, Lng, I, J);
@@ -1629,6 +1958,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 						double SampleLng = Lng;
 						HuntixGeo::ToGeo(FVector(Candidate.X, Candidate.Y, 0.f),
 							Lat, Lng, SampleLat, SampleLng);
+						if (!HasElevationAt(SampleLat, SampleLng)) continue;
 						const float SampleGroundZ = ElevationAt(SampleLat, SampleLng) * 100.f;
 						const float Yaw = FMath::Fmod(
 							FMath::Abs(Ox * 17.f + Oy * 31.f), 360.f);
@@ -1677,6 +2007,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const float MeshMinZ = TreeBounds.Origin.Z - TreeBounds.BoxExtent.Z;
 				for (const FHuntixGeoPoint& Tree : Geo.Trees)
 				{
+					if (!HasElevationAt(Tree.Lat, Tree.Lng)) continue;
 					int32 I = 0;
 					int32 J = 0;
 					HuntixGeo::ChunkIndex(Tree.Lat, Tree.Lng, I, J);
@@ -1709,13 +2040,14 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		RoadBuildAddedInstances = 0;
 		RoadBuildTotalInstances = 0;
 		RoadBuildStartSeconds = FPlatformTime::Seconds();
+		++RoadBuildGeneration;
 	}
 	RoadBuildTotalInstances += NewTotal;
-	if (Roads && RoadBatch.Num() > 0) PendingRoadBatches.Add({Roads, MoveTemp(RoadBatch)});
-	if (Sidewalks && SidewalkBatch.Num() > 0) PendingRoadBatches.Add({Sidewalks, MoveTemp(SidewalkBatch)});
-	if (RoadLines && LineBatch.Num() > 0) PendingRoadBatches.Add({RoadLines, MoveTemp(LineBatch)});
-	if (Bushes && BushBatch.Num() > 0) PendingRoadBatches.Add({Bushes, MoveTemp(BushBatch)});
-	if (Grass && GrassBatch.Num() > 0) PendingRoadBatches.Add({Grass, MoveTemp(GrassBatch)});
+	if (Roads && RoadBatch.Num() > 0) PendingRoadBatches.Add({Roads, MoveTemp(RoadBatch), RoadBuildGeneration});
+	if (Sidewalks && SidewalkBatch.Num() > 0) PendingRoadBatches.Add({Sidewalks, MoveTemp(SidewalkBatch), RoadBuildGeneration});
+	if (RoadLines && LineBatch.Num() > 0) PendingRoadBatches.Add({RoadLines, MoveTemp(LineBatch), RoadBuildGeneration});
+	if (Bushes && BushBatch.Num() > 0) PendingRoadBatches.Add({Bushes, MoveTemp(BushBatch), RoadBuildGeneration});
+	if (Grass && GrassBatch.Num() > 0) PendingRoadBatches.Add({Grass, MoveTemp(GrassBatch), RoadBuildGeneration});
 	bRoadBuildInProgress = PendingRoadBatches.Num() > PendingRoadBatchIndex;
 	FHuntixAndroidBridge::Diag(FString::Printf(TEXT("[Strade] queued: road=%d sidewalk=%d lines=%d new=%d totalPending=%d batches=%d vegetationRoad=(grass:%d bush:%d) meshReady=(grass:%d bush:%d) scartatiCorti=%d fuoriAnello=%d mesh=%s prepMs=%.1f progressive=%d"),
 		Roads ? Roads->GetInstanceCount() : 0,
@@ -1724,7 +2056,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 		NewTotal, RoadBuildTotalInstances, PendingRoadBatches.Num(),
 		RoadsideGrassCount, RoadsideBushCount,
 		bHasGrassMesh ? 1 : 0, bHasBushMesh ? 1 : 0,
-		RoadTooShort, RoadPointsOutsideRing,
+		RoadTooShort, RoadPiecesOutsideRing,
 		(Roads && Roads->GetStaticMesh()) ? *Roads->GetStaticMesh()->GetPathName() : TEXT("NULL"),
 		(FPlatformTime::Seconds() - PrepStart) * 1000.0,
 		bRoadBuildInProgress ? 1 : 0));

@@ -128,6 +128,20 @@ double UHuntixTileSubsystem::GetElevationAt(double Lat, double Lng) const
 	return 0.0;
 }
 
+bool UHuntixTileSubsystem::HasElevationAt(double Lat, double Lng) const
+{
+	for (const FHuntixTileGeo& Geo : LoadedGeos)
+	{
+		if (!Geo.bHasElevation) continue;
+		if (Geo.EleRows < 2 || Geo.EleCols < 2) continue;
+		if (Geo.Elevation.Num() != Geo.EleRows * Geo.EleCols) continue;
+		if (Lat < Geo.LatMin || Lat > Geo.LatMax) continue;
+		if (Lng < Geo.LngMin || Lng > Geo.LngMax) continue;
+		return true;
+	}
+	return false;
+}
+
 FString UHuntixTileSubsystem::CacheFilePath(const FString& Key) const
 {
 	return FPaths::Combine(CacheDirectory,

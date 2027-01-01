@@ -1,0 +1,49 @@
+--- a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
++++ b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+@@ -111,19 +111,24 @@
+ 	Terrain->SetCastShadow(false);
+ 
+ 	Roads = MakeISM(TEXT("Roads"));
+-	Roads->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+-	Roads->SetCollisionResponseToAllChannels(ECR_Block);
+-	// Il pawn usa MOVE_Flying con aggancio verticale custom: i fianchi sottili
+-	// delle istanze strada lo bloccavano prima che il ground trace potesse
+-	// agganciarlo alla superficie. Mantieni i trace WorldStatic, ignora solo Pawn.
+-	Roads->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+-	Roads->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+-	Roads->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+ 	Sidewalks = MakeISM(TEXT("Sidewalks"));
+ 	RoadLines = MakeISM(TEXT("RoadLines"));
+ 	RoadCrossroads = MakeISM(TEXT("RoadCrossroads"));
+ 	RoadIntersections = MakeISM(TEXT("RoadIntersections"));
+ 	RoadEnds = MakeISM(TEXT("RoadEnds"));
++	// Il pawn usa MOVE_Flying con aggancio verticale custom: queste superfici
++	// devono rispondere ai ground trace, ma non bloccare il movimento laterale.
++	for (UHierarchicalInstancedStaticMeshComponent* Surface :
++		{Roads.Get(), Sidewalks.Get(), RoadCrossroads.Get(),
++			RoadIntersections.Get(), RoadEnds.Get()})
++	{
++		Surface->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
++		Surface->SetCollisionObjectType(ECC_WorldStatic);
++		Surface->SetCollisionResponseToAllChannels(ECR_Block);
++		Surface->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
++		Surface->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
++		Surface->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
++	}
+ 	BuildingsSmall = MakeISM(TEXT("BuildingsSmall"));
+ 	BuildingsMedium = MakeISM(TEXT("BuildingsMedium"));
+ 	BuildingsLarge = MakeISM(TEXT("BuildingsLarge"));
+--- a/backend/test_unreal_world_builder_regressions.py
++++ b/backend/test_unreal_world_builder_regressions.py
+@@ -71,7 +71,10 @@
+         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+         self.assertIn("const float PieceLen = Length + Width * 100.f", source)
+         self.assertIn("(Length + 250.f) / SideExt.X", source)
+-        self.assertIn("SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore)", source)
++        self.assertIn("for (UHierarchicalInstancedStaticMeshComponent* Surface :", source)
++        self.assertIn("RoadIntersections.Get(), RoadEnds.Get()", source)
++        self.assertIn("Surface->SetCollisionEnabled(ECollisionEnabled::QueryOnly)", source)
++        self.assertIn("Surface->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore)", source)
+         self.assertIn("FMath::Atan2(Delta.Z, Length)", source)
+         self.assertIn("FTransform(RoadRot, P, FVector(ScaleX, ScaleY, ScaleZ))", source)
+         self.assertIn("SidewalkBatch.Add(FTransform(RoadRot", source)

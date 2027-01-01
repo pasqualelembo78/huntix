@@ -1,0 +1,32 @@
+--- a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
++++ b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+@@ -106,8 +106,10 @@
+ 	Terrain->SetCollisionObjectType(ECC_WorldStatic);
+ 	Terrain->SetCollisionResponseToAllChannels(ECR_Block);
+ 	Terrain->bUseComplexAsSimpleCollision = true;
+-	// Collisione sincrona: con async il pawn puo' cadere nel vuoto prima che il cook finisca.
+-	Terrain->bUseAsyncCooking = false;
++	// La mesh DEM e' grande: cuocere la collisione sincronicamente blocca il
++	// Game Thread durante caricamento e streaming. Il character mantiene l'appoggio
++	// dal DEM finche' la collisione asincrona non e' pronta.
++	Terrain->bUseAsyncCooking = true;
+ 	Terrain->SetCastShadow(false);
+ 
+ 	Roads = MakeISM(TEXT("Roads"));
+--- a/backend/test_unreal_world_builder_regressions.py
++++ b/backend/test_unreal_world_builder_regressions.py
+@@ -14,6 +14,14 @@
+ 
+ 
+ class TestUnrealWorldBuilderAssets(unittest.TestCase):
++    def test_dem_collision_cooks_async_with_character_dem_fallback(self):
++        builder = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
++        character = read("unreal/Source/Huntix/Private/HuntixCharacter.cpp")
++        self.assertIn("Terrain->bUseAsyncCooking = true", builder)
++        self.assertIn("Tiles->GetElevationAt(Lat, Lng) * 100.0", character)
++        self.assertIn("if (!bHasGround)", character)
++        self.assertIn("TracePhysicalFloor(Loc, HalfHeight", character)
++
+     def test_character_has_airborne_recovery_watchdog(self):
+         source = read("unreal/Source/Huntix/Private/HuntixCharacter.cpp")
+         header = read("unreal/Source/Huntix/Public/HuntixCharacter.h")

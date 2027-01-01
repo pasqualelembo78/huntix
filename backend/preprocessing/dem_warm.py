@@ -153,7 +153,7 @@ def main() -> int:
             if not args.dry_run:
                 grid = elevation_grid(key, bbox)
                 if not grid:
-                    raise ValueError("griglia vuota")
+                    raise ValueError("DEM reale non disponibile")
                 nrow, ncol = grid_shape(bbox)
                 doc["ele_nrow"] = nrow
                 doc["ele_ncol"] = ncol
