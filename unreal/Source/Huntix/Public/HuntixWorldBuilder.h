@@ -92,6 +92,7 @@ private:
 		TWeakObjectPtr<class UHierarchicalInstancedStaticMeshComponent> Comp;
 		TArray<FTransform> Transforms;
 		uint32 Generation = 0;
+		int32 ProbeTransformIndex = INDEX_NONE;
 	};
 
 	void UpdateStreaming();
@@ -228,6 +229,7 @@ private:
 	bool bRoadBuildInProgress = false;
 	uint32 RoadBuildGeneration = 0;
 	double RoadBuildStartSeconds = 0.0;
+	double LastRoadProgressLogSeconds = 0.0;
 	mutable TMap<int64, float> ElevationCache;
 	bool bHasCenter = false;
 	bool bStreamingSelfTest = false;

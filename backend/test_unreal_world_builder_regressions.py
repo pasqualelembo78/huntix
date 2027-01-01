@@ -93,7 +93,24 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         self.assertIn("uint32 RoadBuildGeneration = 0", header)
         self.assertIn("const uint32 GenerationAtStart = RoadBuildGeneration", source)
         self.assertIn("B.Generation != RoadBuildGeneration", source)
-        self.assertIn("PendingRoadBatches.Add({Roads, MoveTemp(RoadBatch), RoadBuildGeneration}", source)
+        self.assertIn(
+            "{Roads, MoveTemp(RoadBatch), RoadBuildGeneration, RoadProbeTransformIndex}",
+            source,
+        )
+
+    def test_incremental_road_queue_reports_progress_and_rendered_probe(self):
+        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+        header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
+        self.assertIn("ProbeTransformIndex = INDEX_NONE", header)
+        self.assertIn("[Strade] progress generation=%u added=%d/%d", source)
+        self.assertIn("[Strade] probe prepared index=%d", source)
+        self.assertIn("[Strade] probe rendered index=%d", source)
+        self.assertIn("GetInstanceTransform(ProbeInstanceIndex, ActualTransform, true)", source)
+        self.assertIn("hasDem=%d demDelta=%.1f", source)
+        self.assertIn(
+            "newRoad=%d newSidewalk=%d newLines=%d newGrass=%d newBush=%d",
+            source,
+        )
 
     def test_road_pieces_and_verges_are_clipped_to_build_ring_and_dem(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
