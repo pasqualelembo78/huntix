@@ -1723,11 +1723,12 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				FNodeInfo& N = It.Value; if (N.bUsed || N.Degree != 1 || !EndComp || !EndComp->GetStaticMesh()) continue;
 				if (FMath::Abs(N.Chunk.X - CenterI) > BuildRadiusChunks ||
 					FMath::Abs(N.Chunk.Y - CenterJ) > BuildRadiusChunks) continue;
-				const FVector Ext = EndComp->GetStaticMesh()->GetBounds().BoxExtent * 2.f;
-				const float Sxy = Ext.X>1.f ? (N.Width*100.f/Ext.X) : 1.f;
-				const float Sz = Ext.Z>1.f ? FMath::Clamp((RoadThickness*100.f)/Ext.Z,0.2f,2.f) : 1.f;
-				EndBatch.Add(FTransform(NodeRotation(N, true), N.Pos, FVector(Sxy,Sxy,Sz)));
-				++RoadSegments;
+				// Le mesh di "road end" Kenney sono cap terminali 3D, ma quando
+				// un nodo OSM termina in una zona densa vengono generate a
+				// migliaia e possono apparire come pareti/blocchi fuori scala.
+				// Il modulo rectilineo ha gia' la propria estensione al nodo:
+				// non creare geometria terminale aggiuntiva.
+				continue;
 			}
 			if (CrossComp && CrossBatch.Num() > 0) CrossComp->AddInstances(CrossBatch, false);
 			if (InterComp && InterBatch.Num() > 0) InterComp->AddInstances(InterBatch, false);

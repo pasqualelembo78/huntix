@@ -120,6 +120,12 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         self.assertIn("FMath::Atan2(PieceDelta.Z, PieceLength)", source)
         self.assertIn("RoadBatch.Add(FTransform(PieceRotation, RoadCenter", source)
 
+    def test_road_end_terminal_meshes_are_not_spawned_as_dense_wall_blocks(self):
+        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+        self.assertIn("Le mesh di \"road end\" Kenney", source)
+        self.assertIn("non creare geometria terminale aggiuntiva", source)
+        self.assertNotIn("EndBatch.Add(FTransform(NodeRotation(N, true)", source)
+
     def test_character_has_airborne_recovery_watchdog(self):
         source = read("unreal/Source/Huntix/Private/HuntixCharacter.cpp")
         header = read("unreal/Source/Huntix/Public/HuntixCharacter.h")
@@ -202,7 +208,6 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         self.assertIn("FVector2D(D.X, D.Y).IsNearlyZero()", source)
         self.assertIn("FRotationMatrix::MakeFromXZ(Forward, Normal)", source)
         self.assertIn("FTransform(NodeRotation(N, false)", source)
-        self.assertIn("FTransform(NodeRotation(N, true)", source)
 
     def test_roadside_vegetation_uses_distance_sampling_and_reports_counts(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
