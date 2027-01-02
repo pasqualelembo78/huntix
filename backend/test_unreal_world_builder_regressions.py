@@ -181,6 +181,14 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         self.assertIn("FMath::Atan2(PieceDelta.Z, PieceLength)", source)
         self.assertIn("RoadBatch.Add(FTransform(PieceRotation, RoadCenter", source)
 
+    def test_road_mesh_instances_are_batched_into_ten_meter_pieces(self):
+        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+        self.assertIn("constexpr float MaxRoadPieceLengthCm = 1000.f", source)
+        self.assertIn(
+            "FMath::Max(PieceLenCm, MaxRoadPieceLengthCm)",
+            source,
+        )
+
     def test_road_end_terminal_meshes_are_not_spawned_as_dense_wall_blocks(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
         self.assertIn("Le mesh di \"road end\" Kenney", source)

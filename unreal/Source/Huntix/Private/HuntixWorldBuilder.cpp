@@ -33,6 +33,7 @@ namespace
 {
 	constexpr float RoadZ = 10.f;
 	constexpr float RoadThickness = 0.2f;
+	constexpr float MaxRoadPieceLengthCm = 1000.f;
 
 	/**
 	 * SAT (separating axis theorem) fra due rettangoli: A e' assi-allineato
@@ -1501,7 +1502,8 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const float ScaleY = PieceWidthCm>1.f ? ((Width*100.f)/PieceWidthCm) : 1.f;
 				const float ScaleZ = PieceHeightCm>1.f ? FMath::Clamp((RoadThickness*100.f)/PieceHeightCm,0.2f,2.0f) : 1.f;
 				const int32 PieceCount = FMath::Max(1,
-					FMath::CeilToInt(Length / FMath::Max(PieceLenCm, 1.f)));
+					FMath::CeilToInt(Length /
+						FMath::Max(PieceLenCm, MaxRoadPieceLengthCm)));
 				auto GetJoinExtension = [&](int32 VertexIndex)
 				{
 					const float HalfRoadWidth = Width * 50.f;
