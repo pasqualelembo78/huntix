@@ -7,7 +7,6 @@
 #include "HuntixTileSubsystem.h"
 #include "HuntixTileTypes.h"
 
-#include "Camera/PlayerCameraManager.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -100,9 +99,10 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		Marker->SetVisibility(false);
 		return Marker;
 	};
-	RoadProbeForwardMarker = MakeProbeMarker(TEXT("RoadProbeForwardMarker"));
 	RoadProbeRoadMarker = MakeProbeMarker(TEXT("RoadProbeRoadMarker"));
 	RoadProbeStaticRoadControl = MakeProbeMarker(TEXT("RoadProbeStaticRoadControl"));
+	RoadProbeDebugMaterialControl = MakeProbeMarker(TEXT("RoadProbeDebugMaterialControl"));
+	RoadProbeRoadMaterialCubeControl = MakeProbeMarker(TEXT("RoadProbeRoadMaterialCubeControl"));
 	RoadProbeStaticCubeControl = MakeProbeMarker(TEXT("RoadProbeStaticCubeControl"));
 
 	auto MakeISM = [this](const TCHAR* Name) -> UHierarchicalInstancedStaticMeshComponent*
@@ -231,9 +231,9 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		Roofs->SetStaticMesh(CubeMesh.Object);
 		Parks->SetStaticMesh(CubeMesh.Object);
 		BuildingColliders->SetStaticMesh(CubeMesh.Object);
-		RoadProbeForwardMarker->SetStaticMesh(CubeMesh.Object);
 		RoadProbeRoadMarker->SetStaticMesh(CubeMesh.Object);
 		RoadProbeStaticRoadControl->SetStaticMesh(CubeMesh.Object);
+		RoadProbeRoadMaterialCubeControl->SetStaticMesh(CubeMesh.Object);
 		RoadProbeStaticCubeControl->SetStaticMesh(CubeMesh.Object);
 		RoadProbeHismCubeControl->SetStaticMesh(CubeMesh.Object);
 	}
@@ -510,10 +510,14 @@ void AHuntixWorldBuilder::SetupMaterials()
 		ProbeMaterial->SetVectorParameterValue(TEXT("EmissiveColor"), Color);
 		Marker->SetMaterial(0, ProbeMaterial);
 	};
-	SetProbeColor(RoadProbeForwardMarker, FLinearColor(0.f, 1.f, 1.f));
 	SetProbeColor(RoadProbeRoadMarker, FLinearColor(1.f, 0.f, 1.f));
 	SetProbeColor(RoadProbeStaticCubeControl, FLinearColor(0.f, 1.f, 0.f));
 	SetProbeColor(RoadProbeHismCubeControl, FLinearColor(1.f, 1.f, 0.f));
+	SetProbeColor(RoadProbeDebugMaterialControl, FLinearColor(0.f, 0.35f, 1.f));
+	if (RoadProbeRoadMaterialCubeControl != nullptr && RoadMaterial != nullptr)
+	{
+		RoadProbeRoadMaterialCubeControl->SetMaterial(0, RoadMaterial);
+	}
 	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
 	BuildingMaterials.Reset();
 	BuildingAccentMaterials.Reset();
@@ -1045,31 +1049,6 @@ void AHuntixWorldBuilder::TickIncrementalRoadBuild(double BudgetSeconds)
 void AHuntixWorldBuilder::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (RoadProbeForwardMarker != nullptr && RoadProbeForwardMarker->IsVisible())
-	{
-		if (UWorld* World = GetWorld())
-		{
-			if (APlayerController* Controller = World->GetFirstPlayerController())
-			{
-				if (APlayerCameraManager* Camera = Controller->PlayerCameraManager)
-				{
-					const FVector CameraLocation = Camera->GetCameraLocation();
-					const FVector MarkerLocation = CameraLocation
-						+ Camera->GetCameraRotation().Vector() * 300.f;
-					RoadProbeForwardMarker->SetWorldLocation(MarkerLocation);
-					const double Now = FPlatformTime::Seconds();
-					if (Now - LastProbeMarkerLogSeconds >= 2.0)
-					{
-						LastProbeMarkerLogSeconds = Now;
-						FHuntixAndroidBridge::Diag(FString::Printf(
-							TEXT("[Strade] cyan camera marker=(%.1f,%.1f,%.1f) camera=(%.1f,%.1f,%.1f)"),
-							MarkerLocation.X, MarkerLocation.Y, MarkerLocation.Z,
-							CameraLocation.X, CameraLocation.Y, CameraLocation.Z));
-					}
-				}
-			}
-		}
-	}
 	TickIncrementalRoadBuild(0.002);
 	UpdateTraffic(DeltaSeconds);
 }
@@ -2229,23 +2208,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					{
 						const FVector ProbeWorld = ComponentTransform.TransformPosition(
 							RoadBatch[RoadProbeTransformIndex].GetLocation());
-						FVector ForwardMarkerWorld = Pawn->GetActorLocation()
-							+ Pawn->GetActorForwardVector() * 500.f
-							+ FVector(0.f, 0.f, 100.f);
-						if (Controller->PlayerCameraManager != nullptr)
-						{
-							ForwardMarkerWorld =
-								Controller->PlayerCameraManager->GetCameraLocation()
-								+ Controller->PlayerCameraManager->GetCameraRotation().Vector()
-								* 500.f;
-						}
-						if (RoadProbeForwardMarker != nullptr)
-						{
-							RoadProbeForwardMarker->SetWorldLocation(ForwardMarkerWorld);
-							RoadProbeForwardMarker->SetWorldScale3D(FVector(2.f));
-							RoadProbeForwardMarker->SetHiddenInGame(false);
-							RoadProbeForwardMarker->SetVisibility(true, true);
-						}
 						const FVector RoadMarkerWorld =
 							ProbeWorld + FVector(0.f, 0.f, 200.f);
 						if (RoadProbeRoadMarker != nullptr)
@@ -2269,6 +2231,33 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 									* RoadBatch[RoadProbeTransformIndex].GetScale3D());
 							RoadProbeStaticRoadControl->SetHiddenInGame(false);
 							RoadProbeStaticRoadControl->SetVisibility(true, true);
+						}
+						const FVector DebugRoadWorld =
+							ProbeWorld + FVector(0.f, 1200.f, 50.f);
+						if (RoadProbeDebugMaterialControl != nullptr)
+						{
+							RoadProbeDebugMaterialControl->SetStaticMesh(
+								Roads->GetStaticMesh());
+							RoadProbeDebugMaterialControl->SetWorldLocation(DebugRoadWorld);
+							RoadProbeDebugMaterialControl->SetWorldRotation(
+								ComponentTransform.GetRotation()
+									* RoadBatch[RoadProbeTransformIndex].GetRotation());
+							RoadProbeDebugMaterialControl->SetWorldScale3D(
+								ComponentTransform.GetScale3D()
+									* RoadBatch[RoadProbeTransformIndex].GetScale3D());
+							RoadProbeDebugMaterialControl->SetHiddenInGame(false);
+							RoadProbeDebugMaterialControl->SetVisibility(true, true);
+						}
+						const FVector RoadMaterialCubeWorld =
+							ProbeWorld + FVector(0.f, -1200.f, 75.f);
+						if (RoadProbeRoadMaterialCubeControl != nullptr)
+						{
+							RoadProbeRoadMaterialCubeControl->SetWorldLocation(
+								RoadMaterialCubeWorld);
+							RoadProbeRoadMaterialCubeControl->SetWorldScale3D(
+								FVector(4.f, 4.f, 0.25f));
+							RoadProbeRoadMaterialCubeControl->SetHiddenInGame(false);
+							RoadProbeRoadMaterialCubeControl->SetVisibility(true, true);
 						}
 						const FVector StaticCubeWorld =
 							ProbeWorld + FVector(-600.f, 0.f, 75.f);
@@ -2294,12 +2283,14 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 							RoadProbeHismCubeControl->SetVisibility(true, true);
 						}
 						FHuntixAndroidBridge::Diag(FString::Printf(
-							TEXT("[Strade] render markers: forward=(%.1f,%.1f,%.1f) road=(%.1f,%.1f,%.1f) staticRoadControl=%d staticCube=(%.1f,%.1f,%.1f) hismCube=(%.1f,%.1f,%.1f) hismInstances=%d"),
-							ForwardMarkerWorld.X, ForwardMarkerWorld.Y,
-							ForwardMarkerWorld.Z, RoadMarkerWorld.X,
+							TEXT("[Strade] render markers: road=(%.1f,%.1f,%.1f) staticRoadControl=%d debugRoad=(%.1f,%.1f,%.1f) roadMaterialCube=(%.1f,%.1f,%.1f) staticCube=(%.1f,%.1f,%.1f) hismCube=(%.1f,%.1f,%.1f) hismInstances=%d"),
+							RoadMarkerWorld.X,
 							RoadMarkerWorld.Y, RoadMarkerWorld.Z,
 							RoadProbeStaticRoadControl != nullptr
 								&& RoadProbeStaticRoadControl->GetStaticMesh() != nullptr ? 1 : 0,
+							DebugRoadWorld.X, DebugRoadWorld.Y, DebugRoadWorld.Z,
+							RoadMaterialCubeWorld.X, RoadMaterialCubeWorld.Y,
+							RoadMaterialCubeWorld.Z,
 							StaticCubeWorld.X, StaticCubeWorld.Y, StaticCubeWorld.Z,
 							HismCubeWorld.X, HismCubeWorld.Y, HismCubeWorld.Z,
 							RoadProbeHismCubeControl != nullptr

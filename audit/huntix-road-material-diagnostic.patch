@@ -1,0 +1,126 @@
+diff --git a/backend/test_unreal_world_builder_regressions.py b/backend/test_unreal_world_builder_regressions.py
+index a574720e..51de8919 100644
+--- a/backend/test_unreal_world_builder_regressions.py
++++ b/backend/test_unreal_world_builder_regressions.py
+@@ -145,6 +145,20 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
+         self.assertIn("RoadProbeHismCubeControl->AddInstance(FTransform(", source)
+         self.assertIn("hismInstances=%d", source)
+ 
++    def test_road_probe_separates_mesh_and_material_visibility(self):
++        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
++        header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
++        self.assertIn("RoadProbeDebugMaterialControl", header)
++        self.assertIn("RoadProbeRoadMaterialCubeControl", header)
++        self.assertIn("SetProbeColor(RoadProbeDebugMaterialControl", source)
++        self.assertIn(
++            "RoadProbeRoadMaterialCubeControl->SetMaterial(0, RoadMaterial)",
++            source,
++        )
++        self.assertIn("debugRoad=(%.1f,%.1f,%.1f)", source)
++        self.assertIn("roadMaterialCube=(%.1f,%.1f,%.1f)", source)
++        self.assertIn("RoadProbeDebugMaterialControl->SetStaticMesh(\n\t\t\t\t\t\t\t\tRoads->GetStaticMesh())", source)
++
+     def test_road_pieces_and_verges_are_clipped_to_build_ring_and_dem(self):
+         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+         self.assertIn("bOutsideBuildBounds", source)
+diff --git a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+index d5eacc8f..44257c21 100644
+--- a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
++++ b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+@@ -103,6 +103,8 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
+ 	RoadProbeForwardMarker = MakeProbeMarker(TEXT("RoadProbeForwardMarker"));
+ 	RoadProbeRoadMarker = MakeProbeMarker(TEXT("RoadProbeRoadMarker"));
+ 	RoadProbeStaticRoadControl = MakeProbeMarker(TEXT("RoadProbeStaticRoadControl"));
++	RoadProbeDebugMaterialControl = MakeProbeMarker(TEXT("RoadProbeDebugMaterialControl"));
++	RoadProbeRoadMaterialCubeControl = MakeProbeMarker(TEXT("RoadProbeRoadMaterialCubeControl"));
+ 	RoadProbeStaticCubeControl = MakeProbeMarker(TEXT("RoadProbeStaticCubeControl"));
+ 
+ 	auto MakeISM = [this](const TCHAR* Name) -> UHierarchicalInstancedStaticMeshComponent*
+@@ -234,6 +236,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
+ 		RoadProbeForwardMarker->SetStaticMesh(CubeMesh.Object);
+ 		RoadProbeRoadMarker->SetStaticMesh(CubeMesh.Object);
+ 		RoadProbeStaticRoadControl->SetStaticMesh(CubeMesh.Object);
++		RoadProbeRoadMaterialCubeControl->SetStaticMesh(CubeMesh.Object);
+ 		RoadProbeStaticCubeControl->SetStaticMesh(CubeMesh.Object);
+ 		RoadProbeHismCubeControl->SetStaticMesh(CubeMesh.Object);
+ 	}
+@@ -514,6 +517,11 @@ void AHuntixWorldBuilder::SetupMaterials()
+ 	SetProbeColor(RoadProbeRoadMarker, FLinearColor(1.f, 0.f, 1.f));
+ 	SetProbeColor(RoadProbeStaticCubeControl, FLinearColor(0.f, 1.f, 0.f));
+ 	SetProbeColor(RoadProbeHismCubeControl, FLinearColor(1.f, 1.f, 0.f));
++	SetProbeColor(RoadProbeDebugMaterialControl, FLinearColor(0.f, 0.35f, 1.f));
++	if (RoadProbeRoadMaterialCubeControl != nullptr && RoadMaterial != nullptr)
++	{
++		RoadProbeRoadMaterialCubeControl->SetMaterial(0, RoadMaterial);
++	}
+ 	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
+ 	BuildingMaterials.Reset();
+ 	BuildingAccentMaterials.Reset();
+@@ -2270,6 +2278,33 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
+ 							RoadProbeStaticRoadControl->SetHiddenInGame(false);
+ 							RoadProbeStaticRoadControl->SetVisibility(true, true);
+ 						}
++						const FVector DebugRoadWorld =
++							ProbeWorld + FVector(0.f, 1200.f, 50.f);
++						if (RoadProbeDebugMaterialControl != nullptr)
++						{
++							RoadProbeDebugMaterialControl->SetStaticMesh(
++								Roads->GetStaticMesh());
++							RoadProbeDebugMaterialControl->SetWorldLocation(DebugRoadWorld);
++							RoadProbeDebugMaterialControl->SetWorldRotation(
++								ComponentTransform.GetRotation()
++									* RoadBatch[RoadProbeTransformIndex].GetRotation());
++							RoadProbeDebugMaterialControl->SetWorldScale3D(
++								ComponentTransform.GetScale3D()
++									* RoadBatch[RoadProbeTransformIndex].GetScale3D());
++							RoadProbeDebugMaterialControl->SetHiddenInGame(false);
++							RoadProbeDebugMaterialControl->SetVisibility(true, true);
++						}
++						const FVector RoadMaterialCubeWorld =
++							ProbeWorld + FVector(0.f, -1200.f, 75.f);
++						if (RoadProbeRoadMaterialCubeControl != nullptr)
++						{
++							RoadProbeRoadMaterialCubeControl->SetWorldLocation(
++								RoadMaterialCubeWorld);
++							RoadProbeRoadMaterialCubeControl->SetWorldScale3D(
++								FVector(4.f, 4.f, 0.25f));
++							RoadProbeRoadMaterialCubeControl->SetHiddenInGame(false);
++							RoadProbeRoadMaterialCubeControl->SetVisibility(true, true);
++						}
+ 						const FVector StaticCubeWorld =
+ 							ProbeWorld + FVector(-600.f, 0.f, 75.f);
+ 						if (RoadProbeStaticCubeControl != nullptr)
+@@ -2294,12 +2329,15 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
+ 							RoadProbeHismCubeControl->SetVisibility(true, true);
+ 						}
+ 						FHuntixAndroidBridge::Diag(FString::Printf(
+-							TEXT("[Strade] render markers: forward=(%.1f,%.1f,%.1f) road=(%.1f,%.1f,%.1f) staticRoadControl=%d staticCube=(%.1f,%.1f,%.1f) hismCube=(%.1f,%.1f,%.1f) hismInstances=%d"),
++							TEXT("[Strade] render markers: forward=(%.1f,%.1f,%.1f) road=(%.1f,%.1f,%.1f) staticRoadControl=%d debugRoad=(%.1f,%.1f,%.1f) roadMaterialCube=(%.1f,%.1f,%.1f) staticCube=(%.1f,%.1f,%.1f) hismCube=(%.1f,%.1f,%.1f) hismInstances=%d"),
+ 							ForwardMarkerWorld.X, ForwardMarkerWorld.Y,
+ 							ForwardMarkerWorld.Z, RoadMarkerWorld.X,
+ 							RoadMarkerWorld.Y, RoadMarkerWorld.Z,
+ 							RoadProbeStaticRoadControl != nullptr
+ 								&& RoadProbeStaticRoadControl->GetStaticMesh() != nullptr ? 1 : 0,
++							DebugRoadWorld.X, DebugRoadWorld.Y, DebugRoadWorld.Z,
++							RoadMaterialCubeWorld.X, RoadMaterialCubeWorld.Y,
++							RoadMaterialCubeWorld.Z,
+ 							StaticCubeWorld.X, StaticCubeWorld.Y, StaticCubeWorld.Z,
+ 							HismCubeWorld.X, HismCubeWorld.Y, HismCubeWorld.Z,
+ 							RoadProbeHismCubeControl != nullptr
+diff --git a/unreal/Source/Huntix/Public/HuntixWorldBuilder.h b/unreal/Source/Huntix/Public/HuntixWorldBuilder.h
+index 9c765fcd..1faa6a57 100644
+--- a/unreal/Source/Huntix/Public/HuntixWorldBuilder.h
++++ b/unreal/Source/Huntix/Public/HuntixWorldBuilder.h
+@@ -130,6 +130,12 @@ private:
+ 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
+ 	TObjectPtr<UStaticMeshComponent> RoadProbeStaticRoadControl;
+ 
++	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
++	TObjectPtr<UStaticMeshComponent> RoadProbeDebugMaterialControl;
++
++	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
++	TObjectPtr<UStaticMeshComponent> RoadProbeRoadMaterialCubeControl;
++
+ 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
+ 	TObjectPtr<UStaticMeshComponent> RoadProbeStaticCubeControl;
+ 

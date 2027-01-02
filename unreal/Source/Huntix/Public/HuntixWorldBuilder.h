@@ -122,13 +122,16 @@ private:
 	TObjectPtr<UProceduralMeshComponent> Terrain;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
-	TObjectPtr<UStaticMeshComponent> RoadProbeForwardMarker;
-
-	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
 	TObjectPtr<UStaticMeshComponent> RoadProbeRoadMarker;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
 	TObjectPtr<UStaticMeshComponent> RoadProbeStaticRoadControl;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
+	TObjectPtr<UStaticMeshComponent> RoadProbeDebugMaterialControl;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
+	TObjectPtr<UStaticMeshComponent> RoadProbeRoadMaterialCubeControl;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
 	TObjectPtr<UStaticMeshComponent> RoadProbeStaticCubeControl;
@@ -246,7 +249,6 @@ private:
 	uint32 RoadBuildGeneration = 0;
 	double RoadBuildStartSeconds = 0.0;
 	double LastRoadProgressLogSeconds = 0.0;
-	double LastProbeMarkerLogSeconds = 0.0;
 	mutable TMap<int64, float> ElevationCache;
 	bool bHasCenter = false;
 	bool bStreamingSelfTest = false;

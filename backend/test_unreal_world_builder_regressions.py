@@ -115,21 +115,18 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
     def test_road_render_diagnostic_uses_visible_static_mesh_markers(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
         header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
-        self.assertIn("RoadProbeForwardMarker", header)
+        self.assertNotIn("RoadProbeForwardMarker", header)
+        self.assertNotIn("RoadProbeForwardMarker", source)
         self.assertIn("RoadProbeRoadMarker", header)
-        self.assertIn("SetProbeColor(RoadProbeForwardMarker", source)
         self.assertIn("SetProbeColor(RoadProbeRoadMarker", source)
-        self.assertIn("SetWorldLocation(ForwardMarkerWorld)", source)
         self.assertIn("SetWorldLocation(RoadMarkerWorld)", source)
         self.assertIn("SetVisibility(true, true)", source)
-        self.assertIn("[Strade] render markers: forward=", source)
+        self.assertIn("[Strade] render markers: road=", source)
 
-    def test_cyan_probe_tracks_camera_and_static_road_control_matches_hism_mesh(self):
+    def test_static_road_control_matches_hism_mesh(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
         header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
         self.assertIn("RoadProbeStaticRoadControl", header)
-        self.assertIn("Camera->GetCameraLocation()", source)
-        self.assertIn("RoadProbeForwardMarker->SetWorldLocation(MarkerLocation)", source)
         self.assertIn("RoadProbeStaticRoadControl->SetStaticMesh(Roads->GetStaticMesh())", source)
         self.assertIn("RoadProbeStaticRoadControl->SetMaterial(0, RoadMaterial)", source)
         self.assertIn("staticRoadControl=%d", source)
@@ -144,6 +141,20 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         self.assertIn("RoadProbeStaticCubeControl->SetWorldLocation(StaticCubeWorld)", source)
         self.assertIn("RoadProbeHismCubeControl->AddInstance(FTransform(", source)
         self.assertIn("hismInstances=%d", source)
+
+    def test_road_probe_separates_mesh_and_material_visibility(self):
+        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+        header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
+        self.assertIn("RoadProbeDebugMaterialControl", header)
+        self.assertIn("RoadProbeRoadMaterialCubeControl", header)
+        self.assertIn("SetProbeColor(RoadProbeDebugMaterialControl", source)
+        self.assertIn(
+            "RoadProbeRoadMaterialCubeControl->SetMaterial(0, RoadMaterial)",
+            source,
+        )
+        self.assertIn("debugRoad=(%.1f,%.1f,%.1f)", source)
+        self.assertIn("roadMaterialCube=(%.1f,%.1f,%.1f)", source)
+        self.assertIn("RoadProbeDebugMaterialControl->SetStaticMesh(\n\t\t\t\t\t\t\t\tRoads->GetStaticMesh())", source)
 
     def test_road_pieces_and_verges_are_clipped_to_build_ring_and_dem(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
