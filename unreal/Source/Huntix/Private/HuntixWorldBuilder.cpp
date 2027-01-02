@@ -7,8 +7,10 @@
 #include "HuntixTileSubsystem.h"
 #include "HuntixTileTypes.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -83,6 +85,23 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
+
+	auto MakeProbeMarker = [this](const TCHAR* Name) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* Marker =
+			CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Marker->SetupAttachment(Root);
+		Marker->SetMobility(EComponentMobility::Movable);
+		Marker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Marker->SetGenerateOverlapEvents(false);
+		Marker->SetCanEverAffectNavigation(false);
+		Marker->SetCastShadow(false);
+		Marker->SetHiddenInGame(true);
+		Marker->SetVisibility(false);
+		return Marker;
+	};
+	RoadProbeForwardMarker = MakeProbeMarker(TEXT("RoadProbeForwardMarker"));
+	RoadProbeRoadMarker = MakeProbeMarker(TEXT("RoadProbeRoadMarker"));
 
 	auto MakeISM = [this](const TCHAR* Name) -> UHierarchicalInstancedStaticMeshComponent*
 	{
@@ -208,6 +227,8 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		Roofs->SetStaticMesh(CubeMesh.Object);
 		Parks->SetStaticMesh(CubeMesh.Object);
 		BuildingColliders->SetStaticMesh(CubeMesh.Object);
+		RoadProbeForwardMarker->SetStaticMesh(CubeMesh.Object);
+		RoadProbeRoadMarker->SetStaticMesh(CubeMesh.Object);
 	}
 	if (SidewalkMeshAsset.Succeeded())
 	{
@@ -466,6 +487,24 @@ void AHuntixWorldBuilder::SetupMaterials()
 		RoadMaterial != nullptr ? 1 : 0,
 		SidewalkMaterial != nullptr ? 1 : 0,
 		LineMaterial != nullptr ? 1 : 0));
+	UMaterialInterface* ProbeBase = LoadMat(
+		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (ProbeBase == nullptr) ProbeBase = FlatBase;
+	auto SetProbeColor = [this, ProbeBase](UStaticMeshComponent* Marker,
+		const FLinearColor& Color)
+	{
+		if (Marker == nullptr || ProbeBase == nullptr) return;
+		UMaterialInstanceDynamic* ProbeMaterial =
+			UMaterialInstanceDynamic::Create(ProbeBase, this);
+		if (ProbeMaterial == nullptr) return;
+		ProbeMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+		ProbeMaterial->SetVectorParameterValue(TEXT("BaseColor"), Color);
+		ProbeMaterial->SetVectorParameterValue(TEXT("Tint"), Color);
+		ProbeMaterial->SetVectorParameterValue(TEXT("EmissiveColor"), Color);
+		Marker->SetMaterial(0, ProbeMaterial);
+	};
+	SetProbeColor(RoadProbeForwardMarker, FLinearColor(0.f, 1.f, 1.f));
+	SetProbeColor(RoadProbeRoadMarker, FLinearColor(1.f, 0.f, 1.f));
 	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
 	BuildingMaterials.Reset();
 	BuildingAccentMaterials.Reset();
@@ -2156,6 +2195,41 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					{
 						const FVector ProbeWorld = ComponentTransform.TransformPosition(
 							RoadBatch[RoadProbeTransformIndex].GetLocation());
+						FVector ForwardMarkerWorld = Pawn->GetActorLocation()
+							+ Pawn->GetActorForwardVector() * 500.f
+							+ FVector(0.f, 0.f, 100.f);
+						if (Controller->PlayerCameraManager != nullptr)
+						{
+							ForwardMarkerWorld =
+								Controller->PlayerCameraManager->GetCameraLocation()
+								+ Controller->PlayerCameraManager->GetCameraRotation().Vector()
+								* 500.f;
+						}
+						if (RoadProbeForwardMarker != nullptr)
+						{
+							RoadProbeForwardMarker->SetWorldLocation(ForwardMarkerWorld);
+							RoadProbeForwardMarker->SetWorldScale3D(FVector(2.f));
+							RoadProbeForwardMarker->SetHiddenInGame(false);
+							RoadProbeForwardMarker->SetVisibility(true, true);
+						}
+						const FVector RoadMarkerWorld =
+							ProbeWorld + FVector(0.f, 0.f, 200.f);
+						if (RoadProbeRoadMarker != nullptr)
+						{
+							RoadProbeRoadMarker->SetWorldLocation(RoadMarkerWorld);
+							RoadProbeRoadMarker->SetWorldScale3D(FVector(2.f));
+							RoadProbeRoadMarker->SetHiddenInGame(false);
+							RoadProbeRoadMarker->SetVisibility(true, true);
+						}
+						FHuntixAndroidBridge::Diag(FString::Printf(
+							TEXT("[Strade] render markers: forward=(%.1f,%.1f,%.1f) road=(%.1f,%.1f,%.1f) forwardVisible=%d roadVisible=%d"),
+							ForwardMarkerWorld.X, ForwardMarkerWorld.Y,
+							ForwardMarkerWorld.Z, RoadMarkerWorld.X,
+							RoadMarkerWorld.Y, RoadMarkerWorld.Z,
+							RoadProbeForwardMarker != nullptr
+								&& RoadProbeForwardMarker->IsVisible() ? 1 : 0,
+							RoadProbeRoadMarker != nullptr
+								&& RoadProbeRoadMarker->IsVisible() ? 1 : 0));
 						FHuntixAndroidBridge::Diag(FString::Printf(
 							TEXT("[Strade] probe prepared index=%d world=(%.1f,%.1f,%.1f) distPlayer=%.1f"),
 							RoadProbeTransformIndex, ProbeWorld.X, ProbeWorld.Y, ProbeWorld.Z,

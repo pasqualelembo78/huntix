@@ -112,6 +112,18 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
             source,
         )
 
+    def test_road_render_diagnostic_uses_visible_static_mesh_markers(self):
+        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+        header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
+        self.assertIn("RoadProbeForwardMarker", header)
+        self.assertIn("RoadProbeRoadMarker", header)
+        self.assertIn("SetProbeColor(RoadProbeForwardMarker", source)
+        self.assertIn("SetProbeColor(RoadProbeRoadMarker", source)
+        self.assertIn("SetWorldLocation(ForwardMarkerWorld)", source)
+        self.assertIn("SetWorldLocation(RoadMarkerWorld)", source)
+        self.assertIn("SetVisibility(true, true)", source)
+        self.assertIn("[Strade] render markers: forward=", source)
+
     def test_road_pieces_and_verges_are_clipped_to_build_ring_and_dem(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
         self.assertIn("bOutsideBuildBounds", source)

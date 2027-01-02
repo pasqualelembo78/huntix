@@ -10,6 +10,7 @@ class UHierarchicalInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class USceneComponent;
+class UStaticMeshComponent;
 class UTextRenderComponent;
 struct FHuntixTileGeo;
 
@@ -119,6 +120,12 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UProceduralMeshComponent> Terrain;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
+	TObjectPtr<UStaticMeshComponent> RoadProbeForwardMarker;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
+	TObjectPtr<UStaticMeshComponent> RoadProbeRoadMarker;
 
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Roads;
