@@ -124,6 +124,16 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         self.assertIn("SetVisibility(true, true)", source)
         self.assertIn("[Strade] render markers: forward=", source)
 
+    def test_cyan_probe_tracks_camera_and_static_road_control_matches_hism_mesh(self):
+        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+        header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
+        self.assertIn("RoadProbeStaticRoadControl", header)
+        self.assertIn("Camera->GetCameraLocation()", source)
+        self.assertIn("RoadProbeForwardMarker->SetWorldLocation(MarkerLocation)", source)
+        self.assertIn("RoadProbeStaticRoadControl->SetStaticMesh(Roads->GetStaticMesh())", source)
+        self.assertIn("RoadProbeStaticRoadControl->SetMaterial(0, RoadMaterial)", source)
+        self.assertIn("staticRoadControl=%d", source)
+
     def test_road_pieces_and_verges_are_clipped_to_build_ring_and_dem(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
         self.assertIn("bOutsideBuildBounds", source)

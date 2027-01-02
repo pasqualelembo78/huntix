@@ -102,6 +102,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	};
 	RoadProbeForwardMarker = MakeProbeMarker(TEXT("RoadProbeForwardMarker"));
 	RoadProbeRoadMarker = MakeProbeMarker(TEXT("RoadProbeRoadMarker"));
+	RoadProbeStaticRoadControl = MakeProbeMarker(TEXT("RoadProbeStaticRoadControl"));
 
 	auto MakeISM = [this](const TCHAR* Name) -> UHierarchicalInstancedStaticMeshComponent*
 	{
@@ -229,6 +230,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		BuildingColliders->SetStaticMesh(CubeMesh.Object);
 		RoadProbeForwardMarker->SetStaticMesh(CubeMesh.Object);
 		RoadProbeRoadMarker->SetStaticMesh(CubeMesh.Object);
+		RoadProbeStaticRoadControl->SetStaticMesh(CubeMesh.Object);
 	}
 	if (SidewalkMeshAsset.Succeeded())
 	{
@@ -1036,6 +1038,31 @@ void AHuntixWorldBuilder::TickIncrementalRoadBuild(double BudgetSeconds)
 void AHuntixWorldBuilder::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (RoadProbeForwardMarker != nullptr && RoadProbeForwardMarker->IsVisible())
+	{
+		if (UWorld* World = GetWorld())
+		{
+			if (APlayerController* Controller = World->GetFirstPlayerController())
+			{
+				if (APlayerCameraManager* Camera = Controller->PlayerCameraManager)
+				{
+					const FVector CameraLocation = Camera->GetCameraLocation();
+					const FVector MarkerLocation = CameraLocation
+						+ Camera->GetCameraRotation().Vector() * 300.f;
+					RoadProbeForwardMarker->SetWorldLocation(MarkerLocation);
+					const double Now = FPlatformTime::Seconds();
+					if (Now - LastProbeMarkerLogSeconds >= 2.0)
+					{
+						LastProbeMarkerLogSeconds = Now;
+						FHuntixAndroidBridge::Diag(FString::Printf(
+							TEXT("[Strade] cyan camera marker=(%.1f,%.1f,%.1f) camera=(%.1f,%.1f,%.1f)"),
+							MarkerLocation.X, MarkerLocation.Y, MarkerLocation.Z,
+							CameraLocation.X, CameraLocation.Y, CameraLocation.Z));
+					}
+				}
+			}
+		}
+	}
 	TickIncrementalRoadBuild(0.002);
 	UpdateTraffic(DeltaSeconds);
 }
@@ -2221,11 +2248,28 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 							RoadProbeRoadMarker->SetHiddenInGame(false);
 							RoadProbeRoadMarker->SetVisibility(true, true);
 						}
+						if (RoadProbeStaticRoadControl != nullptr)
+						{
+							RoadProbeStaticRoadControl->SetStaticMesh(Roads->GetStaticMesh());
+							RoadProbeStaticRoadControl->SetMaterial(0, RoadMaterial);
+							RoadProbeStaticRoadControl->SetWorldLocation(
+								ProbeWorld + FVector(0.f, 0.f, 50.f));
+							RoadProbeStaticRoadControl->SetWorldRotation(
+								ComponentTransform.GetRotation()
+									* RoadBatch[RoadProbeTransformIndex].GetRotation());
+							RoadProbeStaticRoadControl->SetWorldScale3D(
+								ComponentTransform.GetScale3D()
+									* RoadBatch[RoadProbeTransformIndex].GetScale3D());
+							RoadProbeStaticRoadControl->SetHiddenInGame(false);
+							RoadProbeStaticRoadControl->SetVisibility(true, true);
+						}
 						FHuntixAndroidBridge::Diag(FString::Printf(
-							TEXT("[Strade] render markers: forward=(%.1f,%.1f,%.1f) road=(%.1f,%.1f,%.1f) forwardVisible=%d roadVisible=%d"),
+							TEXT("[Strade] render markers: forward=(%.1f,%.1f,%.1f) road=(%.1f,%.1f,%.1f) staticRoadControl=%d forwardVisible=%d roadVisible=%d"),
 							ForwardMarkerWorld.X, ForwardMarkerWorld.Y,
 							ForwardMarkerWorld.Z, RoadMarkerWorld.X,
 							RoadMarkerWorld.Y, RoadMarkerWorld.Z,
+							RoadProbeStaticRoadControl != nullptr
+								&& RoadProbeStaticRoadControl->GetStaticMesh() != nullptr ? 1 : 0,
 							RoadProbeForwardMarker != nullptr
 								&& RoadProbeForwardMarker->IsVisible() ? 1 : 0,
 							RoadProbeRoadMarker != nullptr
