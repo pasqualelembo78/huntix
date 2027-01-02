@@ -1402,7 +1402,7 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 					P1.Lat, P1.Lng, StarterHouseLat, StarterHouseLng);
 				const float SegmentLength = FVector::Dist2D(Start, End);
 				const int32 Samples = FMath::Max(1,
-					FMath::CeilToInt(SegmentLength / 8.0f));
+					FMath::CeilToInt(SegmentLength / 2.0f));
 				const double RoadHalfWidth = Width * 0.5;
 				int32 NeighborCount = 0;
 				const HuntixPlaces::FStarterNeighborFootprint* Neighbors =
@@ -1449,11 +1449,6 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				const FHuntixGeoPoint& P1 = Road.Points[Index];
 				if (!HasElevationAt(P0.Lat, P0.Lng) ||
 					!HasElevationAt(P1.Lat, P1.Lng))
-				{
-					++RoadPiecesOutsideRing;
-					continue;
-				}
-				if (SegmentCrossesStarterFootprint(P0, P1))
 				{
 					++RoadPiecesOutsideRing;
 					continue;
@@ -1554,6 +1549,22 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 				{
 					const float Alpha0 = static_cast<float>(PieceIndex) / PieceCount;
 					const float Alpha1 = static_cast<float>(PieceIndex + 1) / PieceCount;
+					const FHuntixGeoPoint PieceGeoA{
+						FMath::Lerp(P0.Lat, P1.Lat, static_cast<double>(Alpha0)),
+						FMath::Lerp(P0.Lng, P1.Lng, static_cast<double>(Alpha0))};
+					const FHuntixGeoPoint PieceGeoB{
+						FMath::Lerp(P0.Lat, P1.Lat, static_cast<double>(Alpha1)),
+						FMath::Lerp(P0.Lng, P1.Lng, static_cast<double>(Alpha1))};
+					if (SegmentCrossesStarterFootprint(PieceGeoA, PieceGeoB))
+					{
+						++RoadPiecesOutsideRing;
+						if (bDrivable && Lane.Num() >= 2)
+						{
+							TrafficCandidates.Add(MoveTemp(Lane));
+						}
+						Lane.Reset();
+						continue;
+					}
 					const FVector PieceA = PieceIndex == 0 ? A : SampleRoadPoint(Alpha0);
 					const FVector PieceB = PieceIndex == PieceCount - 1
 						? B : SampleRoadPoint(Alpha1);

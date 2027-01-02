@@ -67,8 +67,10 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
         self.assertIn("SegmentCrossesStarterFootprint", source)
         self.assertIn("HuntixPlaces::StarterHouseHalfWidthM", source)
-        self.assertIn("SegmentLength / 8.0f", source)
-        self.assertIn("if (SegmentCrossesStarterFootprint(P0, P1))", source)
+        self.assertIn("SegmentLength / 2.0f", source)
+        self.assertIn("if (SegmentCrossesStarterFootprint(PieceGeoA, PieceGeoB))", source)
+        self.assertNotIn("SegmentCrossesStarterFootprint(P0, P1)", source)
+        self.assertIn("MaxRoadPieceLengthCm", source)
 
     def test_dem_house_footprint_is_cut_out_and_blended(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")

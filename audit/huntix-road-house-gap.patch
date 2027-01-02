@@ -1,0 +1,61 @@
+--- a/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
++++ b/unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp
+@@ -1403,7 +1403,7 @@
+ 					P1.Lat, P1.Lng, StarterHouseLat, StarterHouseLng);
+ 				const float SegmentLength = FVector::Dist2D(Start, End);
+ 				const int32 Samples = FMath::Max(1,
+-					FMath::CeilToInt(SegmentLength / 8.0f));
++					FMath::CeilToInt(SegmentLength / 2.0f));
+ 				const double RoadHalfWidth = Width * 0.5;
+ 				int32 NeighborCount = 0;
+ 				const HuntixPlaces::FStarterNeighborFootprint* Neighbors =
+@@ -1454,11 +1454,6 @@
+ 					++RoadPiecesOutsideRing;
+ 					continue;
+ 				}
+-				if (SegmentCrossesStarterFootprint(P0, P1))
+-				{
+-					++RoadPiecesOutsideRing;
+-					continue;
+-				}
+ 				int32 I0 = 0;
+ 				int32 J0 = 0;
+ 				int32 I1 = 0;
+@@ -1555,6 +1550,22 @@
+ 				{
+ 					const float Alpha0 = static_cast<float>(PieceIndex) / PieceCount;
+ 					const float Alpha1 = static_cast<float>(PieceIndex + 1) / PieceCount;
++					const FHuntixGeoPoint PieceGeoA{
++						FMath::Lerp(P0.Lat, P1.Lat, static_cast<double>(Alpha0)),
++						FMath::Lerp(P0.Lng, P1.Lng, static_cast<double>(Alpha0))};
++					const FHuntixGeoPoint PieceGeoB{
++						FMath::Lerp(P0.Lat, P1.Lat, static_cast<double>(Alpha1)),
++						FMath::Lerp(P0.Lng, P1.Lng, static_cast<double>(Alpha1))};
++					if (SegmentCrossesStarterFootprint(PieceGeoA, PieceGeoB))
++					{
++						++RoadPiecesOutsideRing;
++						if (bDrivable && Lane.Num() >= 2)
++						{
++							TrafficCandidates.Add(MoveTemp(Lane));
++						}
++						Lane.Reset();
++						continue;
++					}
+ 					const FVector PieceA = PieceIndex == 0 ? A : SampleRoadPoint(Alpha0);
+ 					const FVector PieceB = PieceIndex == PieceCount - 1
+ 						? B : SampleRoadPoint(Alpha1);
+--- a/backend/test_unreal_world_builder_regressions.py
++++ b/backend/test_unreal_world_builder_regressions.py
+@@ -67,8 +67,10 @@
+         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+         self.assertIn("SegmentCrossesStarterFootprint", source)
+         self.assertIn("HuntixPlaces::StarterHouseHalfWidthM", source)
+-        self.assertIn("SegmentLength / 8.0f", source)
+-        self.assertIn("if (SegmentCrossesStarterFootprint(P0, P1))", source)
++        self.assertIn("SegmentLength / 2.0f", source)
++        self.assertIn("if (SegmentCrossesStarterFootprint(PieceGeoA, PieceGeoB))", source)
++        self.assertNotIn("SegmentCrossesStarterFootprint(P0, P1)", source)
++        self.assertIn("MaxRoadPieceLengthCm", source)
+ 
+     def test_dem_house_footprint_is_cut_out_and_blended(self):
+         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
