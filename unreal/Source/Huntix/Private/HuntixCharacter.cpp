@@ -1634,8 +1634,18 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	// e' un gradino, e' un collider estraneo (tetto di un edificio OSM dentro
 	// la villa). Prendiamo il piano piu' alto fra quelli raggiungibili.
 	const float MaxZ = FMath::Min(HeadZ, FeetZNow + FMath::Max(0.f, MaxUp));
+	constexpr float TerrainStepTolerance = 10.f;
 	const FHitResult* Best = nullptr;
 	const FHitResult* BestStructural = nullptr;
+	auto IsTerrain = [](const FHitResult& Hit) -> bool
+	{
+		const FString CompName = Hit.GetComponent() != nullptr
+			? Hit.GetComponent()->GetName() : FString();
+		const FString ActorName = Hit.GetActor() != nullptr
+			? Hit.GetActor()->GetName() : FString();
+		return CompName.Contains(TEXT("Terrain"))
+			|| ActorName.Contains(TEXT("WorldBuilder"));
+	};
 	auto IsStructural = [](const FHitResult& Hit) -> bool
 	{
 		const FString CompName = Hit.GetComponent() != nullptr ? Hit.GetComponent()->GetName() : FString();
@@ -1655,8 +1665,11 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 		// Si scarta l'hit e si continua: sotto un soppalco basso il pavimento
 		// vero e' piu' giu'.
 		if (Hit.ImpactPoint.Z > HeadZ) continue;
-		// Fuori portata a gradino: non ci si sale camminando.
-		if (Hit.ImpactPoint.Z > MaxZ) continue;
+		// Il DEM e la collisione del terreno possono differire di pochi cm:
+		// tollera un piccolo margine solo sul terreno, non su edifici o arredi.
+		const float HitMaxZ = MaxZ
+			+ (IsTerrain(Hit) ? TerrainStepTolerance : 0.f);
+		if (Hit.ImpactPoint.Z > HitMaxZ) continue;
 		if (IsStructural(Hit))
 		{
 			if (BestStructural == nullptr || Hit.ImpactPoint.Z > BestStructural->ImpactPoint.Z)
@@ -1678,10 +1691,7 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 	// subito sotto (anche oltre MaxZ di passo, entro 250cm sotto i piedi).
 	if (Best != nullptr && BestStructural == nullptr)
 	{
-		const FString BestComp = Best->GetComponent() ? Best->GetComponent()->GetName() : FString();
-		const FString BestActor = Best->GetActor() ? Best->GetActor()->GetName() : FString();
-		const bool bBestIsTerrain = BestComp.Contains(TEXT("Terrain")) || BestActor.Contains(TEXT("WorldBuilder"));
-		if (bBestIsTerrain)
+		if (IsTerrain(*Best))
 		{
 			for (const FHitResult& Hit : Hits)
 			{
@@ -1759,13 +1769,13 @@ bool AHuntixCharacter::TracePhysicalFloor(const FVector& Loc, float HalfHeight,
 			for (int32 i = 0; i < N; ++i)
 			{
 				const FHitResult& H = Hits[i];
-				TopHits += FString::Printf(TEXT("[%s/%s z=%.0f nz=%.2f st=%d]"),
+				TopHits += FString::Printf(TEXT("[%s/%s z=%.1f nz=%.2f st=%d]"),
 					H.GetActor() ? *H.GetActor()->GetName() : TEXT("null"),
 					H.GetComponent() ? *H.GetComponent()->GetName() : TEXT("null"),
 					H.ImpactPoint.Z, H.ImpactNormal.Z, H.bStartPenetrating ? 1 : 0);
 			}
 			FHuntixAndroidBridge::Diag(FString::Printf(
-				TEXT("[Floor] NOHIT hits=%d feetZ=%.0f maxZ=%.0f headZ=%.0f maxUp=%.0f loc=%.0f,%.0f,%.0f %s"),
+				TEXT("[Floor] NOHIT hits=%d feetZ=%.1f maxZ=%.1f headZ=%.1f maxUp=%.1f loc=%.0f,%.0f,%.0f %s"),
 				Hits.Num(), FeetZNow, MaxZ, HeadZ, MaxUp, Loc.X, Loc.Y, Loc.Z, *TopHits));
 		}
 		return false;

@@ -88,6 +88,12 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         self.assertIn("if (!bHasGround)", character)
         self.assertIn("TracePhysicalFloor(Loc, HalfHeight", character)
 
+    def test_ground_trace_tolerates_terrain_boundary_without_widening_other_surfaces(self):
+        character = read("unreal/Source/Huntix/Private/HuntixCharacter.cpp")
+        self.assertIn("constexpr float TerrainStepTolerance = 10.f", character)
+        self.assertIn("IsTerrain(Hit) ? TerrainStepTolerance : 0.f", character)
+        self.assertIn("if (Hit.ImpactPoint.Z > HitMaxZ) continue", character)
+
     def test_pending_road_batches_are_invalidated_by_generation(self):
         header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
