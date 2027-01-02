@@ -103,6 +103,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	RoadProbeForwardMarker = MakeProbeMarker(TEXT("RoadProbeForwardMarker"));
 	RoadProbeRoadMarker = MakeProbeMarker(TEXT("RoadProbeRoadMarker"));
 	RoadProbeStaticRoadControl = MakeProbeMarker(TEXT("RoadProbeStaticRoadControl"));
+	RoadProbeStaticCubeControl = MakeProbeMarker(TEXT("RoadProbeStaticCubeControl"));
 
 	auto MakeISM = [this](const TCHAR* Name) -> UHierarchicalInstancedStaticMeshComponent*
 	{
@@ -133,6 +134,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	Terrain->SetCastShadow(false);
 
 	Roads = MakeISM(TEXT("Roads"));
+	RoadProbeHismCubeControl = MakeISM(TEXT("RoadProbeHismCubeControl"));
 	Sidewalks = MakeISM(TEXT("Sidewalks"));
 	RoadLines = MakeISM(TEXT("RoadLines"));
 	RoadCrossroads = MakeISM(TEXT("RoadCrossroads"));
@@ -176,6 +178,7 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 	// Culling per-istanza (HISM): le distanze sono in cm e vengono applicate
 	// dal renderer mobile, evitando di disegnare tutta la citta' ogni frame.
 	Roads->SetCullDistances(20000, 80000);
+	RoadProbeHismCubeControl->SetCullDistances(0, 0);
 	Sidewalks->SetCullDistances(15000, 50000);
 	RoadLines->SetCullDistances(15000, 50000);
 	RoadCrossroads->SetCullDistances(20000, 80000);
@@ -231,6 +234,8 @@ AHuntixWorldBuilder::AHuntixWorldBuilder()
 		RoadProbeForwardMarker->SetStaticMesh(CubeMesh.Object);
 		RoadProbeRoadMarker->SetStaticMesh(CubeMesh.Object);
 		RoadProbeStaticRoadControl->SetStaticMesh(CubeMesh.Object);
+		RoadProbeStaticCubeControl->SetStaticMesh(CubeMesh.Object);
+		RoadProbeHismCubeControl->SetStaticMesh(CubeMesh.Object);
 	}
 	if (SidewalkMeshAsset.Succeeded())
 	{
@@ -507,6 +512,8 @@ void AHuntixWorldBuilder::SetupMaterials()
 	};
 	SetProbeColor(RoadProbeForwardMarker, FLinearColor(0.f, 1.f, 1.f));
 	SetProbeColor(RoadProbeRoadMarker, FLinearColor(1.f, 0.f, 1.f));
+	SetProbeColor(RoadProbeStaticCubeControl, FLinearColor(0.f, 1.f, 0.f));
+	SetProbeColor(RoadProbeHismCubeControl, FLinearColor(1.f, 1.f, 0.f));
 	// Palette variata per edifici OSM (fallback procedurale): evita quartieri "tutti uguali".
 	BuildingMaterials.Reset();
 	BuildingAccentMaterials.Reset();
@@ -2263,17 +2270,40 @@ void AHuntixWorldBuilder::RebuildAround(int32 InI, int32 InJ)
 							RoadProbeStaticRoadControl->SetHiddenInGame(false);
 							RoadProbeStaticRoadControl->SetVisibility(true, true);
 						}
+						const FVector StaticCubeWorld =
+							ProbeWorld + FVector(-600.f, 0.f, 75.f);
+						if (RoadProbeStaticCubeControl != nullptr)
+						{
+							RoadProbeStaticCubeControl->SetWorldLocation(StaticCubeWorld);
+							RoadProbeStaticCubeControl->SetWorldScale3D(
+								FVector(4.f, 4.f, 0.25f));
+							RoadProbeStaticCubeControl->SetHiddenInGame(false);
+							RoadProbeStaticCubeControl->SetVisibility(true, true);
+						}
+						const FVector HismCubeWorld =
+							ProbeWorld + FVector(600.f, 0.f, 75.f);
+						if (RoadProbeHismCubeControl != nullptr)
+						{
+							RoadProbeHismCubeControl->ClearInstances();
+							RoadProbeHismCubeControl->AddInstance(FTransform(
+								FRotator::ZeroRotator,
+								RoadProbeHismCubeControl->GetComponentTransform()
+									.InverseTransformPosition(HismCubeWorld),
+								FVector(4.f, 4.f, 0.25f)));
+							RoadProbeHismCubeControl->SetHiddenInGame(false);
+							RoadProbeHismCubeControl->SetVisibility(true, true);
+						}
 						FHuntixAndroidBridge::Diag(FString::Printf(
-							TEXT("[Strade] render markers: forward=(%.1f,%.1f,%.1f) road=(%.1f,%.1f,%.1f) staticRoadControl=%d forwardVisible=%d roadVisible=%d"),
+							TEXT("[Strade] render markers: forward=(%.1f,%.1f,%.1f) road=(%.1f,%.1f,%.1f) staticRoadControl=%d staticCube=(%.1f,%.1f,%.1f) hismCube=(%.1f,%.1f,%.1f) hismInstances=%d"),
 							ForwardMarkerWorld.X, ForwardMarkerWorld.Y,
 							ForwardMarkerWorld.Z, RoadMarkerWorld.X,
 							RoadMarkerWorld.Y, RoadMarkerWorld.Z,
 							RoadProbeStaticRoadControl != nullptr
 								&& RoadProbeStaticRoadControl->GetStaticMesh() != nullptr ? 1 : 0,
-							RoadProbeForwardMarker != nullptr
-								&& RoadProbeForwardMarker->IsVisible() ? 1 : 0,
-							RoadProbeRoadMarker != nullptr
-								&& RoadProbeRoadMarker->IsVisible() ? 1 : 0));
+							StaticCubeWorld.X, StaticCubeWorld.Y, StaticCubeWorld.Z,
+							HismCubeWorld.X, HismCubeWorld.Y, HismCubeWorld.Z,
+							RoadProbeHismCubeControl != nullptr
+								? RoadProbeHismCubeControl->GetInstanceCount() : -1));
 						FHuntixAndroidBridge::Diag(FString::Printf(
 							TEXT("[Strade] probe prepared index=%d world=(%.1f,%.1f,%.1f) distPlayer=%.1f"),
 							RoadProbeTransformIndex, ProbeWorld.X, ProbeWorld.Y, ProbeWorld.Z,

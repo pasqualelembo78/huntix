@@ -130,6 +130,12 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
 	TObjectPtr<UStaticMeshComponent> RoadProbeStaticRoadControl;
 
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
+	TObjectPtr<UStaticMeshComponent> RoadProbeStaticCubeControl;
+
+	UPROPERTY(VisibleAnywhere, Category = "Huntix|Diagnostica")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RoadProbeHismCubeControl;
+
 	UPROPERTY(VisibleAnywhere, Category = "Huntix|Mondo")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Roads;
 

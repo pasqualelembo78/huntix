@@ -134,6 +134,17 @@ class TestUnrealWorldBuilderAssets(unittest.TestCase):
         self.assertIn("RoadProbeStaticRoadControl->SetMaterial(0, RoadMaterial)", source)
         self.assertIn("staticRoadControl=%d", source)
 
+    def test_probe_position_has_static_and_hism_cube_controls(self):
+        source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
+        header = read("unreal/Source/Huntix/Public/HuntixWorldBuilder.h")
+        self.assertIn("RoadProbeStaticCubeControl", header)
+        self.assertIn("RoadProbeHismCubeControl", header)
+        self.assertIn("SetProbeColor(RoadProbeStaticCubeControl", source)
+        self.assertIn("SetProbeColor(RoadProbeHismCubeControl", source)
+        self.assertIn("RoadProbeStaticCubeControl->SetWorldLocation(StaticCubeWorld)", source)
+        self.assertIn("RoadProbeHismCubeControl->AddInstance(FTransform(", source)
+        self.assertIn("hismInstances=%d", source)
+
     def test_road_pieces_and_verges_are_clipped_to_build_ring_and_dem(self):
         source = read("unreal/Source/Huntix/Private/HuntixWorldBuilder.cpp")
         self.assertIn("bOutsideBuildBounds", source)
